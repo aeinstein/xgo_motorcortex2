@@ -3399,6 +3399,12 @@
        "hilfe": "Anteil von robot.max_v; absolut 0,08 -> ~12,5 cm/s, 0,12 -> ~26 cm/s. Nutzer 2026-11-13: schneller"
       },
       {
+       "key": "accel_faktor",
+       "typ": "float",
+       "default": 0.5,
+       "hilfe": "Beschleunigen/Verzögern im Fahrrahmen während pet (Nutzer 2026-11-28: 50 %); Vollbremsung voll"
+      },
+      {
        "key": "look_w",
        "typ": "float",
        "default": 0.48,

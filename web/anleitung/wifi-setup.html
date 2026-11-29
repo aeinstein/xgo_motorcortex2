@@ -1112,6 +1112,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#roaming-deployxgo-roam-since-2026-11-28" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Roaming (deploy/xgo-roam, since 2026-11-28)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#buttons-cd" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1332,6 +1343,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#roaming-deployxgo-roam-since-2026-11-28" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Roaming (deploy/xgo-roam, since 2026-11-28)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#buttons-cd" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1449,6 +1471,41 @@
 <tr>
 <td>Display</td>
 <td>xgonav shows <code>Hotspot RiderKerk: 10.42.0.1/wlan.php</code> only in the C+D screen; otherwise nothing</td>
+</tr>
+</tbody>
+</table>
+<h2 id="roaming-deployxgo-roam-since-2026-11-28">Roaming (<code>deploy/xgo-roam</code>, since 2026-11-28)<a class="headerlink" href="#roaming-deployxgo-roam-since-2026-11-28" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Why</td>
+<td><code>brcmfmac</code> runs with <code>roamoff=1</code>, NetworkManager 1.42 gives <code>wpa_supplicant</code> <code>bgscan simple:30:-70:86400</code> (practically one scan a day): 2026-11-28 the Rider stayed for hours at −71 dBm / 2 MBit/s on one AP while another had −51 dBm</td>
+</tr>
+<tr>
+<td>Run</td>
+<td><code>xgo-roam.timer</code> every 60 s (2 min after boot), <code>xgo-roam.service</code> oneshot, root; only as connected client (<code>wpa_state=COMPLETED</code>, <code>mode=station</code>), never in the hotspot</td>
+</tr>
+<tr>
+<td>Signal ≥ −67 dBm</td>
+<td>nothing but <code>wpa_cli signal_poll</code></td>
+</tr>
+<tr>
+<td>Weaker</td>
+<td>one scan (Wi-Fi pauses ~1–2 s), best other BSSID of the same SSID ≥ 8 dB stronger → <code>wpa_cli roam</code> (log <code>xgo-roam</code>, <code>journalctl -t xgo-roam</code>)</td>
+</tr>
+<tr>
+<td>Values</td>
+<td><code>xgo-roam [schwach_dbm] [besser_db]</code> or env <code>XGO_ROAM_SCHWACH</code>/<code>XGO_ROAM_BESSER</code>; −67/8 chosen by me, not measured</td>
+</tr>
+<tr>
+<td>Cost on the CM4</td>
+<td>one short shell run per minute; xgonav and image pipeline unaffected</td>
 </tr>
 </tbody>
 </table>

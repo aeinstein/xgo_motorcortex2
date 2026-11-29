@@ -222,6 +222,7 @@ All keys with comments: `PetCfg` in `xgonav/config.py`.
 | `roam_m`, `roam_radius_m` | −1, −1 = no limit | nobody around: roam in legs per phase without encounter (ends at `doze_s`); radius around the stand-up spot |
 | `look` | true | look around (turning only) after a person is gone and when idle |
 | `roam_after_s`, `roam_repeat_s`, `roam_leg_m`, `roam_free_min`, `roam_battery` | 30, 45, 0.4, 0.55, 40 % | |
+| `accel_faktor` | 0.5 | accel/decel in the drive frame during `pet` × this (user 2026-11-28: 50 %); full brake stays full (like `explore.accel_faktor`) |
 | `seek_stop_m`, `drive_v`, `look_w`, `look_step_deg`, `look_steps`, `look_pause_s` | 0.4, 0.24, 0.48, 90, 4, 1.5 | factors (absolute 0.12 / 0.24); faster since 2026-11-13 (user); `turn_w` 0.80, `wiggle_w` 0.20, `creep_v` 0.12, `retreat_v` 0.20 (factors) |
 | `hear`, `hear_min_db`, `hear_front_deg`, `hear_turns`, `hear_listen_s`, `hear_repeat_s`, `hear_side_deg` | true, 8, 20, 3, 3.5, 6, 45 | hearing ([display-emotions.md](display-emotions.md#hearing-sound-direction-audiomd)); needs `[ortung]` with `pet` in `modes` |
 | `hear_startle_db`, `hear_quiet_s` | 20, 8 | sudden loud sound after silence |

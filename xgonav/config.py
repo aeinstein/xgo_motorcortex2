@@ -1076,6 +1076,7 @@ class PetCfg:
     roam_free_min: float = 0.55        # Freiraum im Zentrum (wie behavior.slow_free), sonst fährt er dort nicht hin
     roam_battery: int = 40             # %: darunter weder suchen noch streifen
     drive_v: float = 0.24              # Anteil von robot.max_v; absolut 0,08 -> ~12,5 cm/s, 0,12 -> ~26 cm/s. Nutzer 2026-11-13: schneller
+    accel_faktor: float = 0.5          # Beschleunigen/Verzögern im Fahrrahmen während pet (Nutzer 2026-11-28: 50 %); Vollbremsung voll
     look_w: float = 0.48               # Drehrate beim Umschauen und Horchen, Anteil von robot.max_w. Nutzer 2026-11-13: x2
     look_step_deg: float = 90.0        # in Schritten drehen, dazwischen still stehen: Detektor und Bodenmodell
     look_steps: int = 4                # so viele Blicke (4 x 90° = einmal rundum)
