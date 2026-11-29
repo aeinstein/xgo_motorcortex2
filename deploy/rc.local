@@ -9,6 +9,9 @@ modprobe xgo-drv
 LED=$(cat /var/lib/xgonav/led_brightness 2>/dev/null || echo 51)
 [ -w /proc/XGORider/settings/led_brightness ] && echo "$LED" > /proc/XGORider/settings/led_brightness || true
 st7789_server
+# Der Daemon legt das FIFO erst nach dem Abspalten an (seit dem Augengenerator spürbar später): bis 5 s warten,
+# sonst bricht chgrp das Skript (sh -e) ab und systemd beendet mit rc-local auch den Daemon (2026-11-29)
+for i in $(seq 50); do [ -p /tmp/lcd0 ] && break; sleep 0.1; done
 chgrp video /tmp/lcd0
 chmod g+w /tmp/lcd0
 # Besitzer-Datei der Emotions-Player (tools/emotion.sh): root-eigen wegen fs.protected_regular

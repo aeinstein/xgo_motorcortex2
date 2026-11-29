@@ -172,6 +172,8 @@ function schlafaugen(): void
         return;
     }
     exec('pkill -u www-data -f "[e]motion.sh play" 2>/dev/null');
+    // Lebende Augen aus, sonst blendet der Daemon "sleep" nur darüber und öffnet die Augen danach wieder
+    exec('timeout 0.5 sh -c \'echo aus > /tmp/lcd0.augen\' 2>/dev/null');
     exec(sprintf('timeout 10 %s play sleep > /dev/null 2>&1', escapeshellarg(EMOTION)));
 }
 

@@ -31,7 +31,9 @@ class LcdOut:
     def __init__(self, app: App, fifo: str, fps: int, overlay: bool = True, augen=None):
         self.app, self.fifo, self.period = app, fifo, 1.0 / max(1, fps)
         self.augen = augen              # augen.Augen oder None
-        self._augen_an = False          # lebende Augen im Daemon eingeschaltet
+        # lebende Augen im Daemon eingeschaltet; am Anfang unbekannt (ein vorheriges xgonav kann sie in pet
+        # angelassen haben, dann öffnen sie sich nach den Schlafaugen wieder), also beim ersten Mal "aus" schicken
+        self._augen_an = augen is not None
         self.overlay = overlay          # False: nur WLAN-Einrichtung, kein Kamerabild
         self._fd: int | None = None
         self._wlan_sent = None
