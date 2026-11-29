@@ -105,6 +105,16 @@ systemctl daemon-reload
 systemctl enable xgo-wlan-auto >/dev/null 2>&1
 systemctl restart xgo-wlan-auto
 
+# ---------------------------------------------------------------- Roaming
+# Zum näheren Access Point derselben SSID (brcmfmac roamoff=1, bgscan von NetworkManager sucht kaum): jede
+# Minute; Signal gut nur signal_poll, unter -67 dBm eine Suche (~1-2 s WLAN-Pause), >= 8 dB besser: wpa_cli roam.
+schritt "xgo-roam (näherer Access Point)"
+installiere deploy/xgo-roam /usr/local/sbin/xgo-roam 0755
+installiere deploy/xgo-roam.service /etc/systemd/system/xgo-roam.service
+installiere deploy/xgo-roam.timer /etc/systemd/system/xgo-roam.timer
+systemctl daemon-reload
+systemctl enable --now xgo-roam.timer >/dev/null 2>&1
+
 # ---------------------------------------------------------------- LEDs beim Herunterfahren
 # Firmware-Patch 06-leds: beim Herunterfahren des Pi werden die LEDs blau (Aktion 234), xgonav setzt sie beim Start zurück.
 # Nur starten, nicht neu starten: ein Neustart des Dienstes liefe durch ExecStop und machte sie jetzt schon blau.

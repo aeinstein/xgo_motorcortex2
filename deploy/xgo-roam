@@ -1,0 +1,43 @@
+#!/bin/sh
+# xgo-roam: zum näheren Access Point derselben SSID wechseln (docs/wifi-setup.md).
+#
+# Am Pi wechselt niemand von selbst: brcmfmac läuft mit roamoff=1 (kein Roaming in der Firmware), und der
+# bgscan, den NetworkManager 1.42 dem wpa_supplicant gibt (simple:30:-70:86400), sucht praktisch nur einmal am
+# Tag. 2026-11-28 hing der Rider so stundenlang mit -71 dBm (2 MBit/s) an einem AP, ein anderer hatte -51 dBm.
+#
+# Einmal je Aufruf (xgo-roam.timer, jede Minute): Signal gut (>= SCHWACH) -> nichts, nur signal_poll.
+# Schwach -> eine Suche (das WLAN setzt dabei ~1-2 s aus), ist ein AP derselben SSID um >= BESSER dB stärker:
+# wpa_cli roam dorthin. Nur verbunden als Client (im Hotspot steht wpa_state nicht auf COMPLETED/mode station).
+#
+#   xgo-roam [schwach_dbm] [besser_db]     (Werte von Hand; Standard -67 und 8, eigene Wahl 2026-11-28)
+
+IF=wlan0
+SCHWACH=${1:-${XGO_ROAM_SCHWACH:--67}}
+BESSER=${2:-${XGO_ROAM_BESSER:-8}}
+W="wpa_cli -i $IF"
+
+st=$($W status 2>/dev/null) || exit 0
+echo "$st" | grep -q '^wpa_state=COMPLETED' || exit 0
+echo "$st" | grep -q '^mode=station' || exit 0
+bssid=$(echo "$st" | sed -n 's/^bssid=//p')
+ssid=$(echo "$st" | sed -n 's/^ssid=//p')
+[ -n "$bssid" ] && [ -n "$ssid" ] || exit 0
+
+rssi=$($W signal_poll 2>/dev/null | sed -n 's/^RSSI=//p')
+case "$rssi" in ''|*[!0-9-]*) exit 0 ;; esac
+[ "$rssi" -ge "$SCHWACH" ] && exit 0
+
+$W scan >/dev/null 2>&1
+sleep 5
+# scan_results: bssid  freq  signal  flags  ssid (Tabs; SSID darf Leerzeichen enthalten)
+best=$($W scan_results 2>/dev/null | awk -F'\t' -v s="$ssid" -v cur="$bssid" '
+    NR > 1 && $5 == s && tolower($1) != tolower(cur) && (m == "" || ($3 + 0) > b) { b = $3 + 0; m = $1 }
+    END { if (m != "") print m, b }')
+[ -n "$best" ] || exit 0
+ziel=${best% *}
+sig=${best#* }
+if [ "$sig" -ge $((rssi + BESSER)) ]; then
+    logger -t xgo-roam "wechsle $ssid: $bssid ($rssi dBm) -> $ziel ($sig dBm)"
+    $W roam "$ziel" >/dev/null
+fi
+exit 0

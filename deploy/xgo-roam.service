@@ -1,0 +1,8 @@
+[Unit]
+Description=xgo-roam - zum näheren Access Point derselben SSID wechseln (docs/wifi-setup.md)
+After=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/xgo-roam
+Nice=10

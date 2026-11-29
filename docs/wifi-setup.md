@@ -16,6 +16,17 @@ Two ways in, no existing connection needed: the **automatic hotspot** `RiderKerk
 | Security | open network: anyone in range reaches the web interface, MCP and driving while the hotspot is up |
 | Display | xgonav shows `Hotspot RiderKerk: 10.42.0.1/wlan.php` only in the C+D screen; otherwise nothing |
 
+## Roaming (`deploy/xgo-roam`, since 2026-11-28)
+
+| Item | Value |
+|---|---|
+| Why | `brcmfmac` runs with `roamoff=1`, NetworkManager 1.42 gives `wpa_supplicant` `bgscan simple:30:-70:86400` (practically one scan a day): 2026-11-28 the Rider stayed for hours at −71 dBm / 2 MBit/s on one AP while another had −51 dBm |
+| Run | `xgo-roam.timer` every 60 s (2 min after boot), `xgo-roam.service` oneshot, root; only as connected client (`wpa_state=COMPLETED`, `mode=station`), never in the hotspot |
+| Signal ≥ −67 dBm | nothing but `wpa_cli signal_poll` |
+| Weaker | one scan (Wi-Fi pauses ~1–2 s), best other BSSID of the same SSID ≥ 8 dB stronger → `wpa_cli roam` (log `xgo-roam`, `journalctl -t xgo-roam`) |
+| Values | `xgo-roam [schwach_dbm] [besser_db]` or env `XGO_ROAM_SCHWACH`/`XGO_ROAM_BESSER`; −67/8 chosen by me, not measured |
+| Cost on the CM4 | one short shell run per minute; xgonav and image pipeline unaffected |
+
 ## Buttons C+D
 
 | Step | Action | Display |
