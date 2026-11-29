@@ -657,7 +657,8 @@ details.extras[open]>summary{margin-bottom:8px}
       <p>Anlernen am Rider: Der Modus Anlernen steht still (auch liegend) und sammelt 30 s lang Bilder der Person vor
         der Kamera (Kopf dabei drehen, verschiedene Posen) (das größte Gesicht, fast gleiche und fremde verworfen); die 20 unähnlichsten werden ein
         neuer Eintrag PersonN, mit weniger als 20 nichts. Danach geht es in den Modus davor zurück. Umbenennen mit ✎;
-        ein schon vorhandener Name legt beide zusammen (Fotos und Gedächtnis).</p>
+        ein schon vorhandener Name legt beide zusammen (Fotos und Gedächtnis). ＋ erweitert einen Namen: 20 s lang
+        Bilder sammeln, ohne Mindestanzahl; alle kommen dazu, bis 50 Fotos (sonst die zu den vorhandenen unähnlichsten).</p>
     </details>
   </details>
   <details class="karte extras" id="extras" ontoggle="extrasUmschalten()">
@@ -996,7 +997,12 @@ const EN = {
   'Anlernen': 'Learn', 'umbenennen (bestehender Name: zusammenlegen)': 'rename (existing name: merge)',
   'Neuer Name für {n} (gibt es ihn schon, werden die Fotos zusammengelegt):': 'New name for {n} (if it exists, the photos are merged):',
   '{n} Bilder (nötig {z}) · noch {s} s': '{n} images (need {z}) · {s} s left',
-  '{name} angelegt: {n} von {k} Bildern': '{name} created: {n} of {k} images', 'ähnelt {w} ({s})': 'resembles {w} ({s})',
+  '{name} angelegt: {n} von {k} Bildern': '{name} created: {n} of {k} images',
+  'mehr Bilder anlernen: 20 s lang Bilder dieser Person sammeln (Kopf drehen), ohne Mindestanzahl, bis 50 Fotos':
+    'learn more images: collect images of this person for 20 s (turn the head), no minimum, up to 50 photos',
+  '{name}: {n} Bilder · noch {s} s': '{name}: {n} images · {s} s left',
+  '{name} erweitert: {n} von {k} Bildern dazu, jetzt {f} Fotos': '{name} extended: {n} of {k} images added, now {f} photos',
+  'nichts dazu: {e}': 'nothing added: {e}', 'ähnelt {w} ({s})': 'resembles {w} ({s})',
   'nichts angelegt: {e}': 'nothing created: {e}',
   'Person vor die Kamera (bis ~1 m, Gesicht zur Kamera, Kopf langsam drehen): 30 s lang Bilder in verschiedenen Posen, die 20 unähnlichsten werden PersonN; danach umbenennen (✎)':
     'Person in front of the camera (up to ~1 m, face the camera, turn the head slowly): images in different poses for 30 s, the 20 most different become PersonN; rename afterwards (✎)',
@@ -1059,7 +1065,8 @@ const EN_HTML = {
       <p>Learning on the Rider: mode Learn stands still (also lying) and collects images of the person in front of the
         camera for 30 s (turn the head, different poses) (largest face, near-duplicates and other people dropped); the 20 most different become a
         new entry PersonN, fewer than 20 nothing. Afterwards it returns to the previous mode. Rename with ✎; an existing
-        name merges both (photos and memory).</p>`,
+        name merges both (photos and memory). ＋ extends a name: collect images for 20 s, no minimum; all are added up
+        to 50 photos (otherwise those least similar to the existing ones).</p>`,
   'hilfe-lage': `<summary>Camera height, roll, stand up and sit down</summary>
       <p>Camera height: value of the floor geometry from <code>cam_h_u8</code> (lens centre above floor, setpoint u8
         in the tooltip); the legs need about 1 s afterwards. The value matches the folding-rule measurement
@@ -3298,7 +3305,7 @@ function radarUmschalten() {
 document.addEventListener('visibilitychange', radarStarten);
 window.addEventListener('resize', radarStarten);
 // Kachel „Samples“: Liste nur beim Aufklappen/Neu laden (api.php liest die Platte), Wiedergabe im Browser
-const samplesMax = 10;                                  // [stimme] max_confirmed
+const samplesMax = 30;                                  // [stimme] max_confirmed
 function samplesUmschalten() {
   try { localStorage.setItem('xgonav.samples', $('samplekarte').open ? '1' : '0'); } catch (e) {}
   if ($('samplekarte').open) samplesLaden(); else { $('samples-audio').pause(); $('samples-zustand').textContent = tr('eingeklappt: kein Nachladen'); }
@@ -3421,6 +3428,8 @@ async function gesichterLaden() {
       tr('{n} Begegnungen', {n: m.begegnungen}), tr('Vertrauen {v}', {v: m.vertrauen.toFixed(2)})].join(' · ')) + '</div>';
     return '<div class="unter">' + n + ' · ' + esc(tr('{n} Fotos', {n: g.fotos.length})) +
       ' <button title="' + esc(tr('umbenennen (bestehender Name: zusammenlegen)')) + `" onclick="gesichtUmbenennen('${n}')">✎</button>` +
+      ' <button title="' + esc(tr('mehr Bilder anlernen: 20 s lang Bilder dieser Person sammeln (Kopf drehen), ohne Mindestanzahl, bis 50 Fotos')) +
+      `" onclick="anlernen(false, '${n}')"${g.fotos.length >= 50 ? ' disabled' : ''}>＋</button>` +
       ' <button title="' + esc(tr('alle löschen')) + `" onclick="gesichtLoeschen('${n}', '')">✕</button></div>` + gedText +
       '<div style="margin:2px 0" title="' + esc(tr('Begrüßung, wenn der Haustier-Modus diese Person erkennt; Standard = [pet] greet_emotion/greet_sound, Augen türkis')) +
       '">' + esc(tr('Begrüßung')) + ' ' + auswahl('emotion', d.emotionen, d.emotionen) + ' ' +
@@ -3468,7 +3477,9 @@ async function gesichtUmbenennen(name) {
 }
 // Anlernmodus: Fortschritt aus status.anlernen (Live-Strom), nach dem Ergebnis die Liste einmal neu
 let anlernT = null;
-function anlernen(stop) { return befehl('gesicht_anlernen', stop ? {stop: '1'} : {}); }
+function anlernen(stop, name) {              // name: diese Person erweitern
+  return befehl('gesicht_anlernen', stop ? {stop: '1'} : name ? {name} : {});
+}
 function anlernStatus(a) {
   const aktiv = !!(a && a.aktiv);
   $('anlern-start').hidden = aktiv;
@@ -3476,12 +3487,15 @@ function anlernStatus(a) {
   const z = $('anlern-zustand');
   if (!a) { z.textContent = ''; return; }
   if (aktiv) {
-    z.textContent = tr('{n} Bilder (nötig {z}) · noch {s} s', {n: a.n, z: a.ziel, s: Math.round(a.rest_s)});
+    z.textContent = a.name ? tr('{name}: {n} Bilder · noch {s} s', {name: a.name, n: a.n, s: Math.round(a.rest_s)})
+      : tr('{n} Bilder (nötig {z}) · noch {s} s', {n: a.n, z: a.ziel, s: Math.round(a.rest_s)});
     return;
   }
-  z.textContent = a.ok ? tr('{name} angelegt: {n} von {k} Bildern', {name: a.name, n: a.n, k: a.kandidaten})
+  z.textContent = a.ok && a.erweitert
+      ? tr('{name} erweitert: {n} von {k} Bildern dazu, jetzt {f} Fotos', {name: a.name, n: a.n, k: a.kandidaten, f: a.fotos})
+    : a.ok ? tr('{name} angelegt: {n} von {k} Bildern', {name: a.name, n: a.n, k: a.kandidaten})
       + (a.aehnelt ? ' · ' + tr('ähnelt {w} ({s})', {w: a.aehnelt, s: a.sim.toFixed(2)}) : '')
-    : tr('nichts angelegt: {e}', {e: a.fehler});
+    : a.name ? tr('nichts dazu: {e}', {e: a.fehler}) : tr('nichts angelegt: {e}', {e: a.fehler});
   if (a.t !== anlernT) {
     if (anlernT !== null && a.ok && $('gesichtkarte').open) gesichterLaden();
     anlernT = a.t;

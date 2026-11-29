@@ -252,7 +252,8 @@ All keys with comments: `PetCfg` in `xgonav/config.py`.
 | `doze_s`, `timeout_s` | 180, 600 | nobody around: doze; set down and `idle` |
 | `akku_gesetzt`, `akku_hungrig`, `akku_erschoepft`, `akku_leer`, `akku_hyst`, `akku_median_s` | 60, 40, 25, 10 %, 3, 60 | battery stages ([inner life](display-emotions.md#inner-life-and-battery-xgonavinnenpy-2026-11-28)) |
 | `akku_ruhe`, `akku_heim` | true, true | exhausted/empty, and hungry after `timeout_s`: set down + sleep mode; exhausted: first home with start image |
-| `laden_punkte`, `laden_fenster_s`, `laden_wach` | 2, 600, 90 % | charging in pet's own sleep mode: purr; wake at 90 % (0 = never) |
+| `laden_punkte`, `laden_fenster_s`, `laden_wach` | 2, 600, 90 % | charging detected (any mode): purr once; pet's own sleep mode: wake at 90 % (0 = never) |
+| `schnarch_s`, `laden_gurr_s` | 10, 90 | any sleep mode: quiet snore every ~10 s (0 = off); while charging a purr instead, at most every 90 s |
 | `bettel_repeat_s`, `knurr_repeat_s` | 120, 180 | hungry: beg (person in view), stomach growl (alone) |
 | `muede_ab_m`, `muede_m`, `nacht_von`, `nacht_bis`, `nacht_energie` | 20, 60, 22, 7, 0.7 | tiredness from activity, night |
 | `gesellig_s`, `gesellig_freude`, `hoehe_muede_mm`, `verspielt`, `anhaenglich` | 600, 0.6, 6, 0.5, 0.5 | longing, reunion joy, tired height; personality (0.5 = factor 1) |
@@ -282,13 +283,13 @@ All keys with comments: `PetCfg` in `xgonav/config.py`.
 | `enabled`, `dir` | true, `/opt/xgonav/gesichter` | off in the simulator (`Config.neutral()`); needs the detector and package `ncnn` |
 | `model`, `det_model` | `models/mobilefacenet_ncnn`, `models/face_detection_yunet_2023mar.onnx` | `tools/export_face.sh` |
 | `modes`, `max_hz`, `threads` | `["pet"]`, 2, 2 | checks per second at most; ncnn threads (after YOLO on `detector_cpus`) |
-| `min_face_px`, `det_conf`, `match_sim` | 40, 0.7, 0.5 | smaller faces skipped; YuNet threshold; cosine for a name |
+| `min_face_px`, `det_conf`, `match_sim` | 40, 0.7, 0.45 | smaller faces skipped; YuNet threshold; cosine for a name |
 
 ### `[stimme]` (voice samples in `pet`, see [audio.md](audio.md#voice-samples-xgonavstimmepy-mode-pet))
 | Key | Default | Meaning |
 |---|---|---|
 | `enabled`, `dir` | true, `/opt/xgonav/stimmen` | needs `[ortung]` and sounds (`aplay`) |
-| `max_confirmed`, `pool_n`, `kandidat_max_min` | 10, 30, 1 | confirmed samples (when full, a new one replaces the least heard), unconfirmed kept, minutes to get confirmed |
+| `max_confirmed`, `pool_n`, `kandidat_max_min` | 30, 30, 1 | confirmed samples (when full, a new one replaces the least heard), unconfirmed kept, minutes to get confirmed |
 | `vad_on_db`, `vad_off_db`, `vad_hang_s`, `vad_pre_s`, `min_s`, `max_s` | 6, 4, 0.6, 0.3, 0.3, 3 | utterance detection on the ortung level (pre-roll, hang-over) |
 | `trim_db`, `laut_db` | 12, 10 | features only within trim_db of the loudest frame; voicing counted within laut_db |
 | `voiced_min`, `flat_max`, `per_min` | 0.4, 0.3, 0.5 | share of voiced frames; voiced = flatness below and pitch strength above |

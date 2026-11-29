@@ -7,6 +7,7 @@ import gc
 import logging
 import math
 import os
+import random
 import re
 import threading
 import time
@@ -241,6 +242,8 @@ class App:
         self.wanduhr = None            # () -> Epoch-s, von __main__ gesetzt (nur am Rider; Gedächtnis über Neustarts)
         # Ruhemodus, in den pet wegen des Akkus ging (innen.Ladewaechter): Laden erkennen, geladen aufwachen
         self.lade = Ladewaechter(self.cfg.pet)
+        self._schnarch_t: float | None = None         # nächstes Schnarchen im Ruhemodus (None = nicht im Ruhemodus)
+        self._gurr_t = -1e18                          # letztes Gurren beim Laden
         self.rawrec = None             # rawrec.RawRecorder, von __main__ gesetzt
         self._ruhe_saved: dict[str, str] | None = None   # Ruhemodus: alte Treiber-Einstellungen, sonst None
         # WLAN-Einrichtung über die Tasten (wlan.py): läuft in der Hauptschleife statt _step
@@ -357,6 +360,8 @@ class App:
             g = getattr(self, "gesichter", None)
             if g is None or not g.ok:
                 raise ModeNotAllowed("Anlernen braucht die Gesichtserkennung (Modelle oder Detektor fehlen)")
+            if target and target not in g.merkmale:                  # erweitern: nur angelernte Namen
+                raise ModeNotAllowed(f"{target} ist nicht angelernt")
         if name == "home" and getattr(self, "gridmap", None) is None:
             raise ModeNotAllowed("Modus home braucht die Raumkarte ([grid] enabled)")
         gm = getattr(self, "gridmap", None)
@@ -598,15 +603,38 @@ class App:
         self.lade.einschlafen()
 
     def _lade_tick(self, now: float) -> None:
-        """Je Schleifendurchlauf (auch im Ruhemodus): Akku glätten; im Ruhemodus von pet Laden erkennen (gurren)
-        und geladen aufwachen: Ruhemodus aus, Bildverarbeitung an, pet liegend (steht nie von selbst auf)."""
-        for aktion in self.lade.update(now, self.robot.state.battery, self.ruhe):
+        """Je Schleifendurchlauf (auch im Ruhemodus): Akku glätten, Laden erkennen (gurren, in jedem Modus); im
+        Ruhemodus von pet geladen aufwachen: Ruhemodus aus, Bildverarbeitung an, pet liegend (steht nie von selbst auf)."""
+        v, w = self.robot.command
+        last = (self.ruhe, self.pipeline_on, bool(self.robot.state.balancing))
+        for aktion in self.lade.update(now, self.robot.state.battery, self.ruhe,
+                                       faehrt=abs(v) > 0.02 or abs(w) > 0.02, last=last):
             if aktion == "gurren":
-                log.info("pet: lädt (Akku %.0f %%)", self.lade.akku.wert or 0)
+                log.info("lädt (Akku %.0f %%)", self.lade.akku.wert or 0)
+                self._gurr_t = now
                 if self.emotions is not None:
                     self.emotions.express("sound", "gurren", urgent=True)   # nur der Ton, die Schlafaugen bleiben
             elif aktion == "wecken":
                 self._pet_wecken()
+        self._schnarch_tick(now)
+
+    def _schnarch_tick(self, now: float) -> None:
+        """Im Ruhemodus leise schnarchen; lädt er, ab und zu gurren statt dessen. Kosten: ein aplay alle ~15 s."""
+        c = self.cfg.pet
+        if not self.ruhe or c.schnarch_s <= 0 or self.emotions is None:
+            self._schnarch_t = None
+            return
+        if self._schnarch_t is None:                     # gerade eingeschlafen: erst nach einem Abstand
+            self._schnarch_t = now + c.schnarch_s * random.uniform(0.7, 1.3)
+            return
+        if now < self._schnarch_t:
+            return
+        self._schnarch_t = now + c.schnarch_s * random.uniform(0.7, 1.3)
+        if self.lade.akku.laedt and now - self._gurr_t >= c.laden_gurr_s:
+            self._gurr_t = now
+            self.emotions.express("sound", "gurren")
+        else:
+            self.emotions.express("sound", "schnarchen")    # nicht dringend: entfällt, wenn gerade etwas klingt
 
     def _pet_wecken(self) -> None:
         log.warning("pet: geladen (Akku %.0f %%), wacht auf", self.lade.akku.wert or 0)
@@ -1073,7 +1101,11 @@ class App:
                     if alt != "anlernen":
                         self._lern_zurueck = (alt, getattr(self.behavior, "cls", None)
                                               if alt in self.TARGET_MODES else None)
-                    self.gesichter.lern_start()
+                    try:
+                        self.gesichter.lern_start(target or None)       # target = Name: erweitern
+                    except Exception as e:                           # z. B. schon MAX_FOTOS: gleich wieder zurück
+                        self.gesichter.lern_ergebnis = {"ok": False, "t": time.time(), "fehler": str(e)}
+                        log.info("Anlernen: %s", e)
                 self.behavior = self._make(name, target)
                 if self.gridmap is not None:
                     self.gridmap.plan = []

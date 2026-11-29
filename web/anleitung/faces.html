@@ -1436,7 +1436,7 @@
 </tr>
 <tr>
 <td>Match</td>
-<td>cosine against every stored photo, maximum per name; ≥ <code>match_sim</code> = 0.5 → name</td>
+<td>cosine against every stored photo, maximum per name; ≥ <code>match_sim</code> = 0.45 → name</td>
 </tr>
 <tr>
 <td>Track</td>
@@ -1570,12 +1570,16 @@
 <td><code>PersonN</code> (lowest free N) as <code>00..19.npy</code> + <code>.jpg</code>, written once in the detector thread; result names the most similar known name ≥ <code>match_sim</code> (mean over the new photos of the per-name maximum)</td>
 </tr>
 <tr>
+<td>Extend (since 2026-11-29)</td>
+<td>user: „more images for a person, no minimum, just collect 20 s more“: <strong>＋</strong> per name → <code>api.php?a=gesicht_anlernen&amp;name=X</code> → <code>POST /gesicht/anlernen?name=X</code> → <code>set_mode("anlernen", "X")</code> (only learned names, else 409; full = 50 photos: button disabled, start fails → back at once); collects <code>ERWEITER_S</code> 20 s, duplicate/stranger check also against X's photos (from the first image on); end: all candidates added up to <code>MAX_FOTOS</code> 50, if more, those least similar to the existing photos and each other (<code>gesicht.unaehnlichste_zu</code>); no minimum, none seen → <code>{ok: false, fehler: "keine neuen Bilder"}</code>; free numbers NN of X</td>
+</tr>
+<tr>
 <td>Status</td>
-<td><code>GET /status</code> → <code>anlernen</code>: running <code>{aktiv, n, ziel, max, rest_s, doppelt, fremd}</code>, else last result <code>{aktiv: false, ok, name, n, kandidaten, aehnelt, sim}</code> or <code>{ok: false, fehler}</code></td>
+<td><code>GET /status</code> → <code>anlernen</code>: running <code>{aktiv, n, ziel, max, rest_s, doppelt, fremd, name, frei}</code> (<code>name</code>/<code>frei</code> only when extending, <code>ziel</code> 0), else last result <code>{aktiv: false, ok, name, n, kandidaten, aehnelt, sim}</code> (extend: <code>erweitert</code>, <code>fotos</code>) or <code>{ok: false, fehler}</code></td>
 </tr>
 <tr>
 <td>Cost on the CM4</td>
-<td>normal operation: one attribute check per detector run; while learning: YuNet + MobileFaceNet ≈ 130–145 ms per candidate at ≤ 2 Hz (≤ 60 × ≈ 8.4 s CPU in 30 s, YOLO rate drops meanwhile); end: ≤ 60 × 60 × 512 products + 20 × (2 KB + ~5 KB) writes once; candidates in RAM ≤ 80 × 39 KB</td>
+<td>normal operation: one attribute check per detector run; while learning: YuNet + MobileFaceNet ≈ 130–145 ms per candidate at ≤ 2 Hz (≤ 60 × ≈ 8.4 s CPU in 30 s, YOLO rate drops meanwhile); end: ≤ 60 × 60 × 512 products + 20 × (2 KB + ~5 KB) writes once; candidates in RAM ≤ 80 × 39 KB; extending: 20 s instead of 30 (≤ 40 candidates), at the end ≤ 40 × 90 products</td>
 </tr>
 </tbody>
 </table>
@@ -1598,7 +1602,7 @@
 </tr>
 <tr>
 <td>Threshold</td>
-<td><code>match_sim</code> 0.5 (user, 2026-11-28); measured on Rider images lying (~40 s): known 0.45–0.55, unknown 0.19/0.31; photos from a phone differ from the Rider camera (angle, lens)</td>
+<td><code>match_sim</code> 0.45 (user, 2026-11-29; before 0.5); measured on Rider images lying (~40 s): known 0.45–0.55, unknown 0.19/0.31; photos from a phone differ from the Rider camera (angle, lens)</td>
 </tr>
 <tr>
 <td>Cost</td>

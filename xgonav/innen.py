@@ -160,29 +160,39 @@ class Innenleben:
 
 
 class Ladewaechter:
-    """Ruhemodus, in den pet wegen des Akkus ging (App._pet_ruhe): Laden erkannt -> "gurren" (einmal), geladen
-    (≥ laden_wach) -> "wecken". Ein Ruhemodus, den der Nutzer einschaltet, ist nicht gemeint (vergessen())."""
+    """Laden erkannt -> "gurren" (einmal je Ladung), in jedem Modus und auch im Ruhemodus des Nutzers (Nutzer
+    2026-11-29: „beim Laden immer gurren, egal ob Ruhe an ist und welcher Modus“). Nur im Ruhemodus, in den pet
+    wegen des Akkus ging (App._pet_ruhe): geladen (≥ laden_wach) -> "wecken"; ein Ruhemodus, den der Nutzer
+    einschaltet, weckt nie (vergessen())."""
 
     def __init__(self, cfg: PetCfg):
         self.cfg = cfg
         self.akku = Akku(cfg)
         self.schlaf = False
         self._gemeldet = False
+        self._last = None                    # (ruhe, Bildverarbeitung, balanciert): Wechsel = Lastwechsel
 
     def einschlafen(self) -> None:
-        self.schlaf, self._gemeldet = True, False
+        self.schlaf = True
 
     def vergessen(self) -> None:
         self.schlaf = False
 
-    def update(self, t: float, prozent: int | None, ruhe: bool) -> list[str]:
-        self.akku.update(t, prozent, faehrt=not ruhe)
-        if not (self.schlaf and ruhe):
-            return []
+    def update(self, t: float, prozent: int | None, ruhe: bool, faehrt: bool = False, last=None) -> list[str]:
+        """faehrt: Rider fährt oder dreht (Sollwert ≠ 0); last: Lastzustand, ein Wechsel (Ruhemodus, Bildverarbeitung,
+        Aufstehen/Absetzen) springt die Spannung, danach erst LADEN_RUHIG_S warten wie nach einer Fahrt."""
+        wechsel = last is not None and self._last is not None and last != self._last
+        if last is not None:
+            self._last = last
+        self.akku.update(t, prozent, faehrt=faehrt or wechsel)
         out = []
-        if self.akku.laedt and not self._gemeldet:
+        if not self.akku.laedt:
+            self._gemeldet = False           # nächste Ladung meldet wieder
+        elif not self._gemeldet:
             self._gemeldet = True
             out.append("gurren")
+        if not (self.schlaf and ruhe):
+            return out
         if self.cfg.laden_wach > 0 and self.akku.wert is not None and self.akku.wert >= self.cfg.laden_wach:
             self.schlaf = False
             out.append("wecken")

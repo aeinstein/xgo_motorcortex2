@@ -119,6 +119,30 @@ def gurren(k: float) -> np.ndarray:
                            _tone(780 * k, 980 * k, 0.28, vib_hz=26.0, vib_depth=0.05, harm=0.35)])
 
 
+def _band(n: int, f_lo: float, f_hi: float, seed: int) -> np.ndarray:
+    """Rauschen im Band f_lo..f_hi, auf 1 normiert (gleich bei jedem Erzeugen)."""
+    rng = np.random.default_rng(seed)
+    spec = np.fft.rfft(rng.standard_normal(n))
+    f = np.fft.rfftfreq(n, 1.0 / RATE)
+    spec[(f < f_lo) | (f > f_hi)] = 0.0
+    y = np.fft.irfft(spec, n)
+    return y / max(1e-9, float(np.abs(y).max()))
+
+
+def schnarchen(k: float) -> np.ndarray:
+    """Leises Schnarchen im Ruhemodus (Nutzer 2026-11-29): Einatmen als rasselndes Rauschen 150–700 Hz mit ~28 Hz
+    Flattern (Gaumensegel), kurze Pause, Ausatmen als weiches Hauchen 500–1800 Hz. Leise über GAIN."""
+    n_ein, n_aus = int(1.3 * RATE), int(1.0 * RATE)
+    t = np.arange(n_ein) / RATE
+    flattern = 0.45 + 0.55 * np.abs(np.sin(np.pi * 28.0 * k * t))
+    an = np.sin(np.pi * t / t[-1]) ** 1.5                     # schwillt an und ab
+    ein = _band(n_ein, 150 * k, 700 * k, int(k * 1000)) * flattern * an
+    ein += 0.35 * _tone(170 * k, 200 * k, 1.3, harm=0.8)[:n_ein] * flattern * an
+    t2 = np.arange(n_aus) / RATE
+    aus = 0.45 * _band(n_aus, 500 * k, 1800 * k, int(k * 1000) + 1) * np.sin(np.pi * t2 / t2[-1]) ** 2
+    return np.concatenate([ein, _silence(0.25), aus])
+
+
 def hey(k: float) -> np.ndarray:
     return np.concatenate([_tone(700 * k, 1000 * k, 0.09, harm=0.4), _silence(0.02), _tone(1000 * k, 640 * k, 0.14, harm=0.4)])
 
@@ -206,8 +230,9 @@ def brabbeln(k: float) -> np.ndarray:
 PET = {"traellern": traellern, "quiek": quiek, "kichern": kichern, "seufzen": seufzen, "wimmern": wimmern,
        "gurren": gurren, "hey": hey, "ohnmacht": ohnmacht, "aufwachen": aufwachen,
        "schrei": schrei, "aufrappeln": aufrappeln, "dudeln": dudeln, "angst": angst,
-       "horch": horch, "brabbeln": brabbeln, "knurren": knurren, "gaehnen": gaehnen}
+       "horch": horch, "brabbeln": brabbeln, "knurren": knurren, "gaehnen": gaehnen, "schnarchen": schnarchen}
 VARIANTS = (1.0, 0.92, 1.09)
+GAIN = {"schnarchen": 0.225}          # leiser als die anderen (0,6), soll niemanden wecken; Nutzer 2026-11-29: 50 % lauter als 0,15
 
 
 def write(path: str, y: np.ndarray, gain: float = 0.6) -> None:
@@ -230,7 +255,7 @@ def main() -> None:
         print(f"{p}: {len(y) / RATE:.2f} s")
     for name, fn in PET.items():
         for i, k in enumerate(VARIANTS, 1):
-            write(os.path.join(out, f"pet_{name}_{i}.wav"), fn(k))
+            write(os.path.join(out, f"pet_{name}_{i}.wav"), fn(k), GAIN.get(name, 0.6))
     print(f"{len(PET) * len(VARIANTS)} Töne für den Modus pet")
 
 

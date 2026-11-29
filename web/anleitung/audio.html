@@ -1547,7 +1547,7 @@ Intercom with the browser (mode manual, 8 kHz mono both ways, <code>plughw:CARD=
 </tr>
 <tr>
 <td>Learning</td>
-<td>no match → candidate (≤ <code>pool_n</code> 30); a candidate not confirmed within <code>kandidat_max_min</code> 1 min is deleted (thread checks every 5 s); match with a candidate → confirmed (louder take kept), filtered, parroted after <code>parrot_delay_s</code> 0.2 s (after the 0.6 s hang-over: ≈ 0.9 s after the end of speech); match with a confirmed one → parroted again, every time. At <code>max_confirmed</code> 10 a new confirmation replaces the confirmed sample heard least often (tie: longest not heard), never an uploaded one; all 10 uploaded → nothing is confirmed (<code>lerne</code> → <code>voll</code>); counts in <code>bestaetigt/zaehler.json</code></td>
+<td>no match → candidate (≤ <code>pool_n</code> 30); a candidate not confirmed within <code>kandidat_max_min</code> 1 min is deleted (thread checks every 5 s); match with a candidate → confirmed (louder take kept), filtered, parroted after <code>parrot_delay_s</code> 0.2 s (after the 0.6 s hang-over: ≈ 0.9 s after the end of speech); match with a confirmed one → parroted again, every time. At <code>max_confirmed</code> 30 a new confirmation replaces the confirmed sample heard least often (tie: longest not heard), never an uploaded one; all 30 uploaded → nothing is confirmed (<code>lerne</code> → <code>voll</code>); counts in <code>bestaetigt/zaehler.json</code></td>
 </tr>
 <tr>
 <td>Upload</td>

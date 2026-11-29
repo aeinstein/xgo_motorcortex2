@@ -2397,8 +2397,9 @@ height: with a full battery, by day and rested every factor is exactly 1 (behavi
 </tbody>
 </table>
 <p>Sleep mode from pet (<code>App._pet_ruhe</code>): leaves pet first (height, roll back), then like the fear of the dark (sleep eyes,
-<code>set_ruhe</code>, <code>xgo-ruhe</code>). Charging watch (<code>innen.Ladewaechter</code>, every loop pass, also in sleep mode), only for a sleep
-mode pet started itself (a wake-up from web/MCP or a mode change forgets it):</p>
+<code>set_ruhe</code>, <code>xgo-ruhe</code>). Charging watch (<code>innen.Ladewaechter</code>, every loop pass, also in sleep mode); since 2026-11-29 charging is detected in
+every mode and every sleep mode (user: “always purr when charging, whether sleep mode is on or not, whatever the
+mode”), waking only for a sleep mode pet started itself (a wake-up from web/MCP or a mode change forgets it):</p>
 <table>
 <thead>
 <tr>
@@ -2408,17 +2409,22 @@ mode pet started itself (a wake-up from web/MCP or a mode change forgets it):</p
 </thead>
 <tbody>
 <tr>
-<td>battery (smoothed) ≥ 2 points above its minimum of the last 10 min, at the earliest 5 min after the load changed</td>
-<td>purr (<code>gurren</code>, sound only, sleep eyes stay)</td>
+<td>battery (smoothed) ≥ 2 points above its minimum of the last 10 min, at the earliest 5 min after driving or a load change (sleep mode, image processing, stand-up/set-down)</td>
+<td>purr (<code>gurren</code>) once per charge, any mode</td>
 </tr>
 <tr>
-<td>battery ≥ <code>laden_wach</code> (90 %)</td>
+<td>any sleep mode, every <code>schnarch_s</code> 10 s (±30 %)</td>
+<td>quiet snore (<code>schnarchen</code>, gain 0.225 instead of 0.6, user 2026-11-29: 50 % louder than 0.15); while charging a purr instead, at most every <code>laden_gurr_s</code> 90 s; skipped while another sound plays</td>
+</tr>
+<tr>
+<td>battery ≥ <code>laden_wach</code> (90 %), pet's own sleep mode</td>
 <td>sleep mode off, eyes <code>aufwachen</code>, yawn, image processing on, mode <code>pet</code> lying (never stands up by itself)</td>
 </tr>
 </tbody>
 </table>
 <p><code>/status</code> → <code>pet</code>: <code>akku</code> {wert, stufe, laedt}, <code>energie</code>, <code>muede</code>, <code>gesellig</code>, <code>erregung</code>, <code>stimmung</code>, <code>neugier</code>.
-Pi cost: a few float operations per control step, a median of ≤ 60 values once a second.</p>
+Pi cost: a few float operations per control step, a median of ≤ 60 values once a second; in sleep mode one
+<code>aplay</code> of ≤ 2.6 s every ~10 s.</p>
 <h3 id="memory-xgonavgedaechtnispy-2026-11-28">Memory (<code>xgonav/gedaechtnis.py</code>, 2026-11-28)<a class="headerlink" href="#memory-xgonavgedaechtnispy-2026-11-28" title="Permanent link">&para;</a></h3>
 <p>Unit tests only, not run on the Rider. Per learned person (<a href="faces.html">faces.md</a>), in <code>[pet] gedaechtnis</code>
 (<code>/var/lib/xgonav/gedaechtnis.json</code>, written at most once a minute and on exit; <code>""</code> = RAM only, simulator and tests).

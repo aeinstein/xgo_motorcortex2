@@ -551,7 +551,13 @@ switch ($a) {
         xgonav('POST', '/gesicht/loeschen?name=' . rawurlencode($n) . ($nr !== '' ? '&nr=' . $nr : ''));
     case 'gesicht_anlernen':
         // Modus anlernen: die Person vor der Kamera als PersonN (20 unähnlichste von bis zu 40 Bildern); stop=1 bricht ab
-        xgonav('POST', '/gesicht/anlernen' . (($_GET['stop'] ?? '') === '1' ? '?stop=1' : ''));
+        // name=..: diese Person erweitern (20 s, ohne Mindestanzahl)
+        $n = $_GET['name'] ?? '';
+        if ($n !== '' && !preg_match('/^[A-Za-z0-9_-]{1,32}$/', $n)) {
+            antwort(400, json_encode(['error' => 'Name ungültig']));
+        }
+        xgonav('POST', '/gesicht/anlernen' . (($_GET['stop'] ?? '') === '1' ? '?stop=1'
+            : ($n !== '' ? '?name=' . rawurlencode($n) : '')));
     case 'gesicht_umbenennen':
         $n = $_GET['name'] ?? '';
         $neu = $_GET['neu'] ?? '';

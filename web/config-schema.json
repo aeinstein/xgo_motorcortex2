@@ -1200,7 +1200,7 @@
       {
        "key": "match_sim",
        "typ": "float",
-       "default": 0.5,
+       "default": 0.45,
        "hilfe": "Kosinus ab hier = erkannt. Nutzer 2026-11-28: 0,5 (vorher 0,45). Gemessen am Rider liegend: Kerk 0,45-0,55, Unbekannte 0,19 und 0,31; laut Nutzer sonst meist > 0,7."
       },
       {
@@ -3531,6 +3531,18 @@
        "hilfe": "%: geladen, Ruhemodus von pet aus, liegend weiter in pet (0 = nie von selbst)"
       },
       {
+       "key": "schnarch_s",
+       "typ": "float",
+       "default": 10.0,
+       "hilfe": "Im Ruhemodus (jeder, auch der des Nutzers) leise schnarchen, beim Laden statt dessen ab und zu gurren (Nutzer 2026-11-29: „im Ruhemodus ein leises Schnarchen, wenn er dabei lädt ab und zu ein Gurren“); Abstände eigene Wahl mittlerer Abstand (±30 % Zufall), 0 = aus; Nutzer 2026-11-29: 10 s"
+      },
+      {
+       "key": "laden_gurr_s",
+       "typ": "float",
+       "default": 90.0,
+       "hilfe": "beim Laden höchstens so oft gurren (statt eines Schnarchers)"
+      },
+      {
        "key": "bettel_repeat_s",
        "typ": "float",
        "default": 120.0,
@@ -4063,8 +4075,8 @@
       {
        "key": "max_confirmed",
        "typ": "int",
-       "default": 10,
-       "hilfe": ""
+       "default": 30,
+       "hilfe": "Nutzer 2026-11-29: 30 statt 10"
       },
       {
        "key": "pool_n",

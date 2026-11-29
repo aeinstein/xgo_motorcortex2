@@ -122,7 +122,7 @@ def test_ladewaechter():
     while t < 400.0:
         akt += w.update(t, 20, ruhe=True)
         t += 1.0
-    assert akt == []                                     # schläft nicht (nicht von pet eingeschläfert)
+    assert akt == []                                     # Akku steht: kein Laden, nichts
     w.einschlafen()
     while t < 4000.0:
         akt += w.update(t, int(20 + (t - 400.0) / 50.0), ruhe=True)
@@ -133,6 +133,41 @@ def test_ladewaechter():
     w.einschlafen()
     w.vergessen()                                        # Nutzer hat geweckt
     assert w.update(t + 1.0, 95, ruhe=True) == []
+
+
+def test_ladewaechter_gurrt_in_jedem_modus():
+    """Nutzer 2026-11-29: beim Laden immer gurren, egal ob Ruhe an ist und welcher Modus; wecken nur im Ruhemodus von pet."""
+    w = Ladewaechter(PetCfg())
+    t, akt = 0.0, []
+    last = (False, True, False)                          # wach, Bildverarbeitung an, liegt
+    while t < 2500.0:
+        akt += w.update(t, int(20 + t / 50.0), ruhe=False, last=last)
+        t += 1.0
+    assert akt == ["gurren"]                             # einmal je Ladung, kein Wecken (nicht eingeschläfert)
+    # Lastwechsel (Bildverarbeitung aus) und Fahrt: Erkennung beginnt neu, Ladung endet -> nächste meldet wieder
+    akt = []
+    for _ in range(5):
+        akt += w.update(t, 70, ruhe=False, faehrt=True, last=last)
+        t += 1.0
+    assert not w.akku.laedt
+    last = (True, False, False)                          # Nutzer: Ruhemodus
+    while t < 6000.0:
+        akt += w.update(t, int(70 + (t - 2505.0) / 200.0), ruhe=True, last=last)
+        t += 1.0
+    assert akt == ["gurren"]
+
+
+def test_ladewaechter_lastwechsel_ist_kein_laden():
+    """Bildverarbeitung aus: Last sinkt, die Anzeige springt hoch; das ist kein Laden."""
+    w = Ladewaechter(PetCfg())
+    t, akt = 0.0, []
+    while t < 400.0:
+        akt += w.update(t, 50, ruhe=False, last=(False, True, False))
+        t += 1.0
+    while t < 1500.0:
+        akt += w.update(t, 53, ruhe=True, last=(True, False, False))   # Sprung beim Wechsel, danach konstant
+        t += 1.0
+    assert akt == []
 
 
 def test_app_pet_ruhe_und_aufwachen():
@@ -168,3 +203,33 @@ def test_app_pet_ruhe_und_aufwachen():
     assert not app.ruhe and app.pipeline_on and app.mode == "pet" and not app.lade.schlaf
     app.stop()
     th.join(timeout=5)
+
+
+def test_schnarchen_im_ruhemodus_und_gurren_beim_laden():
+    """Nutzer 2026-11-29: im Ruhemodus leise schnarchen, wenn er dabei lädt ab und zu gurren."""
+    import types
+    from xgonav.app import App
+    toene = []
+    app = types.SimpleNamespace(cfg=Config.neutral(), ruhe=False, lade=Ladewaechter(PetCfg()), _schnarch_t=None,
+                                _gurr_t=-1e18, emotions=types.SimpleNamespace(express=lambda k, n, urgent=False: toene.append(n)))
+    tick = lambda t: App._schnarch_tick(app, t)                       # noqa: E731
+    c = app.cfg.pet
+    for t in range(0, 100):
+        tick(float(t))
+    assert toene == []                                                 # wach: nichts
+    app.ruhe = True
+    for t in range(100, 400):
+        tick(float(t))
+    n = len(toene)
+    assert set(toene) == {"schnarchen"} and 300 / (1.3 * c.schnarch_s) - 1 <= n <= 300 / (0.7 * c.schnarch_s) + 1
+    app.lade.akku.laedt = True
+    toene.clear()
+    for t in range(400, 700):
+        tick(float(t))
+    assert 1 <= toene.count("gurren") <= 300 / c.laden_gurr_s + 1      # höchstens alle laden_gurr_s
+    assert "schnarchen" in toene
+    app.ruhe = False
+    toene.clear()
+    for t in range(700, 800):
+        tick(float(t))
+    assert toene == [] and app._schnarch_t is None

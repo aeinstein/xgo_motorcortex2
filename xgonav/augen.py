@@ -102,7 +102,9 @@ class Augen:
         zeilen = []
         if self._sent.get("modus") != "aus":
             zeilen.append("aus")
-        if farbe_zurueck and self._sent.get("farbe") not in (None, STANDARD_FARBE):
+        # unbekannt (None, nach einem Neustart von xgonav) zählt nicht als Türkis: der Daemon behielte die Farbe des
+        # vorigen xgonav (Nutzer 2026-11-29: „Augen bei xgonav-Neustart auf Standard“)
+        if farbe_zurueck and self._sent.get("farbe") != STANDARD_FARBE:
             zeilen.append(f"farbe {STANDARD_FARBE}")
         if zeilen and self.send(*zeilen):
             self._sent["modus"] = "aus"

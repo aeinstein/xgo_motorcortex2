@@ -1692,7 +1692,7 @@
 </tr>
 <tr>
 <td>Gesichter (collapsed, after Samples)</td>
-<td>learned faces of <code>pet</code> from <code>[gesicht] dir</code> (<a href="faces.html">faces.md</a>): per name the aligned crops (✕ per photo, ✕ per name with confirm) and the greeting (emotion + sound or voice sample + eye colour, default/none → <code>api.php?a=gesicht_gruss</code>); upload: name + photos, shrunk to ≤ 1024 px JPEG in the browser → <code>api.php?a=gesicht_hochladen</code>; <strong>Anlernen</strong> → <code>api.php?a=gesicht_anlernen</code> (progress from the live status, Cancel), ✎ per name → <code>api.php?a=gesicht_umbenennen</code>; list via <code>api.php?a=gesichter</code> only when opened or on Reload; open/closed in <code>localStorage</code> <code>xgonav.gesichter</code></td>
+<td>learned faces of <code>pet</code> from <code>[gesicht] dir</code> (<a href="faces.html">faces.md</a>): per name the aligned crops (✕ per photo, ✕ per name with confirm) and the greeting (emotion + sound or voice sample + eye colour, default/none → <code>api.php?a=gesicht_gruss</code>); upload: name + photos, shrunk to ≤ 1024 px JPEG in the browser → <code>api.php?a=gesicht_hochladen</code>; <strong>Anlernen</strong> → <code>api.php?a=gesicht_anlernen</code> (progress from the live status, Cancel), ✎ per name → <code>api.php?a=gesicht_umbenennen</code>, ＋ per name → <code>api.php?a=gesicht_anlernen&amp;name=</code> (extend: 20 s more images, no minimum, up to 50 photos); list via <code>api.php?a=gesichter</code> only when opened or on Reload; open/closed in <code>localStorage</code> <code>xgonav.gesichter</code></td>
 </tr>
 </tbody>
 </table>
@@ -2173,7 +2173,7 @@ works without xgonav.</p>
 <tr>
 <td>POST</td>
 <td><code>/gesicht/anlernen</code></td>
-<td>mode <code>anlernen</code>: learn the person in front of the camera as <code>PersonN</code> (<a href="faces.html">faces.md</a>); <code>?stop=1</code> cancels; progress/result in <code>/status</code> → <code>anlernen</code>; 409 not allowed</td>
+<td>mode <code>anlernen</code>: learn the person in front of the camera as <code>PersonN</code> (<a href="faces.html">faces.md</a>); <code>?name=X</code> extends the learned name X (20 s, no minimum, up to 50 photos); <code>?stop=1</code> cancels; progress/result in <code>/status</code> → <code>anlernen</code>; 409 not allowed</td>
 </tr>
 <tr>
 <td>POST</td>

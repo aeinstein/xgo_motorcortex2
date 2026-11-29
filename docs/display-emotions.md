@@ -274,16 +274,19 @@ height: with a full battery, by day and rested every factor is exactly 1 (behavi
 | curiosity | time alone / scaled `roam_after_s` | `info`; at 1 (wants to roam but may not): glances twice as often |
 
 Sleep mode from pet (`App._pet_ruhe`): leaves pet first (height, roll back), then like the fear of the dark (sleep eyes,
-`set_ruhe`, `xgo-ruhe`). Charging watch (`innen.Ladewaechter`, every loop pass, also in sleep mode), only for a sleep
-mode pet started itself (a wake-up from web/MCP or a mode change forgets it):
+`set_ruhe`, `xgo-ruhe`). Charging watch (`innen.Ladewaechter`, every loop pass, also in sleep mode); since 2026-11-29 charging is detected in
+every mode and every sleep mode (user: “always purr when charging, whether sleep mode is on or not, whatever the
+mode”), waking only for a sleep mode pet started itself (a wake-up from web/MCP or a mode change forgets it):
 
 | Event | Reaction |
 |---|---|
-| battery (smoothed) ≥ 2 points above its minimum of the last 10 min, at the earliest 5 min after the load changed | purr (`gurren`, sound only, sleep eyes stay) |
-| battery ≥ `laden_wach` (90 %) | sleep mode off, eyes `aufwachen`, yawn, image processing on, mode `pet` lying (never stands up by itself) |
+| battery (smoothed) ≥ 2 points above its minimum of the last 10 min, at the earliest 5 min after driving or a load change (sleep mode, image processing, stand-up/set-down) | purr (`gurren`) once per charge, any mode |
+| any sleep mode, every `schnarch_s` 10 s (±30 %) | quiet snore (`schnarchen`, gain 0.225 instead of 0.6, user 2026-11-29: 50 % louder than 0.15); while charging a purr instead, at most every `laden_gurr_s` 90 s; skipped while another sound plays |
+| battery ≥ `laden_wach` (90 %), pet's own sleep mode | sleep mode off, eyes `aufwachen`, yawn, image processing on, mode `pet` lying (never stands up by itself) |
 
 `/status` → `pet`: `akku` {wert, stufe, laedt}, `energie`, `muede`, `gesellig`, `erregung`, `stimmung`, `neugier`.
-Pi cost: a few float operations per control step, a median of ≤ 60 values once a second.
+Pi cost: a few float operations per control step, a median of ≤ 60 values once a second; in sleep mode one
+`aplay` of ≤ 2.6 s every ~10 s.
 
 ### Memory (`xgonav/gedaechtnis.py`, 2026-11-28)
 

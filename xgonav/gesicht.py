@@ -40,6 +40,10 @@ LERN_KAND = 80
 LERN_S = 30.0
 LERN_DOPPELT = 0.97               # Kosinus zu einem Kandidaten ab hier: fast dasselbe Bild, verworfen
 LERN_FREMD = 0.3                  # Kosinus zum Mittel der Kandidaten darunter: andere Person, verworfen
+# Erweitern (Nutzer 2026-11-29: „zu einer Person noch mehr Bilder anlernen … ohne Mindestanzahl, einfach nur weitere
+# 20 s Gesichtsbilder sammeln“): neue Bilder zu den vorhandenen, bis MAX_FOTOS; sind es mehr, die zu den vorhandenen
+# unähnlichsten
+ERWEITER_S = 20.0
 
 
 def unaehnlichste(V: np.ndarray, k: int) -> list[int]:
@@ -52,6 +56,25 @@ def unaehnlichste(V: np.ndarray, k: int) -> list[int]:
     wahl = [int(np.argmax(V @ V.mean(axis=0)))]
     nah = S[wahl[0]].copy()
     for _ in range(k - 1):
+        nah[wahl] = np.inf
+        j = int(np.argmin(nah))
+        wahl.append(j)
+        nah = np.maximum(nah, S[j])
+    return sorted(wahl)
+
+
+def unaehnlichste_zu(V: np.ndarray, basis: np.ndarray, k: int) -> list[int]:
+    """k Zeilen von V, die einander und den schon vorhandenen Zeilen von basis am wenigsten ähneln (gierig wie
+    unaehnlichste, Start: größte Ähnlichkeit zu basis)."""
+    n = len(V)
+    if n <= k:
+        return list(range(n))
+    if k <= 0:
+        return []
+    S = V @ V.T
+    nah = (V @ basis.T).max(axis=1) if len(basis) else np.full(n, -np.inf, np.float32)
+    wahl: list[int] = []
+    for _ in range(k):
         nah[wahl] = np.inf
         j = int(np.argmin(nah))
         wahl.append(j)
@@ -277,11 +300,21 @@ class Gesichter:
     # unähnlichsten. Gesammelt wird im Detektor-Thread (lern_bild), höchstens [gesicht] max_hz, immer volle LERN_S
     # (verschiedene Posen); dann die LERN_ZIEL unähnlichsten (gierig: je Schritt der Kandidat, dessen
     # größte Ähnlichkeit zu den schon gewählten am kleinsten ist), darunter nichts.
-    def lern_start(self) -> None:
+    def lern_start(self, name: str | None = None) -> None:
+        """name None: neue Person (LERN_S, mindestens LERN_ZIEL); name = angelernter Name: erweitern (ERWEITER_S,
+        ohne Mindestanzahl, Vergleich auch gegen dessen Fotos)."""
         if not self.ok:
             raise GesichtFehler("Gesichtserkennung aus (Modelle fehlen?)")
         with self._lock:
-            self._lern = {"t0": time.monotonic(), "kand": [], "doppelt": 0, "fremd": 0}
+            basis = None
+            if name is not None:
+                if not NAME_RE.match(name) or name not in self.merkmale:
+                    raise GesichtFehler(f"{name} ist nicht angelernt")
+                basis = self.merkmale[name]
+                if len(basis) >= MAX_FOTOS:
+                    raise GesichtFehler(f"schon {MAX_FOTOS} Fotos für {name}")
+            self._lern = {"t0": time.monotonic(), "kand": [], "doppelt": 0, "fremd": 0, "name": name,
+                          "basis": basis, "dauer": ERWEITER_S if name is not None else LERN_S}
             self.lern_ergebnis = None
 
     def lern_abbrechen(self, grund: str = "abgebrochen") -> None:
@@ -299,16 +332,17 @@ class Gesichter:
         L, e = self._lern, self.lern_ergebnis
         if L is None:
             return None if e is None else {"aktiv": False, **e}
-        return {"aktiv": True, "n": len(L["kand"]), "ziel": LERN_ZIEL, "max": LERN_KAND,
-                "rest_s": round(max(0.0, LERN_S - (time.monotonic() - L["t0"])), 1),
-                "doppelt": L["doppelt"], "fremd": L["fremd"]}
+        frei = None if L["basis"] is None else MAX_FOTOS - len(L["basis"])
+        return {"aktiv": True, "n": len(L["kand"]), "ziel": LERN_ZIEL if frei is None else 0, "max": LERN_KAND,
+                "rest_s": round(max(0.0, L["dauer"] - (time.monotonic() - L["t0"])), 1),
+                "doppelt": L["doppelt"], "fremd": L["fremd"], "name": L["name"], "frei": frei}
 
     def lern_bild(self, bgr: np.ndarray, dets) -> None:
         """Detektor-Thread, je Lauf im Modus anlernen: größtes Gesicht aller Personenboxen als Kandidat."""
         L = self._lern
         if L is None:
             return
-        if time.monotonic() - L["t0"] >= LERN_S:
+        if time.monotonic() - L["t0"] >= L["dauer"]:
             return self._lern_ende()
         H, W = bgr.shape[:2]
         best = None
@@ -334,8 +368,8 @@ class Gesichter:
         if self._lern is not L:            # inzwischen abgebrochen
             return
         kand = L["kand"]
-        if kand:
-            V = np.stack([k[0] for k in kand])
+        if kand or L["basis"] is not None:
+            V = np.stack([k[0] for k in kand] + ([] if L["basis"] is None else list(L["basis"])))
             m = V.mean(axis=0)
             m /= max(float(np.linalg.norm(m)), 1e-9)
             if float(m @ v) < LERN_FREMD:          # andere Person ins Bild gekommen
@@ -355,6 +389,8 @@ class Gesichter:
         if L is None:
             return
         kand = L["kand"]
+        if L["name"] is not None:
+            return self._erweitern_ende(L)
         if len(kand) < LERN_ZIEL:
             self.lern_ergebnis = {"ok": False, "t": time.time(), "n": len(kand),
                                   "fehler": f"nur {len(kand)} brauchbare Bilder in {LERN_S:.0f} s, nötig {LERN_ZIEL}"}
@@ -383,6 +419,34 @@ class Gesichter:
                               "sim": None if aehnelt is None else round(sim, 3)}
         log.info("Anlernen: %s mit %d von %d Bildern angelegt%s", name, len(wahl), len(kand),
                  f" (ähnelt {aehnelt} {sim:.2f})" if aehnelt is not None and sim >= self.cfg.match_sim else "")
+
+    def _erweitern_ende(self, L: dict) -> None:
+        name, kand = L["name"], L["kand"]
+        d = os.path.join(self.cfg.dir, name)
+        if not os.path.isdir(d):
+            self.lern_ergebnis = {"ok": False, "t": time.time(), "name": name, "fehler": f"{name} gibt es nicht mehr"}
+            return
+        belegt = {f[:2] for f in os.listdir(d) if f.endswith(".npy")}
+        frei = max(0, MAX_FOTOS - len(belegt))
+        if not kand or not frei:
+            self.lern_ergebnis = {"ok": False, "t": time.time(), "name": name, "n": 0, "kandidaten": len(kand),
+                                  "fehler": "keine neuen Bilder" if not kand else f"schon {MAX_FOTOS} Fotos für {name}"}
+            log.info("Erweitern %s: nichts dazu (%d Kandidaten, %d frei)", name, len(kand), frei)
+            return
+        V = np.stack([k[0] for k in kand])
+        wahl = unaehnlichste_zu(V, L["basis"], frei)
+        nummern = (f"{i:02d}" for i in range(100) if f"{i:02d}" not in belegt)
+        for j in wahl:
+            v, al = kand[j]
+            nn = next(nummern)
+            np.save(os.path.join(d, nn + ".npy"), v)
+            ok, jpg = cv2.imencode(".jpg", al, [cv2.IMWRITE_JPEG_QUALITY, 90])
+            with open(os.path.join(d, nn + ".jpg"), "wb") as fh:
+                fh.write(jpg.tobytes())
+        self.laden()
+        self.lern_ergebnis = {"ok": True, "t": time.time(), "name": name, "n": len(wahl), "kandidaten": len(kand),
+                              "erweitert": True, "fotos": len(belegt) + len(wahl), "aehnelt": None, "sim": None}
+        log.info("Erweitern %s: %d von %d Bildern dazu, jetzt %d", name, len(wahl), len(kand), len(belegt) + len(wahl))
 
     def naechster_name(self) -> str:
         d = self.cfg.dir

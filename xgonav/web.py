@@ -93,7 +93,8 @@ API = {"GET": ["/status", "/ws?nick=2|3 (WebSocket: Bilder, Bestätigung je Bild
                 "/gesicht/hochladen?name=.. (Body: JPEG/PNG, höchstens 4 MB; größtes Gesicht anlernen, Antwort nr + Ausschnitt base64)",
                 "/gesicht/loeschen?name=..&nr=NN (ohne nr: alle Fotos des Namens)",
                 "/gesicht/anlernen (Modus anlernen: Person vor der Kamera, 30 s lang Bilder sammeln (verschiedene Posen), "
-                "die 20 unähnlichsten als PersonN; ?stop=1 bricht ab; Fortschritt in /status anlernen)",
+                "die 20 unähnlichsten als PersonN; ?name=..: diese Person erweitern, 20 s, ohne Mindestanzahl, bis 50 Fotos; "
+                "?stop=1 bricht ab; Fortschritt in /status anlernen)",
                 "/gesicht/umbenennen?name=..&neu=.. (gibt es neu schon: Fotos zusammenlegen; Gedächtnis zieht mit)",
                 "/gesicht/gruss?name=..&emotion=..&sound=..&augen=.. (Begrüßung je Person; leer = [pet] greet_*, "
                 "- = keine, sound auch stimme:NN, augen = Farbe aus tools/eyes.py PALETTE)"]}
@@ -303,7 +304,7 @@ def serve(app: App, host: str, port: int, fps: int, render_cpus=None) -> Threadi
                         g.lern_abbrechen()
                         return self._send(200, b'{"ok":true}')
                     try:
-                        app.set_mode("anlernen")
+                        app.set_mode("anlernen", name or None)       # name: diese Person erweitern
                     except ModeNotAllowed as e:
                         return self._send(409, json.dumps({"error": str(e)}).encode())
                     return self._send(200, b'{"ok":true}')

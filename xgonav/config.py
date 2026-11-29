@@ -1101,6 +1101,10 @@ class PetCfg:
     laden_punkte: int = 2              # Laden erkannt: geglättet so viele Punkte über dem Minimum ...
     laden_fenster_s: float = 600.0     # ... der letzten so vielen Sekunden, ohne Fahrt (nur im Ruhemodus von pet)
     laden_wach: int = 90               # %: geladen, Ruhemodus von pet aus, liegend weiter in pet (0 = nie von selbst)
+    # Im Ruhemodus (jeder, auch der des Nutzers) leise schnarchen, beim Laden statt dessen ab und zu gurren (Nutzer
+    # 2026-11-29: „im Ruhemodus ein leises Schnarchen, wenn er dabei lädt ab und zu ein Gurren“); Abstände eigene Wahl
+    schnarch_s: float = 10.0           # mittlerer Abstand (±30 % Zufall), 0 = aus; Nutzer 2026-11-29: 10 s
+    laden_gurr_s: float = 90.0         # beim Laden höchstens so oft gurren (statt eines Schnarchers)
     bettel_repeat_s: float = 120.0     # hungrig, Person in Sicht: betteln (grievance, wimmern, Kopf schief)
     knurr_repeat_s: float = 180.0      # hungrig, allein: Magenknurren
     muede_ab_m: float = 20.0           # Müdigkeit: gefahrene Meter (+ 0,1 m je rad Drehung, Zerfall 30 min) ab hier ...
@@ -1204,7 +1208,7 @@ class StimmeCfg:
     # Ab max_confirmed ersetzt eine neue die am seltensten gehörte (Nutzer 2026-11-19).
     enabled: bool = True
     dir: str = "/opt/xgonav/stimmen"   # kandidaten/ (roh, 16 kHz) und bestaetigt/ (NN_roh.wav, NN.wav gefiltert)
-    max_confirmed: int = 10
+    max_confirmed: int = 30            # Nutzer 2026-11-29: 30 statt 10
     pool_n: int = 30                   # so viele unbestätigte Proben, die älteste fliegt raus
     kandidat_max_min: float = 1.0      # unbestätigte so lange behalten (Nutzer 2026-11-19), danach gelöscht
     # Sprecherkennung (VAD) auf dem Pegel der Ortung: öffnet vad_on_db über dem Ruhepegel, endet nach vad_hang_s
@@ -1268,7 +1272,7 @@ class GesichtCfg:
     det_conf: float = 0.7              # YuNet-Schwelle
     # Kosinus ab hier = erkannt. Nutzer 2026-11-28: 0,5 (vorher 0,45). Gemessen am Rider liegend: Kerk 0,45-0,55,
     # Unbekannte 0,19 und 0,31; laut Nutzer sonst meist > 0,7.
-    match_sim: float = 0.5
+    match_sim: float = 0.45
     # ncnn-Threads. Läuft im Detektor-Thread nach YOLO (nacheinander, dieselben Kerne detector_cpus), darum wie YOLO 2.
     # MobileFaceNet hat 892 MFLOP (YOLO 256 px ~1 GFLOP, CM4 93 ms): am CM4 geschätzt 70-100 ms je Gesicht, nur wenn
     # YuNet ein Gesicht >= min_face_px findet. Am PC (2026-11-27) 9,7 ms Merkmal, 2 ms YuNet. Am Rider nicht gemessen.

@@ -486,6 +486,74 @@ def test_anlernmodus_zu_wenige_und_abbrechen(tmp_path):
     assert g.lern_info()["fehler"] == "abgebrochen"
 
 
+def test_erweitern_ohne_mindestanzahl(tmp_path):
+    """Nutzer 2026-11-29: zu einer Person weitere 20 s Bilder sammeln, ohne Mindestanzahl, bis MAX_FOTOS."""
+    from xgonav import gesicht
+    from xgonav.gesicht import GesichtFehler
+    vs = _lern_vektoren(40 + 5 + 60, seed=3)
+    g = _lerner(tmp_path, vs)
+    img = np.full((300, 300, 3), 128, np.uint8)
+    g.lern_start()
+    for _ in range(40):
+        g.lern_bild(img, PERSON)
+    g._lern["t0"] -= gesicht.LERN_S
+    g.lern_bild(img, PERSON)
+    assert g.lern_info()["name"] == "Person1" and len(g.merkmale["Person1"]) == gesicht.LERN_ZIEL
+    with pytest.raises(GesichtFehler):
+        g.lern_start("Niemand")
+    # 5 Bilder: alle dazu, keine Mindestanzahl; nach ERWEITER_S (nicht LERN_S) fertig
+    g.lern_start("Person1")
+    i = g.lern_info()
+    assert i["name"] == "Person1" and i["ziel"] == 0 and i["rest_s"] <= gesicht.ERWEITER_S
+    for _ in range(5):
+        g.lern_bild(img, PERSON)
+    g._lern["t0"] -= gesicht.ERWEITER_S
+    g.lern_bild(img, PERSON)
+    e = g.lern_info()
+    assert e["ok"] and e["erweitert"] and e["n"] == 5 and e["fotos"] == gesicht.LERN_ZIEL + 5
+    d = tmp_path / "gesichter" / "Person1"
+    assert len(list(d.glob("*.npy"))) == gesicht.LERN_ZIEL + 5 and len(g.merkmale["Person1"]) == gesicht.LERN_ZIEL + 5
+    assert not (tmp_path / "gesichter" / "Person2").exists()
+    # mehr als Platz: nur bis MAX_FOTOS
+    g.lern_start("Person1")
+    for _ in range(60):
+        g.lern_bild(img, PERSON)
+    g._lern["t0"] -= gesicht.ERWEITER_S
+    g.lern_bild(img, PERSON)
+    e = g.lern_info()
+    assert e["ok"] and e["fotos"] == gesicht.MAX_FOTOS and len(list(d.glob("*.npy"))) == gesicht.MAX_FOTOS
+    with pytest.raises(GesichtFehler):
+        g.lern_start("Person1")                                    # voll
+    # nichts gesehen: kein Fehler im Bestand, nur Meldung
+    g.loeschen("Person1", "00")
+    g.lern_start("Person1")
+    g._lern["t0"] -= gesicht.ERWEITER_S
+    g.lern_bild(img, PERSON)
+    e = g.lern_info()
+    assert not e["ok"] and e["fehler"] == "keine neuen Bilder" and len(g.merkmale["Person1"]) == gesicht.MAX_FOTOS - 1
+
+
+def test_erweitern_verwirft_fremde_gegen_vorhandene(tmp_path):
+    from xgonav import gesicht
+    vs = _lern_vektoren(40, seed=4)
+    fremd = np.zeros(16, np.float32)
+    fremd[1] = 1.0
+    g = _lerner(tmp_path, vs + [fremd, vs[0]])
+    img = np.full((300, 300, 3), 128, np.uint8)
+    g.lern_start()
+    for _ in range(40):
+        g.lern_bild(img, PERSON)
+    g._lern["t0"] -= gesicht.LERN_S
+    g.lern_bild(img, PERSON)
+    gew = g.merkmale["Person1"]
+    g.lern_start("Person1")
+    g.lern_bild(img, PERSON)                                     # fremd, schon das erste Bild (gegen die Fotos)
+    g.lern_bild(img, PERSON)                                     # vs[0]: doppelt, wenn es gewählt war
+    i = g.lern_info()
+    assert i["fremd"] == 1 and i["n"] + i["doppelt"] == 1
+    assert i["doppelt"] == int(np.max(gew @ vs[0]) >= gesicht.LERN_DOPPELT)
+
+
 def test_umbenennen_und_zusammenlegen(tmp_path):
     from xgonav.gedaechtnis import Gedaechtnis
     vec = {"v": einheit(1, 0, 0)}
@@ -549,6 +617,14 @@ def test_app_anlernen_und_zurueck(tmp_path):
     g.lern_abbrechen()                                           # fertig: im nächsten Bild zurück in den Modus davor
     app.run(duration=1.0)
     assert app.mode == "pet"
+    # erweitern: nur angelernte Namen; der Name kommt als target bei lern_start an
+    with pytest.raises(ModeNotAllowed):
+        app.set_mode("anlernen", "Niemand")
+    g.merkmale = {"Kerk": np.stack(_lern_vektoren(3))}
+    app.set_mode("anlernen", "Kerk")
+    app._apply_pending_mode()
+    assert g.lernt and g.lern_info()["name"] == "Kerk" and app._lern_zurueck == ("pet", None)
+    assert "Kerk" in app.behavior.step(None).status
 
 
 def test_anlernmodus_speichergrenze(tmp_path):

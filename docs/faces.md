@@ -11,7 +11,7 @@ Recognises learned faces in mode `pet` and greets them. Since 2026-11-27; first 
 | Find | YuNet `face_detection_yunet_2023mar.onnx` via `cv2.FaceDetectorYN` (OpenCV ≥ 4.8, MIT), 5 landmarks; faces narrower than `min_face_px` = 40 are skipped |
 | Align | 5 points → ArcFace template, `cv2.estimateAffinePartial2D` + `warpAffine` 112×112 |
 | Features | MobileFaceNet `w600k_mbf` from InsightFace `buffalo_s`, ncnn (`models/mobilefacenet_ncnn`), RGB, (x − 127.5)/127.5, 512 values, L2-normalised. **Weights: non-commercial use only** |
-| Match | cosine against every stored photo, maximum per name; ≥ `match_sim` = 0.5 → name |
+| Match | cosine against every stored photo, maximum per name; ≥ `match_sim` = 0.45 → name |
 | Track | `Detection.who` → `Track.who`; the name stays with the track until it is lost, named tracks are not checked again |
 | Reaction | `pet`: `Seen.who` → emotion and sound of that person (`gruss.json`, set in the web card), else `greet_emotion` (`like`) / `greet_sound` (`traellern`); how depends on the absence (memory, below): ≥ `greet_kurz_s` 5 min only the sound, ≥ `greet_voll_s` 1 h emotion + sound, ≥ `greet_ausbruch_s` 8 h then `laugh` + `traellern` + wiggle (lying: no wiggle) 2.5 s later, never seen = full; awake and lying (state `liegt`: the greeting replaces the generic `surprised`/`gefunden`) |
 | Memory | `xgonav/gedaechtnis.py`, `[pet] gedaechtnis` = `/var/lib/xgonav/gedaechtnis.json` (`""` = RAM only, simulator): per name trust, last and first seen (wall clock), encounters; one object in the app for all modes, written at most once a minute and on exit. Trust per counterpart: name → stored (start `trust_bekannt` 1.0; a startle by that person lowers it for good, calm nearness raises it), stranger → per track from `trust_fremd` 0.1 (RAM only), anyone else → session value from `trust_start` 0.3. The greeting no longer sets trust. Web card shows last seen, encounters, trust |
@@ -55,8 +55,9 @@ Recognises learned faces in mode `pet` and greets them. Since 2026-11-27; first 
 | End | always after the full 30 s (`LERN_S`, user 2026-11-28: different poses); `LERN_KAND` = 80 only bounds RAM (over it the most redundant candidate is dropped; at 2 Hz at most 60); cancel: `POST /gesicht/anlernen?stop=1` |
 | Choose | user 2026-11-28: at least 20, the most different: greedy farthest point (`gesicht.unaehnlichste`: start at the candidate closest to the mean, then the one with the smallest maximum similarity to those chosen); fewer than 20 → nothing stored |
 | Store | `PersonN` (lowest free N) as `00..19.npy` + `.jpg`, written once in the detector thread; result names the most similar known name ≥ `match_sim` (mean over the new photos of the per-name maximum) |
-| Status | `GET /status` → `anlernen`: running `{aktiv, n, ziel, max, rest_s, doppelt, fremd}`, else last result `{aktiv: false, ok, name, n, kandidaten, aehnelt, sim}` or `{ok: false, fehler}` |
-| Cost on the CM4 | normal operation: one attribute check per detector run; while learning: YuNet + MobileFaceNet ≈ 130–145 ms per candidate at ≤ 2 Hz (≤ 60 × ≈ 8.4 s CPU in 30 s, YOLO rate drops meanwhile); end: ≤ 60 × 60 × 512 products + 20 × (2 KB + ~5 KB) writes once; candidates in RAM ≤ 80 × 39 KB |
+| Extend (since 2026-11-29) | user: „more images for a person, no minimum, just collect 20 s more“: **＋** per name → `api.php?a=gesicht_anlernen&name=X` → `POST /gesicht/anlernen?name=X` → `set_mode("anlernen", "X")` (only learned names, else 409; full = 50 photos: button disabled, start fails → back at once); collects `ERWEITER_S` 20 s, duplicate/stranger check also against X's photos (from the first image on); end: all candidates added up to `MAX_FOTOS` 50, if more, those least similar to the existing photos and each other (`gesicht.unaehnlichste_zu`); no minimum, none seen → `{ok: false, fehler: "keine neuen Bilder"}`; free numbers NN of X |
+| Status | `GET /status` → `anlernen`: running `{aktiv, n, ziel, max, rest_s, doppelt, fremd, name, frei}` (`name`/`frei` only when extending, `ziel` 0), else last result `{aktiv: false, ok, name, n, kandidaten, aehnelt, sim}` (extend: `erweitert`, `fotos`) or `{ok: false, fehler}` |
+| Cost on the CM4 | normal operation: one attribute check per detector run; while learning: YuNet + MobileFaceNet ≈ 130–145 ms per candidate at ≤ 2 Hz (≤ 60 × ≈ 8.4 s CPU in 30 s, YOLO rate drops meanwhile); end: ≤ 60 × 60 × 512 products + 20 × (2 KB + ~5 KB) writes once; candidates in RAM ≤ 80 × 39 KB; extending: 20 s instead of 30 (≤ 40 candidates), at the end ≤ 40 × 90 products |
 
 ## Limits
 
@@ -64,6 +65,6 @@ Recognises learned faces in mode `pet` and greets them. Since 2026-11-27; first 
 |---|---|
 | Range | face ≥ 40 px: at f 310 px a 15 cm face is 46 px at 1 m, 23 px at 2 m → up to ≈ 1.2 m |
 | Viewpoint | camera ≈ 13 cm above floor: a standing head is in the image only from ≈ 1.8 m, then too small → works when sitting, kneeling or bending down |
-| Threshold | `match_sim` 0.5 (user, 2026-11-28); measured on Rider images lying (~40 s): known 0.45–0.55, unknown 0.19/0.31; photos from a phone differ from the Rider camera (angle, lens) |
+| Threshold | `match_sim` 0.45 (user, 2026-11-29; before 0.5); measured on Rider images lying (~40 s): known 0.45–0.55, unknown 0.19/0.31; photos from a phone differ from the Rider camera (angle, lens) |
 | Cost | 129–145 ms per face on the CM4 (detector thread, ≤ `max_hz`, only persons without a name) |
 | Privacy | features and crops stay on the Rider |

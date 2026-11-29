@@ -38,6 +38,18 @@ def test_leben_sendet_nur_geaendertes(tmp_path):
     assert _zeilen(f, n)[0] == "an"
 
 
+def test_aus_nach_neustart_farbe_standard(tmp_path):
+    """Nach einem Neustart weiß xgonav nicht, welche Farbe der Daemon hat (vorher z. B. rot): aus() schickt Türkis."""
+    f = tmp_path / "augen"
+    f.write_text("")
+    a = Augen(str(f))
+    a.aus()
+    assert _zeilen(f) == ["aus", "farbe tuerkis"]
+    n = len(_zeilen(f))
+    a.aus()
+    assert _zeilen(f, n) == []
+
+
 def test_ausdruck_mit_farbe(tmp_path):
     f = tmp_path / "augen"
     f.write_text("")
