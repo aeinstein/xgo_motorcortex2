@@ -94,12 +94,27 @@ function sys_lesen(): array
         $max_khz = zahl_oder_null(lies('/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq')) ?? 0;
     }
     $cur_khz = zahl_oder_null(lies('/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq'));
+    // Zeit je Takt (kumuliert, 10 ms): [Σ kHz·t, Σ t]; der Browser rechnet daraus den Mitteltakt der Sekunde.
+    // Der Momentwert oben schwebt mit ondemand gegen den 24-Hz-Lastrhythmus (Sinus im Verlauf).
+    $tis = null;
+    $zeilen = @file('/sys/devices/system/cpu/cpufreq/policy0/stats/time_in_state', FILE_IGNORE_NEW_LINES);
+    if ($zeilen) {
+        $tis = [0, 0];
+        foreach ($zeilen as $z) {
+            $p = preg_split('/\s+/', trim($z));
+            if (count($p) === 2) {
+                $tis[0] += (int)$p[0] * (int)$p[1];
+                $tis[1] += (int)$p[1];
+            }
+        }
+    }
     return [
         't' => (int)round(microtime(true) * 1000),
         'cpu' => $cpu,
         'temp_c' => is_numeric($temp) ? round((int)$temp / 1000, 1) : null,
         'load' => $load !== '' ? (float)explode(' ', $load)[0] : null,
         'mhz' => ($cur_khz !== null && $max_khz > 0) ? [intdiv($cur_khz, 1000), intdiv($max_khz, 1000)] : null,
+        'tis' => $tis,
         'battery' => zahl_oder_null(lies(PROC . '/battery')),
         // Sollwerte der Beine, null solange unbekannt (nichts geschrieben seit dem Laden, alter Treiber)
         'height' => zahl_oder_null(lies(PROC . '/height')),

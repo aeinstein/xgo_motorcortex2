@@ -50,7 +50,7 @@ works without xgonav.
 
 | Chart | Data | Window | Storage |
 |---|---|---|---|
-| CPU | load per core (%) from `/proc/stat` deltas × cur/max clock (% of max clock); temperature, clock (cur/max MHz) + loadavg in heading | 10 min | memory |
+| CPU | load per core (%) from `/proc/stat` deltas × mean/max clock (% of max clock; mean over the same second from `time_in_state` deltas, instantaneous clock as fallback: with `ondemand` it beats against the 24 Hz load and showed a slow sine); temperature, clock (Ø mean/max MHz) + loadavg in heading | 10 min | memory |
 | WLAN | ↓/↑ kB/s from `wlan0` byte-counter deltas, signal dBm (−90…−30), quality /70 in heading; from live packet field `sys.wlan` (1 Hz, also in a hidden tab) | 10 min | memory |
 | Akku | battery % (from status or `sys`), ≤ 1 point / 30 s | 120 min | `localStorage` `xgonav.akku`; button Leeren |
 
@@ -200,7 +200,7 @@ Daemon `tools/live.php` (PHP CLI, unit `xgonav-live.service`, user `www-data`, `
 |---|---|
 | Path | `/live` (nginx → `127.0.0.1:8089`) |
 | Idle | no client: blocks in `stream_select`, no `/proc` reads, 0 % CPU |
-| `sys` + `status`, 1 s (sleep mode 5 s) | `sys`: `t`, `cpu` `[[total, idle+iowait], …]` per core (jiffies), `temp_c`, `load`, `mhz` `[cur, max]` (cpu0 cpufreq) or `null`, `battery`, `height`, `roll`, `state`, `wlan` `"rx_bytes tx_bytes dBm quality"` (`-` = unknown); `status`: xgonav `/status` verbatim (timeout 0.5 s) or `null` + `status_fehler` |
+| `sys` + `status`, 1 s (sleep mode 5 s) | `sys`: `t`, `cpu` `[[total, idle+iowait], …]` per core (jiffies), `temp_c`, `load`, `mhz` `[cur, max]` (cpu0 cpufreq) or `null`, `tis` `[Σ kHz·t, Σ t]` (cumulative, policy0 `stats/time_in_state`) or `null`, `battery`, `height`, `roll`, `state`, `wlan` `"rx_bytes tx_bytes dBm quality"` (`-` = unknown); `status`: xgonav `/status` verbatim (timeout 0.5 s) or `null` + `status_fehler` |
 | `imu`, 0.3 s if `state` = 1 (balancing), else 1 s; none in sleep mode | `seq`, `imu` `[[seq, t_ms, roll, pitch, yaw], …]` (°), `wseq`, `wheels` `[[seq, t_ms, ticks_left, ticks_right], …]`, `state`; only samples newer than the last sent per connection |
 | Packing | `sys` and `imu` due together → one text frame `{"sys":…,"status":…,"imu":…}` |
 | Client → server | `imu 0\|1 [since wsince]`: IMU on/off for this connection (Lage closed or tab hidden → 0); since/wsince after reconnect avoid duplicates |

@@ -2764,7 +2764,7 @@ const FARBEN = ['#3987e5', '#d95926', '#199e70', '#c98500'];   // Kategorien, du
 const LAGE_MS = 5e3, CPU_MS = 600e3, AKKU_MS = 120 * 60e3, AKKU_TAKT_MS = 30e3, AKKU_KEY = 'xgonav.akku';
 const lage = [];            // [t_ms (Treiberzeit), roll, pitch, gier] – Puffer zum Abspielen der 50-Hz-Proben
 const cpu = [];             // [t_ms, [Kern0 %, Kern1 %, …]]
-let imuSeq = 0, cpuVorher = null, cpuZeit = 0;
+let imuSeq = 0, cpuVorher = null, cpuZeit = 0, tisVorher = null;
 // Rad-Encoder aus wheels_log (gleiche Treiberzeit wie die Lage): [t_ms, Ticks links, Ticks rechts], fortlaufend
 // über den int32-Überlauf; 1024 Ticks je Umdrehung, vorwärts +. radRoh = letzte Rohwerte zum Entfalten.
 const radPuffer = [], RAD_TICKS = 1024;
@@ -3627,8 +3627,15 @@ function sysVerarbeiten(s) {
   beinSoll.abgesetzt = s.state === 254;
   if (s.state != null) { zustandPille(s.state, s.state === 1); if (absetzbar(s.state) !== absetzbar(lageZustand)) lageKnoepfe(s.state === 1, s.state); }
   const jetzt = Date.now();
-  // Auslastung auf den Höchsttakt bezogen: 100 % bei halbem Takt zählt als 50 %
-  const takt = s.mhz && s.mhz[1] > 0 ? Math.min(1, s.mhz[0] / s.mhz[1]) : 1;
+  // Auslastung auf den Höchsttakt bezogen: 100 % bei halbem Takt zählt als 50 %.
+  // Mitteltakt der Sekunde aus time_in_state; der Momentwert schwebt mit ondemand (Sinus im Verlauf).
+  let takt = s.mhz && s.mhz[1] > 0 ? Math.min(1, s.mhz[0] / s.mhz[1]) : 1;
+  let mittelMhz = null;
+  if (s.tis && tisVorher && s.mhz && s.mhz[1] > 0) {
+    const dt = s.tis[1] - tisVorher[1];
+    if (dt > 0) { mittelMhz = (s.tis[0] - tisVorher[0]) / dt / 1000; takt = Math.min(1, mittelMhz / s.mhz[1]); }
+  }
+  tisVorher = s.tis || null;
   if (cpuVorher && cpuVorher.length === s.cpu.length)
     cpu.push([jetzt, s.cpu.map((c, k) => {
       const dt = c[0] - cpuVorher[k][0];
@@ -3637,7 +3644,7 @@ function sysVerarbeiten(s) {
   cpuVorher = s.cpu; cpuZeit = jetzt;
   abschneiden(cpu, jetzt - CPU_MS);
   $('v-temp').textContent = (s.temp_c != null ? s.temp_c.toFixed(1) + ' °C' : '') +
-                            (s.mhz ? ' · ' + s.mhz[0] + '/' + s.mhz[1] + ' MHz' : '') +
+                            (s.mhz ? ' · ' + (mittelMhz != null ? 'Ø ' + Math.round(mittelMhz) : s.mhz[0]) + '/' + s.mhz[1] + ' MHz' : '') +
                             (s.load != null ? tr(' · Last ') + s.load.toFixed(2) : '');
   akkuMerken(s.battery);
   wlanMerken(s.wlan);
