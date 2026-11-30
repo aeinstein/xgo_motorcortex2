@@ -171,6 +171,56 @@ def test_kerk_kennt_kein_zunah():
     run(b, 0.0, 2.0, lambda t: [rp(seen(dist=0.2, t=t, vs=0.0), who="Anna")])
     assert b.zone == "zunah"
 
+
+def _drohlauf(b, dist, t1=6.0, **sense):
+    """Person ohne Vertrauen steht still in dist; ds = gefahrener Weg aus dem Befehl (neutral 1,8 m/s je Einheit)."""
+    from dataclasses import replace as rp
+    acts, evs, t, ds, weg = [], [], 0.0, 0.0, 0.0
+    while t < t1:
+        a = b.update(Sense(t=t, dt=0.05, ds=ds, seen=[seen(dist=dist + weg, t=t, vs=0.0)], **sense))
+        acts.append(a)
+        evs += b.drain()
+        ds = a.v * Config.neutral().robot.vx_limit * 0.05
+        weg += abs(ds)
+        t += 0.05
+    return acts, evs, weg
+
+
+def test_drohen_ohne_vertrauen():
+    """Nutzer 2026-11-30: Fremder zu nah: ganz hoch, angry, grollen, rückwärts bis 1 m, höchstens 0,5 m."""
+    b = brain(trust_start=0.1)
+    acts, evs, weg = _drohlauf(b, 0.4)
+    assert ("emotion", "Angry", True) in evs and ("sound", "grollen", True) in evs
+    assert b.n_drohen == 1 and ("emotion", "shy", False) not in evs
+    assert any(a.height_mm == b.rcfg.height_max_mm for a in acts)
+    assert all(a.height_mm != b.duck_mm for a in acts)
+    assert any(a.v < 0 for a in acts) and all(a.v <= 0 for a in acts)
+    assert 0.3 < weg <= 0.5 + 1e-6
+
+
+def test_drohen_nur_bis_abstand():
+    b = brain(trust_start=0.1)
+    _, _, weg = _drohlauf(b, 0.5)                 # zunah bei Vertrauen 0,1: < 0,62 m; bis 1,0 m sind es 0,5 m
+    assert weg <= 0.5 + 1e-6
+    b = brain(trust_start=0.1, drohen_abstand_m=0.6)
+    _, _, weg = _drohlauf(b, 0.5)
+    assert weg <= 0.1 + 1e-6
+
+
+def test_drohen_ohne_raeder_faehrt_nicht():
+    b = brain(trust_start=0.1)
+    acts, evs, _ = _drohlauf(b, 0.4, ds_measured=False)
+    assert ("sound", "grollen", True) in evs and all(a.v == 0 for a in acts)
+
+
+def test_drohen_abklingzeit_und_vertrauen():
+    b = brain(trust_start=0.1, drohen_m=0.0)       # bleibt nah stehen: nur einmal je 10 s
+    _drohlauf(b, 0.3, t1=9.0)
+    assert b.n_drohen == 1
+    b = brain()                                   # Vertrauen 0,3: schüchtern wie bisher
+    _, evs, _ = _drohlauf(b, 0.2, t1=2.0)
+    assert b.n_drohen == 0 and ("emotion", "shy", False) in evs
+
 def test_kopf_schief_und_zurueck():
     b = brain()
     rolls, t = [], 0.0

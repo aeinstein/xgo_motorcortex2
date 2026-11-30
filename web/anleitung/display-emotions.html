@@ -2007,7 +2007,7 @@ sleep mode → <code>aus</code>.</p>
 </tr>
 <tr>
 <td>Hungry / exhausted (pet)</td>
-<td><code>pet_knurren_&lt;n&gt;.wav</code> (growling noise 150–700 Hz with tremolo, 0.9 s), <code>pet_gaehnen_&lt;n&gt;.wav</code> (rising, long falling with vibrato, 1.4 s); see <a href="#inner-life-and-battery-xgonavinnenpy-2026-11-28">inner life</a></td>
+<td><code>pet_knurren_&lt;n&gt;.wav</code> (growling noise 150–700 Hz with tremolo, 0.9 s), <code>pet_gaehnen_&lt;n&gt;.wav</code> (rising, long falling with vibrato, 1.4 s); threat: <code>pet_grollen_&lt;n&gt;.wav</code> (noise 120–500 Hz over a distorted 170 Hz tone, swelling, 1.3 s); see <a href="#inner-life-and-battery-xgonavinnenpy-2026-11-28">inner life</a></td>
 </tr>
 <tr>
 <td>Fall</td>
@@ -2126,7 +2126,11 @@ sleep mode → <code>aus</code>.</p>
 </tr>
 <tr>
 <td>person &lt; ~0.5 m</td>
-<td><code>shy</code>, ducks</td>
+<td><code>shy</code>, ducks; names in <code>nah_ok</code> (Kerk) never</td>
+</tr>
+<tr>
+<td>person &lt; ~0.5 m, trust &lt; <code>drohen_trust</code> 0.2</td>
+<td>threatens: body to max height, <code>Angry</code>, <code>grollen</code>; blind backwards up to <code>drohen_abstand_m</code> 1.0 m, at most <code>drohen_m</code> 0.5 m (wheels needed); every <code>drohen_cooldown_s</code> 10 s; unit tests only (2026-11-30)</td>
 </tr>
 <tr>
 <td>box top free and &lt; 1.9 m (kneeling, sitting, child)</td>

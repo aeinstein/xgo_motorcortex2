@@ -46,6 +46,7 @@ from .planner import path_length
 log = logging.getLogger(__name__)
 
 RETREAT_CAP_M, CREEP_CAP_M, ROLL_CAP_DEG = 0.30, 1.0, 12.0
+DROHEN_CAP_M = 0.5                   # rückwärts je Drohen höchstens (blind)
 NACHLAUF_S = 0.9                     # nach dem Stoppbefehl rollt er noch ~0,9 s x Tempo (PetCfg.pulse_margin)
 CLOSE_M = 0.3                        # Fußpunkt unten abgeschnitten: so nah etwa
 # Fußpunkt verdeckt (Kiste, Sofa): der Abstand wird riesig (Simulator 2026-11-13: 10,6 m statt 3,1 m). Darüber
@@ -188,7 +189,7 @@ class PetBrain:
         self.base_h: float | None = None
         self.zone: str | None = None
         self.target: Seen | None = None
-        self.n_retreat = self.n_faint = self.n_startle = 0
+        self.n_retreat = self.n_faint = self.n_startle = self.n_drohen = 0
         self.why_down = ""
         self._until = 0.0
         self._state_t = 0.0
@@ -201,6 +202,8 @@ class PetBrain:
         self._retreat_left = 0.0
         self._retreat_t = -1e9
         self._retreat_until = 0.0
+        self._drohen_left = 0.0             # Rest des Rückwärtswegs beim Drohen (m, Räder)
+        self._drohen_fahr_until = 0.0
         self._creep_s = 0.0                  # Zeitimpuls des Schleichens, Rest dieser Begegnung
         self._esc: tuple[float, float] | None = None   # (Zeit, Abstand) beim Auslösen des Schrecks
         self._creep_left = self.creep_m
@@ -468,7 +471,7 @@ class PetBrain:
             self._bored_t = -1e9
             self._home = (self.x, self.y) if s.balancing else None
             self._set_state("wach" if s.balancing else "liegt", s.t)
-        elif not s.balancing and self.state in ("wach", "schreck", "settle"):
+        elif not s.balancing and self.state in ("wach", "schreck", "drohen", "settle"):
             # nicht von ihm selbst: gefallen oder von außen abgesetzt. Bleibt liegen, nie von selbst hoch.
             self.why_down = "von außen"
             self._set_state("liegt", s.t)
@@ -483,12 +486,12 @@ class PetBrain:
         if self.state in ("wach", "liegt"):
             self._akku_tick(s)
         self._ausbruch(s)
-        act = {"wach": self._wach, "schreck": self._schreck, "ab": self._ab, "nap": self._nap,
+        act = {"wach": self._wach, "schreck": self._schreck, "drohen": self._drohen, "ab": self._ab, "nap": self._nap,
                "lugen": self._lugen, "warnen": self._warnen, "hoch": self._hoch, "settle": self._settle, "liegt": self._liegt,
                "aus": self._aus}[self.state](s)
         if act.v != 0.0 or act.w != 0.0:
             self._move_t = s.t
-        if act.height_mm is None and s.balancing and self.state in ("wach", "schreck", "settle"):
+        if act.height_mm is None and s.balancing and self.state in ("wach", "schreck", "drohen", "settle"):
             # müde etwas tiefer (Energie 1: genau base_h), nie unter duck_mm
             minus = self.innen.hoehe_minus()
             act.height_mm = (self.base_h if minus <= 0.0 or self.base_h is None
@@ -1316,7 +1319,12 @@ class PetBrain:
             self.trust = clamp(self.trust + c.trust_gain * s.dt, 0.0, 1.0)
         if tg.wide:
             self._wide_babble(s)
-        if self.zone == "zunah" and c.gestures:
+        if self.zone == "zunah" and self._droht():
+            if self._ready("drohen", t, c.drohen_cooldown_s):
+                self._start_drohen(s, tg)
+            if c.gestures:
+                act.height_mm = self._drohen_mm()
+        elif self.zone == "zunah" and c.gestures:
             if self._duck_until < t:
                 self._blind_until = max(self._blind_until, t + 1.5)  # Höhe ändert die Bodengeometrie
             self._duck_until = t + 0.5
@@ -1356,8 +1364,51 @@ class PetBrain:
                 self._gesture = ("wackeln", t, t + c.wiggle_s)
         elif z == "knien":
             self._react(t, "cute", "traellern")           # like nur für bekannte Gesichter (Nutzer 2026-11-28)
-        elif z == "zunah":
+        elif z == "zunah" and not self._droht():     # ohne Vertrauen droht er (_person, _start_drohen)
             self._react(t, "shy", None)
+
+    # ---- Drohen (Nutzer 2026-11-30) ----------------------------------------
+    def _droht(self) -> bool:
+        """Person ohne Vertrauen zu nah: drohen statt schüchtern."""
+        return self.trust < self.cfg.drohen_trust
+
+    def _drohen_mm(self) -> float:
+        """Ganz nach oben; Robot klemmt auf robot.height_limit_u8."""
+        return self.rcfg.height_max_mm
+
+    def _start_drohen(self, s: Sense, tg: Seen) -> None:
+        """Hoch, Augen angry, grollen und blind rückwärts bis drohen_abstand_m (Räder, Zeitimpuls wie retreat)."""
+        c, t = self.cfg, s.t
+        self.n_drohen += 1
+        self._gesture = None
+        self.roll_deg = 0.0
+        self._react(t, "Angry", "grollen", urgent=True)
+        budget = clamp(c.drohen_abstand_m - (tg.dist or 0.0), 0.0, min(c.drohen_m, DROHEN_CAP_M))
+        self._drohen_left, fahr_s = 0.0, 0.0
+        if budget >= 0.05 and c.gestures and s.balancing and s.ds_measured and c.drohen_v > 0:
+            self._drohen_left = budget
+            fahr_s = self._pulse_s(budget, c.drohen_v)
+            self._drohen_fahr_until = t + fahr_s
+        self._until = t + max(c.drohen_s, fahr_s)
+        self._blind_until = max(self._blind_until, self._until + 1.5)   # Höhe ändert die Bodengeometrie
+        log.info("pet: drohe (Abstand %.2f m, Vertrauen %.2f), zurück %.2f m", tg.dist or 0.0, self.trust, budget)
+        self._set_state("drohen", t)
+
+    def _drohen(self, s: Sense) -> Act:
+        c, t = self.cfg, s.t
+        act = Act(height_mm=self._drohen_mm() if c.gestures else None)
+        if self._drohen_left > 0:
+            if not s.ds_measured:
+                self._drohen_left = 0.0
+            else:
+                self._drohen_left -= abs(s.ds)
+                if self._drohen_left <= 0.0 or t >= self._drohen_fahr_until:
+                    self._drohen_left = 0.0
+                else:
+                    act.v = -self.rcfg.v_of(c.drohen_v)
+        if t >= self._until and self._drohen_left <= 0.0:
+            self._set_state("wach", t)
+        return act
 
     def _person_presence(self, s: Sense, person: Seen | None) -> None:
         """Guck-guck und Hinterherschauen."""
@@ -1986,7 +2037,7 @@ class PetBrain:
                 "vertrauen_von": None if k is None else (k[1] if k[0] == "name" else "fremd"),
                 "akku": self.akku.info(), **self.innen.info(), "neugier": round(self.neugier, 2),
                 "schreck": round(self.fright, 2), "ziel": self.target.cls if self.target else None,
-                "schrecks": self.n_startle, "ruck": self.n_retreat, "ohnmacht": self.n_faint, "liegt_weil": self.why_down or None,
+                "schrecks": self.n_startle, "ruck": self.n_retreat, "drohen": self.n_drohen, "ohnmacht": self.n_faint, "liegt_weil": self.why_down or None,
                 "aufgabe": "%s/%s" % (self.task, self.phase) if self.task else None, "suchen": self.n_seek, "folgen": self.n_follow,
                 "gefunden": self.n_found, "gefahren_m": round(self.task_m, 2),
                 "gehoert": self.n_heard, "gerufen": self.n_called, "mitgeredet": self.n_talk, "gekommen": self.n_come,

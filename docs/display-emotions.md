@@ -146,7 +146,7 @@ sleep mode → `aus`.
 |---|---|
 | Found | `freude.wav` (3 rising chirps, 0.5 s) when a person appears |
 | Lost | `trauer.wav` (2 falling "wah", 1.1 s) after `lost_s` (2 s) without person |
-| Hungry / exhausted (pet) | `pet_knurren_<n>.wav` (growling noise 150–700 Hz with tremolo, 0.9 s), `pet_gaehnen_<n>.wav` (rising, long falling with vibrato, 1.4 s); see [inner life](#inner-life-and-battery-xgonavinnenpy-2026-11-28) |
+| Hungry / exhausted (pet) | `pet_knurren_<n>.wav` (growling noise 150–700 Hz with tremolo, 0.9 s), `pet_gaehnen_<n>.wav` (rising, long falling with vibrato, 1.4 s); threat: `pet_grollen_<n>.wav` (noise 120–500 Hz over a distorted 170 Hz tone, swelling, 1.3 s); see [inner life](#inner-life-and-battery-xgonavinnenpy-2026-11-28) |
 | Fall | `pet_schrei_<n>.wav` (scream, 0.9 s) when firmware state goes 1 → 0 (tilt/fall fault); all modes, also with pipeline stopped |
 | Back up | `pet_aufrappeln_<n>.wav` (effortful rise + 2 chirps, 0.8 s) on the next balancing (1) after a fall, whoever triggered the stand-up; in `pet` also after a faint |
 | Mapping / searching | `pet_dudeln_<n>.wav` (cheerful "dum-di-dum-di-dum", 3 melodies, ~0.9 s) in `[emotion] dudeln_modes` (explore, patrol, home) and in `pet` while searching or roaming; first after `dudeln_start_s` 1.5 s, then every `dudeln_s` 25 s ±30 %; skipped while another sound plays (`emotion.Dudler`) |
@@ -182,7 +182,8 @@ Started by hand (web UI „Haustier“, `--mode pet`). Not run on the Rider yet,
 | person > 3 m | notices, chirp |
 | person 1.5–3 m | turns toward, tilts head (roll), `doubt`; a drive command (v ≠ 0, not turning) sets roll back to 0 and levels once (`Robot.request_level`, 2026-11-22) |
 | person < 1.5 m | `cute`, trill, wiggle |
-| person < ~0.5 m | `shy`, ducks |
+| person < ~0.5 m | `shy`, ducks; names in `nah_ok` (Kerk) never |
+| person < ~0.5 m, trust < `drohen_trust` 0.2 | threatens: body to max height, `Angry`, `grollen`; blind backwards up to `drohen_abstand_m` 1.0 m, at most `drohen_m` 0.5 m (wheels needed); every `drohen_cooldown_s` 10 s; unit tests only (2026-11-30) |
 | box top free and < 1.9 m (kneeling, sitting, child) | `cute` (`like` only greets known faces, [faces.md](faces.md)) |
 | person approaching > ~1 m/s within 1.6 m | `surprised`, squeak, duck, optional jerk back |
 | person gone < 3 s and back | `laugh`, giggle |

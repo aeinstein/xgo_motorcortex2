@@ -2902,6 +2902,11 @@ Sounds: <code>sound</code> true, <code>sound_dir</code> <code>/opt/xgonav/sounds
 <td>recognised names without the "too close" zone (no shy, no duck)</td>
 </tr>
 <tr>
+<td><code>drohen_trust</code>, <code>drohen_abstand_m</code>, <code>drohen_m</code>, <code>drohen_v</code>, <code>drohen_s</code>, <code>drohen_cooldown_s</code></td>
+<td>0.2, 1.0, 0.5, 0.20, 2.0, 10.0</td>
+<td>trust below: threaten instead of shy (max height, <code>Angry</code>, growl, blind backwards to 1.0 m, ≤ 0.5 m)</td>
+</tr>
+<tr>
 <td><code>startle_mps</code>, <code>startle_heavy_mps</code>, <code>startle_max_m</code></td>
 <td>1.0, 1.8, 1.6</td>
 <td>approach speed = min(foot-point line fit, measured box-width growth × distance / <code>startle_vs</code>); widths of boxes cut at the left/right image edge are ignored; <strong>not tuned on real footage</strong></td>

@@ -2691,6 +2691,51 @@
        "hilfe": "darunter: schüchtern (wandert mit dem Vertrauen)"
       },
       {
+       "key": "nah_ok",
+       "typ": "liste",
+       "elem": "zahl",
+       "default": [
+        "Kerk"
+       ],
+       "hilfe": "Diese Namen (erkanntes Gesicht) kennen keine Zone „zunah“: kein Schüchternsein, kein Ducken (Nutzer 2026-11-30)"
+      },
+      {
+       "key": "drohen_trust",
+       "typ": "float",
+       "default": 0.2,
+       "hilfe": "Drohen (Nutzer 2026-11-30): Vertrauen unter drohen_trust und „zunah“: statt schüchtern ganz hoch, Augen angry, knurren (grollen) und blind rückwärts bis drohen_abstand_m, höchstens drohen_m je Ereignis (Obergrenze 0,5 m)"
+      },
+      {
+       "key": "drohen_abstand_m",
+       "typ": "float",
+       "default": 1.0,
+       "hilfe": ""
+      },
+      {
+       "key": "drohen_m",
+       "typ": "float",
+       "default": 0.5,
+       "hilfe": "0 = nur drohen, nicht fahren"
+      },
+      {
+       "key": "drohen_v",
+       "typ": "float",
+       "default": 0.2,
+       "hilfe": "Anteil von robot.max_v"
+      },
+      {
+       "key": "drohen_s",
+       "typ": "float",
+       "default": 2.0,
+       "hilfe": "so lange mindestens hoch und böse"
+      },
+      {
+       "key": "drohen_cooldown_s",
+       "typ": "float",
+       "default": 10.0,
+       "hilfe": ""
+      },
+      {
        "key": "kneel_max_m",
        "typ": "float",
        "default": 1.9,

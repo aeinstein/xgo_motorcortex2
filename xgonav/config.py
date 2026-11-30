@@ -896,6 +896,14 @@ class PetCfg:
     zone_close_m: float = 0.5          # darunter: schüchtern (wandert mit dem Vertrauen)
     # Diese Namen (erkanntes Gesicht) kennen keine Zone „zunah“: kein Schüchternsein, kein Ducken (Nutzer 2026-11-30)
     nah_ok: list = field(default_factory=lambda: ["Kerk"])
+    # Drohen (Nutzer 2026-11-30): Vertrauen unter drohen_trust und „zunah“: statt schüchtern ganz hoch, Augen angry,
+    # knurren (grollen) und blind rückwärts bis drohen_abstand_m, höchstens drohen_m je Ereignis (Obergrenze 0,5 m)
+    drohen_trust: float = 0.2
+    drohen_abstand_m: float = 1.0
+    drohen_m: float = 0.5              # 0 = nur drohen, nicht fahren
+    drohen_v: float = 0.20             # Anteil von robot.max_v
+    drohen_s: float = 2.0              # so lange mindestens hoch und böse
+    drohen_cooldown_s: float = 10.0
     kneel_max_m: float = 1.9           # Box oben frei und näher: hingekniet (stehend wäre der Kopf nicht im Bild)
     zone_hold_s: float = 0.5           # so lange stabil, bevor eine Zone zählt
     zone_repeat_s: float = 15.0        # dieselbe Zone frühestens wieder nach so langer Zeit

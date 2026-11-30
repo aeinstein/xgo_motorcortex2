@@ -243,6 +243,7 @@ All keys with comments: `PetCfg` in `xgonav/config.py`.
 | `gestures` | true | false: only eyes and sounds |
 | `zone_far_m`, `zone_mid_m`, `zone_close_m`, `kneel_max_m` | 3.0, 1.5, 0.5, 1.9 | person zones |
 | `nah_ok` | `["Kerk"]` | recognised names without the "too close" zone (no shy, no duck) |
+| `drohen_trust`, `drohen_abstand_m`, `drohen_m`, `drohen_v`, `drohen_s`, `drohen_cooldown_s` | 0.2, 1.0, 0.5, 0.20, 2.0, 10.0 | trust below: threaten instead of shy (max height, `Angry`, growl, blind backwards to 1.0 m, ≤ 0.5 m) |
 | `startle_mps`, `startle_heavy_mps`, `startle_max_m` | 1.0, 1.8, 1.6 | approach speed = min(foot-point line fit, measured box-width growth × distance / `startle_vs`); widths of boxes cut at the left/right image edge are ignored; **not tuned on real footage** |
 | `startle_vs` | 1.0 | < 1 trusts the box growth more |
 | `pulse_margin` | 0.85 | budgets are time pulses (budget / speed × margin), wheels are only the upper limit: after a stop command it coasts ~0.9 s × speed |
