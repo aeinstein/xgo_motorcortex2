@@ -288,6 +288,36 @@ int main() {
         check(t_stop > 0 && t_stop < 1.2f && back < 0.4f * 231, "Stopp: unter 5 % nach höchstens 1,2 s, Rückschwung < 40 % (alter Regler im Modell 9–25 %)");
     }
     g_plant_gain = 1;
+    // --- Mindestzeit je Tempowechsel (kVelMinRampS): Generator springt mit a_max, v_ref braucht >= kVelMinRampS
+    {
+        // Zeit, bis v_ref von v0 auf v1 ist; Räder folgen v_ref (Vorlauf kVelLead greift nicht), Generator mit a = 450 E/s²
+        auto ramp = [](float v0, float v1, bool goal_on, float& a_peak) {
+            BalanceState b; Wheels w; VelocityControl vc; vc.on = true; vc.dt = 0.004f; vc.unit_mm = 3.97f;
+            vc.goal_on = goal_on; vc.goal = v0;
+            float gen = v0;
+            for (int i = 0; i < 100; ++i) { vc.accel = 0; updateBalance(b, gen, b.vel_ref, b.vel_ref, 0, 0, 0, 18, false, w, true, &vc); }
+            vc.goal = v1; a_peak = 0;
+            for (int i = 0; i < 1000; ++i) {
+                const float step = 450.0f * vc.dt, dv = v1 - gen;
+                vc.accel = std::fabs(dv) > 1e-6f ? std::copysign(450.0f, dv) : 0.0f;
+                gen = std::fabs(dv) <= step ? v1 : gen + std::copysign(step, dv);
+                const float before = b.vel_ref;
+                updateBalance(b, gen, b.vel_ref, b.vel_ref, 0, 0, 0, 18, false, w, true, &vc);
+                a_peak = std::max(a_peak, std::fabs(b.vel_ref - before) / vc.dt);
+                if (b.vel_ref == v1 && gen == v1) return (i + 1) * vc.dt;
+            }
+            return -1.0f;
+        };
+        float a_off, a_on, a_big, a_big_off;
+        const float t_off = ramp(27, 0, false, a_off), t_on = ramp(27, 0, true, a_on);
+        const float t_big = ramp(0, 227, true, a_big), t_big_off = ramp(0, 227, false, a_big_off);
+        std::printf("       27 -> 0 E: ohne Mindestzeit %.3f s (a %.0f E/s²), mit %.3f s (a %.0f E/s²); 0 -> 227 E: mit %.3f s, ohne %.3f s\n",
+                    double(t_off), double(a_off), double(t_on), double(a_on), double(t_big), double(t_big_off));
+        check(t_off > 0 && t_off < 0.08f, "ohne Zieltempo (goal_on aus): v_ref folgt dem Generator wie bisher (~60 ms)");
+        check(t_on >= kVelMinRampS - 0.01f && t_on <= kVelMinRampS + 0.02f && a_on <= 27.0f / kVelMinRampS + 0.5f,
+              "27 -> 0 E: Bremsen dauert kVelMinRampS, a = 27 E / 0,3 s");
+        check(std::fabs(t_big - t_big_off) < 0.005f, "0 -> 227 E: großer Wechsel unverändert mit a_max");
+    }
     std::printf(fail ? "\nFEHLER\n" : "\nalle ok\n");
     return fail;
 }
