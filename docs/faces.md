@@ -35,6 +35,8 @@ Recognises learned faces in mode `pet` and greets them. Since 2026-11-27; first 
 
 ## Learning (web card **Gesichter**)
 
+Card: table name | greeting | eyes | ✎ | ✕. ✎ and **Anlernen …** open a window (dialog) with learning, upload, photos, trust, rename and extend; crops are loaded only while it is open.
+
 | Item | Value |
 |---|---|
 | Upload | name (`[A-Za-z0-9_-]{1,32}`) + photos; browser shrinks to ≤ 1024 px JPEG → `api.php?a=gesicht_hochladen` → `POST /gesicht/hochladen?name=` |

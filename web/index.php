@@ -304,6 +304,14 @@ details.extras[open]>summary{margin-bottom:8px}
 .gesichter img{width:56px;height:56px;border-radius:4px;display:block}
 .gesichter figure button{position:absolute;top:1px;right:1px;padding:0 4px;font-size:11px;line-height:1.3}
 input.vertrauen{width:4.5em}
+#gesichter-tab select{max-width:9em}
+#gesicht-dlg{width:min(900px,calc(100vw - 16px));max-height:min(88vh,900px);max-width:none;padding:0;
+  background:var(--karte);color:var(--text);border:1px solid var(--rand2);border-radius:10px}
+#gesicht-dlg[open]{display:flex;flex-direction:column}
+#gesicht-dlg::backdrop{background:rgba(5,6,8,.7)}
+.gd-rumpf{flex:1;min-height:0;overflow:auto;padding:4px 12px 12px}
+.gd-person{border-top:1px solid var(--rand);padding:6px 0;margin-top:6px;transition:background .6s}
+.gd-person.hell{background:var(--karte2)}
 .samples-hoch input[type=file]{font-size:12px;line-height:1.4;padding:2px 4px;cursor:pointer;max-width:100%}
 .samples-hoch input[type=file]::file-selector-button{font:inherit;padding:0 6px;margin-right:6px;border-radius:4px;border:1px solid var(--rand2);background:var(--karte);color:var(--text);cursor:pointer}
 .samples-hoch label{font-size:12px;white-space:nowrap}
@@ -629,38 +637,8 @@ input.vertrauen{width:4.5em}
   </details>
   <details class="karte extras" id="gesichtkarte" ontoggle="gesichterUmschalten()">
     <summary><h2>Gesichter</h2><span class="leise" id="gesichter-zustand">eingeklappt: kein Nachladen</span></summary>
-    <div class="unter">Angelernte Gesichter <button class="rechts" onclick="gesichterLaden()" title="Liste neu von der Platte lesen">Neu laden</button></div>
-    <div id="gesichter-liste"></div>
-    <div class="knoepfe">
-      <button id="anlern-start" onclick="anlernen(false)" title="Person vor die Kamera (bis ~1 m, Gesicht zur Kamera, Kopf langsam drehen): 30 s lang Bilder in verschiedenen Posen, die 20 unähnlichsten werden PersonN; danach umbenennen (✎)">Anlernen</button>
-      <button id="anlern-stop" onclick="anlernen(true)" hidden>Abbrechen</button>
-      <span class="leise" id="anlern-zustand"></span>
-    </div>
-    <div class="knoepfe samples-hoch">
-      <input type="text" id="gesicht-name" maxlength="32" size="10" placeholder="Name" title="Buchstaben, Ziffern, _ und -">
-      <input type="file" id="gesicht-dateien" accept="image/*" multiple>
-      <button onclick="gesichterHochladen()" title="Je Foto das größte Gesicht: im Browser auf 1024 px verkleinert, am Rider einmal ausgerichtet und gemerkt">Hochladen</button>
-      <span class="leise" id="gesicht-hoch-zustand"></span>
-    </div>
-    <details class="hilfe" data-i18n-html="hilfe-gesichter"><summary>Anlernen und Grenzen</summary>
-      <p>Der Modus Haustier erkennt angelernte Gesichter wieder (<code>[gesicht]</code>, Ablage
-        <code>/opt/xgonav/gesichter</code>) und begrüßt sie, je Person mit eigener Emotion und eigenem Ton (Auswahl
-        unter dem Namen; Standard: <code>[pet] greet_*</code>). Wie, hängt davon ab, wie lange sie weg war (Gedächtnis,
-        auch über Neustarts, <code>/var/lib/xgonav/gedaechtnis.json</code>): ab 5 min nur ihr Ton, ab 1 h ganz, ab
-        8 h danach noch ein Freudenausbruch. Je Person merkt er sich auch das Vertrauen: Wer ihn erschreckt, dem traut
-        er länger weniger. Die Augenfarbe gilt, solange die Person erkannt wird,
-        und noch 20 s danach (<code>[pet] eye_hold_s</code>), auch für alle Emotionen in dieser Zeit. Als Ton geht auch eine Stimmprobe aus „Samples“: am
-        besten eine hochgeladene oder per 📌 geschützte, sonst kann sie ersetzt werden. Je Foto zählt das größte
-        Gesicht; die Kachel zeigt den ausgerichteten Ausschnitt, den der Rider sich merkt: unscharfe oder schiefe
-        gleich wieder löschen (✕). 10–20 Fotos, verschiedene Licht- und Blickwinkel, gern auch von unten.
-        Erkannt wird nur bis etwa 1,2 m (das Gesicht braucht 40 px), stehend ist der Kopf aus der Höhe des Riders
-        erst weiter weg im Bild: am besten sitzend, kniend oder heruntergebeugt. Liste nur beim Aufklappen.</p>
-      <p>Anlernen am Rider: Der Modus Anlernen steht still (auch liegend) und sammelt 30 s lang Bilder der Person vor
-        der Kamera (Kopf dabei drehen, verschiedene Posen) (das größte Gesicht, fast gleiche und fremde verworfen); die 20 unähnlichsten werden ein
-        neuer Eintrag PersonN, mit weniger als 20 nichts. Danach geht es in den Modus davor zurück. Umbenennen mit ✎;
-        ein schon vorhandener Name legt beide zusammen (Fotos und Gedächtnis). ＋ erweitert einen Namen: 20 s lang
-        Bilder sammeln, ohne Mindestanzahl; alle kommen dazu, bis 50 Fotos (sonst die zu den vorhandenen unähnlichsten).</p>
-    </details>
+    <div class="unter">Angelernte Gesichter <button class="rechts" onclick="gesichterLaden()" title="Liste neu von der Platte lesen">Neu laden</button><button class="rechts" onclick="gesichterModal()" title="Anlernen, Hochladen, Fotos, Vertrauen, Umbenennen">Anlernen …</button></div>
+    <table class="samples" id="gesichter-tab"></table>
   </details>
   <details class="karte extras" id="extras" ontoggle="extrasUmschalten()">
     <summary><h2>Extras</h2><span class="leise">System · Aktionen · LEDs · Emotionen</span></summary>
@@ -769,6 +747,46 @@ input.vertrauen{width:4.5em}
   </details>
 </div>
 </main>
+<dialog id="gesicht-dlg" aria-labelledby="gd-titel">
+  <div class="ei-kopf">
+    <h2 id="gd-titel">Gesichter</h2>
+    <span class="leise" id="gd-zustand"></span>
+    <button onclick="$('gesicht-dlg').close()" aria-label="Schließen">✕</button>
+  </div>
+  <div class="gd-rumpf">
+    <div class="knoepfe">
+      <button id="anlern-start" onclick="anlernen(false)" title="Person vor die Kamera (bis ~1 m, Gesicht zur Kamera, Kopf langsam drehen): 30 s lang Bilder in verschiedenen Posen, die 20 unähnlichsten werden PersonN; danach umbenennen (✎)">Anlernen</button>
+      <button id="anlern-stop" onclick="anlernen(true)" hidden>Abbrechen</button>
+      <span class="leise" id="anlern-zustand"></span>
+    </div>
+    <div class="knoepfe samples-hoch">
+      <input type="text" id="gesicht-name" maxlength="32" size="10" placeholder="Name" title="Buchstaben, Ziffern, _ und -">
+      <input type="file" id="gesicht-dateien" accept="image/*" multiple>
+      <button onclick="gesichterHochladen()" title="Je Foto das größte Gesicht: im Browser auf 1024 px verkleinert, am Rider einmal ausgerichtet und gemerkt">Hochladen</button>
+      <span class="leise" id="gesicht-hoch-zustand"></span>
+    </div>
+    <div id="gesichter-liste"></div>
+    <details class="hilfe" data-i18n-html="hilfe-gesichter"><summary>Anlernen und Grenzen</summary>
+      <p>Der Modus Haustier erkennt angelernte Gesichter wieder (<code>[gesicht]</code>, Ablage
+        <code>/opt/xgonav/gesichter</code>) und begrüßt sie, je Person mit eigener Emotion und eigenem Ton (Auswahl
+        unter dem Namen; Standard: <code>[pet] greet_*</code>). Wie, hängt davon ab, wie lange sie weg war (Gedächtnis,
+        auch über Neustarts, <code>/var/lib/xgonav/gedaechtnis.json</code>): ab 5 min nur ihr Ton, ab 1 h ganz, ab
+        8 h danach noch ein Freudenausbruch. Je Person merkt er sich auch das Vertrauen: Wer ihn erschreckt, dem traut
+        er länger weniger. Die Augenfarbe gilt, solange die Person erkannt wird,
+        und noch 20 s danach (<code>[pet] eye_hold_s</code>), auch für alle Emotionen in dieser Zeit. Als Ton geht auch eine Stimmprobe aus „Samples“: am
+        besten eine hochgeladene oder per 📌 geschützte, sonst kann sie ersetzt werden. Je Foto zählt das größte
+        Gesicht; das Fenster zeigt den ausgerichteten Ausschnitt, den der Rider sich merkt: unscharfe oder schiefe
+        gleich wieder löschen (✕). 10–20 Fotos, verschiedene Licht- und Blickwinkel, gern auch von unten.
+        Erkannt wird nur bis etwa 1,2 m (das Gesicht braucht 40 px), stehend ist der Kopf aus der Höhe des Riders
+        erst weiter weg im Bild: am besten sitzend, kniend oder heruntergebeugt. Liste nur beim Aufklappen bzw. Öffnen.</p>
+      <p>Anlernen am Rider: Der Modus Anlernen steht still (auch liegend) und sammelt 30 s lang Bilder der Person vor
+        der Kamera (Kopf dabei drehen, verschiedene Posen) (das größte Gesicht, fast gleiche und fremde verworfen); die 20 unähnlichsten werden ein
+        neuer Eintrag PersonN, mit weniger als 20 nichts. Danach geht es in den Modus davor zurück. Umbenennen mit ✎;
+        ein schon vorhandener Name legt beide zusammen (Fotos und Gedächtnis). ＋ erweitert einen Namen: 20 s lang
+        Bilder sammeln, ohne Mindestanzahl; alle kommen dazu, bis 50 Fotos (sonst die zu den vorhandenen unähnlichsten).</p>
+    </details>
+  </div>
+</dialog>
 <dialog id="einst" aria-labelledby="ei-titel">
   <div class="ei-kopf">
     <h2 id="ei-titel">Einstellungen</h2>
@@ -995,6 +1013,8 @@ const EN = {
   'Wird im Browser in 16 kHz mono gewandelt (höchstens 3 s) und am Rider wie eine gelernte Stimme gefiltert; hochgeladene fallen nie raus':
     'Converted to 16 kHz mono in the browser (at most 3 s) and filtered on the Rider like a learned voice; uploaded ones are never replaced',
   'Gesichter': 'Faces', 'Angelernte Gesichter': 'Learned faces', 'noch keine angelernt': 'none learned yet',
+  'Anlernen …': 'Learn …', 'Anlernen, Hochladen, Fotos, Vertrauen, Umbenennen': 'Learn, upload, photos, trust, rename',
+  'bearbeiten: Fotos, Vertrauen, umbenennen, erweitern': 'edit: photos, trust, rename, extend',
   'Anlernen': 'Learn', 'umbenennen (bestehender Name: zusammenlegen)': 'rename (existing name: merge)',
   'Neuer Name für {n} (gibt es ihn schon, werden die Fotos zusammengelegt):': 'New name for {n} (if it exists, the photos are merged):',
   '{n} Bilder (nötig {z}) · noch {s} s': '{n} images (need {z}) · {s} s left',
@@ -1062,11 +1082,11 @@ const EN_HTML = {
         by a burst of joy. He also remembers trust per person: whoever startles him is trusted less for longer.
         The eye colour holds while the person is recognised and 20 s longer
         (<code>[pet] eye_hold_s</code>), for every emotion in that time. A voice sample from “Samples” works as sound too: best an uploaded or 📌-protected
-        one, otherwise it may be replaced. Per photo the largest face counts; the tile shows the aligned crop the
+        one, otherwise it may be replaced. Per photo the largest face counts; the window shows the aligned crop the
         Rider stores: delete blurred or skewed ones right away (✕). 10–20 photos, different light and angles, also
         from below. Recognition only up to about 1.2 m (the face needs 40 px); from the Rider's height a standing
         person's head only enters the image further away: best sitting, kneeling or bending down. The list is read
-        only when opened.</p>
+        only when the card or window is opened.</p>
       <p>Learning on the Rider: mode Learn stands still (also lying) and collects images of the person in front of the
         camera for 30 s (turn the head, different poses) (largest face, near-duplicates and other people dropped); the 20 most different become a
         new entry PersonN, fewer than 20 nothing. Afterwards it returns to the previous mode. Rename with ✎; an existing
@@ -3402,7 +3422,7 @@ async function sampleLoeschen(name) {
   await befehl('stimme_loeschen', {name}, true);
   samplesLaden();
 }
-// Klappfeld „Gesichter“: Liste nur beim Aufklappen (api.php liest die Platte), Verkleinern im Browser
+// Klappfeld „Gesichter“ (Tabelle) und Fenster #gesicht-dlg: Liste nur beim Aufklappen/Öffnen (api.php liest die Platte), Verkleinern im Browser
 function gesichterUmschalten() {
   try { localStorage.setItem('xgonav.gesichter', $('gesichtkarte').open ? '1' : '0'); } catch (e) {}
   if ($('gesichtkarte').open) gesichterLaden(); else $('gesichter-zustand').textContent = tr('eingeklappt: kein Nachladen');
@@ -3414,19 +3434,38 @@ function gedVor(s) {
   if (s < 172800) return tr('vor {h} h', {h: (s / 3600).toFixed(0)});
   return tr('vor {t} Tagen', {t: (s / 86400).toFixed(0)});
 }
+// Kachel: nur Tabelle (Name, Begrüßung, Augen, ✎, ✕); Fotos, Vertrauen, Umbenennen, Anlernen im Fenster #gesicht-dlg.
+// Foto-Kacheln (gesicht_jpg) nur bei offenem Fenster: aufgeklappte Kachel lädt keine Bilder vom Rider.
 async function gesichterLaden() {
   let d = null;
   try { const r = await fetch('api.php?a=gesichter', {cache: 'no-store'}); if (r.ok) d = await r.json(); } catch (e) {}
-  if (!d) { $('gesichter-zustand').textContent = tr('nicht lesbar'); return; }
+  if (!d) { $('gesichter-zustand').textContent = $('gd-zustand').textContent = tr('nicht lesbar'); return; }
   let fotos = 0;
-  $('gesichter-liste').innerHTML = d.namen.length ? d.namen.map(g => {
-    const n = esc(g.name);
-    fotos += g.fotos.length;
-    const gr = g.gruss || {};
-    const auswahl = (feld, werte, namen, keine = true) => `<select id="gruss-${feld}-${n}" onchange="gesichtGruss('${n}')">` +
+  const toene = [...d.toene, ...d.stimmen.map(s => 'stimme:' + s)];
+  const auswahl = (g, feld, werte, namen, keine = true) => {
+    const gr = g.gruss || {}, n = esc(g.name);
+    return `<select id="gruss-${feld}-${n}" onchange="gesichtGruss('${n}')">` +
       [['', tr('Standard')], ...(keine ? [['-', tr('keine')]] : []), ...werte.map((w, i) => [w, namen[i]])].map(([w, t]) =>
         `<option value="${esc(w)}"${(gr[feld] || '') === w ? ' selected' : ''}>${esc(t)}</option>`).join('') + '</select>';
-    const toene = [...d.toene, ...d.stimmen.map(s => 'stimme:' + s)];
+  };
+  const knopf = (txt, tip, f, aus) => '<button title="' + esc(tip) + '" onclick="' + f + '"' + (aus ? ' disabled' : '') + '>' + txt + '</button>';
+  const grussTip = esc(tr('Begrüßung, wenn der Haustier-Modus diese Person erkennt; Standard = [pet] greet_emotion/greet_sound, Augen türkis'));
+  $('gesichter-tab').innerHTML = d.namen.length ? '<tr><th>' + esc(tr('Name')) + '</th><th>' + esc(tr('Begrüßung')) +
+    '</th><th>' + esc(tr('Augen')) + '</th><th></th></tr>' + d.namen.map(g => {
+    const n = esc(g.name);
+    fotos += g.fotos.length;
+    return '<tr><td><b>' + n + '</b> <span class="leise">' + esc(tr('{n} Fotos', {n: g.fotos.length})) + '</span></td>' +
+      '<td title="' + grussTip + '">' + auswahl(g, 'emotion', d.emotionen, d.emotionen) + ' ' +
+      auswahl(g, 'sound', toene, [...d.toene, ...d.stimmen.map(s => tr('Stimme {s}', {s}))]) + '</td>' +
+      '<td>' + auswahl(g, 'augen', d.farben || [], (d.farben || []).map(f => tr(f)), false) + '</td><td class="knoepfe">' +
+      knopf('✎', tr('bearbeiten: Fotos, Vertrauen, umbenennen, erweitern'), `gesichterModal('${n}')`) +
+      knopf('✕', tr('alle löschen'), `gesichtLoeschen('${n}', '')`) + '</td></tr>';
+  }).join('') : '<tr><td class="leise">' + tr('noch keine angelernt') + '</td></tr>';
+  const zustand = tr('{a} Namen · {b} Fotos', {a: d.namen.length, b: fotos});
+  $('gesichter-zustand').textContent = $('gd-zustand').textContent = zustand;
+  if (!$('gesicht-dlg').open) { $('gesichter-liste').innerHTML = ''; return; }
+  $('gesichter-liste').innerHTML = d.namen.length ? d.namen.map(g => {
+    const n = esc(g.name);
     const m = g.gedaechtnis;                      // Gedächtnis von pet: zuletzt, Begegnungen, Vertrauen
     // Vertrauen: aktueller Wert von xgonav (auch der Arbeitswert von pet), änderbar; ohne xgonav nur der Dateistand
     const vt = g.vertrauen == null ? '' : Number(g.vertrauen).toFixed(2);
@@ -3437,21 +3476,22 @@ async function gesichterLaden() {
     const gedText = '<div class="leise">' + esc((m ? [
       m.zuletzt ? tr('zuletzt {d}', {d: gedVor(Date.now() / 1000 - m.zuletzt)}) : tr('noch nicht gesehen'),
       tr('{n} Begegnungen', {n: m.begegnungen})] : [tr('noch nicht gesehen')]).join(' · ')) + ' · ' + vtFeld + '</div>';
-    return '<div class="unter">' + n + ' · ' + esc(tr('{n} Fotos', {n: g.fotos.length})) +
-      ' <button title="' + esc(tr('umbenennen (bestehender Name: zusammenlegen)')) + `" onclick="gesichtUmbenennen('${n}')">✎</button>` +
-      ' <button title="' + esc(tr('mehr Bilder anlernen: 20 s lang Bilder dieser Person sammeln (Kopf drehen), ohne Mindestanzahl, bis 50 Fotos')) +
-      `" onclick="anlernen(false, '${n}')"${g.fotos.length >= 50 ? ' disabled' : ''}>＋</button>` +
-      ' <button title="' + esc(tr('alle löschen')) + `" onclick="gesichtLoeschen('${n}', '')">✕</button></div>` + gedText +
-      '<div style="margin:2px 0" title="' + esc(tr('Begrüßung, wenn der Haustier-Modus diese Person erkennt; Standard = [pet] greet_emotion/greet_sound, Augen türkis')) +
-      '">' + esc(tr('Begrüßung')) + ' ' + auswahl('emotion', d.emotionen, d.emotionen) + ' ' +
-      auswahl('sound', toene, [...d.toene, ...d.stimmen.map(s => tr('Stimme {s}', {s}))]) + ' ' + esc(tr('Augen')) + ' ' +
-      auswahl('augen', d.farben || [], (d.farben || []).map(f => tr(f)), false) + '</div>' +
+    return `<div class="gd-person" id="gp-${n}"><div class="unter">` + n + ' · ' + esc(tr('{n} Fotos', {n: g.fotos.length})) + ' ' +
+      knopf('✎', tr('umbenennen (bestehender Name: zusammenlegen)'), `gesichtUmbenennen('${n}')`) + ' ' +
+      knopf('＋', tr('mehr Bilder anlernen: 20 s lang Bilder dieser Person sammeln (Kopf drehen), ohne Mindestanzahl, bis 50 Fotos'),
+            `anlernen(false, '${n}')`, g.fotos.length >= 50) + ' ' +
+      knopf('✕', tr('alle löschen'), `gesichtLoeschen('${n}', '')`) + '</div>' + gedText +
       '<div class="gesichter">' + g.fotos.map(f =>
         '<figure><img loading="lazy" src="api.php?' + new URLSearchParams({a: 'gesicht_jpg', name: g.name, nr: f.nr, t: f.zeit}) +
         '" alt="' + n + ' ' + f.nr + '"><button title="' + esc(tr('Foto löschen')) +
-        `" onclick="gesichtLoeschen('${n}', '${f.nr}')">✕</button></figure>`).join('') + '</div>';
+        `" onclick="gesichtLoeschen('${n}', '${f.nr}')">✕</button></figure>`).join('') + '</div></div>';
   }).join('') : '<div class="leise">' + tr('noch keine angelernt') + '</div>';
-  $('gesichter-zustand').textContent = tr('{a} Namen · {b} Fotos', {a: d.namen.length, b: fotos});
+}
+async function gesichterModal(name) {
+  $('gesicht-dlg').showModal();
+  await gesichterLaden();
+  const el = name && $('gp-' + name);
+  if (el) { el.scrollIntoView({block: 'start'}); el.classList.add('hell'); setTimeout(() => el.classList.remove('hell'), 1200); }
 }
 async function gesichtVerkleinern(f) {
   const bmp = await createImageBitmap(f, {imageOrientation: 'from-image'});
@@ -3508,7 +3548,7 @@ function anlernStatus(a) {
       + (a.aehnelt ? ' · ' + tr('ähnelt {w} ({s})', {w: a.aehnelt, s: a.sim.toFixed(2)}) : '')
     : a.name ? tr('nichts dazu: {e}', {e: a.fehler}) : tr('nichts angelegt: {e}', {e: a.fehler});
   if (a.t !== anlernT) {
-    if (anlernT !== null && a.ok && $('gesichtkarte').open) gesichterLaden();
+    if (anlernT !== null && a.ok && ($('gesichtkarte').open || $('gesicht-dlg').open)) gesichterLaden();
     anlernT = a.t;
   }
 }
