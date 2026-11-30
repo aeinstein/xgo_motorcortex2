@@ -146,7 +146,7 @@ sleep mode → `aus`.
 |---|---|
 | Found | `freude.wav` (3 rising chirps, 0.5 s) when a person appears |
 | Lost | `trauer.wav` (2 falling "wah", 1.1 s) after `lost_s` (2 s) without person |
-| Hungry / exhausted (pet) | `pet_knurren_<n>.wav` (growling noise 150–700 Hz with tremolo, 0.9 s), `pet_gaehnen_<n>.wav` (rising, long falling with vibrato, 1.4 s); threat: `pet_grollen_<n>.wav` (noise 120–500 Hz over a distorted 170 Hz tone, swelling, 1.3 s); see [inner life](#inner-life-and-battery-xgonavinnenpy-2026-11-28) |
+| Hungry / exhausted (pet) | `pet_knurren_<n>.wav` (growling noise 150–700 Hz with tremolo, 0.9 s), `pet_gaehnen_<n>.wav` (rising, long falling with vibrato, 1.4 s); threat: `pet_grollen_<n>.wav` (spitting hiss 2–6 kHz with 5 ms attack, no tone, 0.3 s, saturated, gain 1.0); see [inner life](#inner-life-and-battery-xgonavinnenpy-2026-11-28) |
 | Fall | `pet_schrei_<n>.wav` (scream, 0.9 s) when firmware state goes 1 → 0 (tilt/fall fault); all modes, also with pipeline stopped |
 | Back up | `pet_aufrappeln_<n>.wav` (effortful rise + 2 chirps, 0.8 s) on the next balancing (1) after a fall, whoever triggered the stand-up; in `pet` also after a faint |
 | Mapping / searching | `pet_dudeln_<n>.wav` (cheerful "dum-di-dum-di-dum", 3 melodies, ~0.9 s) in `[emotion] dudeln_modes` (explore, patrol, home) and in `pet` while searching or roaming; first after `dudeln_start_s` 1.5 s, then every `dudeln_s` 25 s ±30 %; skipped while another sound plays (`emotion.Dudler`) |
@@ -302,5 +302,5 @@ The app holds one object for all modes, so it survives mode changes; the file su
 | trust per counterpart | `PetBrain.trust` stays the working value; the target decides whose it is: name → stored (start `trust_bekannt` 1.0, a startle by that person lowers it for good, calm nearness raises it), stranger → per track from `trust_fremd` (0.1, RAM only), anyone else and animals → session value from `trust_start` (0.3). The greeting no longer sets trust to 1.0 |
 | stranger | face seen, no name matched ≥ `fremd_n` (2) times (`Track.fremd_n`): trust 0.1 (more distance, startles sooner), `doubt` once per track |
 
-`/status` → `pet.vertrauen_von` (name, `fremd` or null). Web card „Gesichter“: last seen, encounters, trust.
+`/status` → `pet.vertrauen_von` (name, `fremd` or null). Web card „Gesichter“: last seen, encounters, current trust (editable).
 Pi cost: one dict access per named person and control step, a JSON of a few hundred bytes at most once a minute.

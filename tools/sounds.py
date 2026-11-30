@@ -109,18 +109,16 @@ def knurren(k: float) -> np.ndarray:
 
 
 def grollen(k: float) -> np.ndarray:
-    """Drohknurren (pet, Person ohne Vertrauen zu nah, Nutzer 2026-11-30): tiefes Rauschen 120–500 Hz über einem
-    rauen 170-Hz-Ton mit vielen Obertönen, schwillt 1,3 s an und bricht kurz ab; anders als das Magenknurren ohne
-    wabberndes Tremolo, nur ein schnelles raues Flattern."""
-    n = int(1.3 * RATE)
+    """Drohen (pet, Person ohne Vertrauen zu nah, Nutzer 2026-11-30: kurz, laut, aggressiv, wie ein Fauchen):
+    Spuckstoß (5 ms Einsatz) aus Zischen 2–6 kHz, wo der kleine Lautsprecher am lautesten ist, ohne Ton (Nutzer:
+    der Ton soll weg); 0,3 s, zum Schluss stark übersteuert (tanh), damit es voll laut bleibt."""
+    n = int(0.3 * RATE)
     t = np.arange(n) / RATE
-    grund = _band(n, 120 * k, 500 * k, int(k * 1000) + 7)
-    ton = _tone(170 * k, 185 * k, 1.3, vib_hz=5.0, vib_depth=0.02, harm=1.0)[:n]
-    ton = np.tanh(3.0 * ton / max(1e-9, float(np.abs(ton).max())))     # verzerrt: rau
-    rau = 0.75 + 0.25 * np.sin(2 * np.pi * 32.0 * t)
-    anschwellen = np.minimum(1.0, 0.25 + t / 0.9)
-    ende = np.clip((1.3 - t) / 0.06, 0.0, 1.0)
-    return (0.55 * grund + 0.6 * ton) * rau * anschwellen * ende
+    zisch = _band(n, 2000 * k, min(6000 * k, 0.45 * RATE), int(k * 1000) + 11)
+    stoss = 1.0 + 0.8 * np.exp(-t / 0.04)                    # Spuckstoß am Anfang
+    huelle = np.minimum(1.0, t / 0.005) * np.clip((0.3 - t) / 0.05, 0.0, 1.0) * stoss
+    y = zisch * huelle
+    return np.tanh(3.0 * y / max(1e-9, float(np.abs(y).max())))
 
 
 def gaehnen(k: float) -> np.ndarray:
@@ -247,7 +245,7 @@ PET = {"traellern": traellern, "quiek": quiek, "kichern": kichern, "seufzen": se
        "schrei": schrei, "aufrappeln": aufrappeln, "dudeln": dudeln, "angst": angst,
        "horch": horch, "brabbeln": brabbeln, "knurren": knurren, "grollen": grollen, "gaehnen": gaehnen, "schnarchen": schnarchen}
 VARIANTS = (1.0, 0.92, 1.09)
-GAIN = {"schnarchen": 0.225}          # leiser als die anderen (0,6), soll niemanden wecken; Nutzer 2026-11-29: 50 % lauter als 0,15
+GAIN = {"schnarchen": 0.225, "grollen": 1.0}          # leiser als die anderen (0,6), soll niemanden wecken; Nutzer 2026-11-29: 50 % lauter als 0,15
 
 
 def write(path: str, y: np.ndarray, gain: float = 0.6) -> None:
