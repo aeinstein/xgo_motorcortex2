@@ -1,4 +1,4 @@
-/* Die 15 Ausdrücke des Augengenerators (augen.h), Zeile für Zeile aus tools/eyes.py (EMOTIONS) übertragen:
+/* Die 16 Ausdrücke des Augengenerators (augen.h), Zeile für Zeile aus tools/eyes.py (EMOTIONS) übertragen:
  * je eine Funktion t (s) -> Bild. tests/test_augen.py vergleicht die Parameter mit den Python-Funktionen.
  * Ein Ausdruck ändern: hier und in tools/eyes.py gleich.
  */
@@ -249,6 +249,26 @@ static void sleep_(float t, float T, bild_t *b)
     }
 }
 
+static void rem(float t, float T, bild_t *b)
+{
+    (void)T;
+    neutral2(b);
+    float dx = TRACK(t, {0.3f, 0}, {0.4f, -14}, {0.9f, -14}, {1.0f, 12}, {1.3f, 12}, {1.4f, -10}, {1.6f, -10},
+                     {1.7f, 14}, {2.4f, 14}, {2.5f, 0}, {3.2f, 0}, {3.3f, -12}, {3.6f, -12}, {3.7f, 10}, {4.0f, 10},
+                     {4.1f, -14}, {4.6f, -14}, {4.7f, 0});
+    auge_t *ps[2] = {&b->l, &b->r};
+    for (int i = 0; i < 2; i++) {
+        auge_t *p = ps[i];
+        p->top = 0.0f;
+        p->tslope = 0.0f;
+        p->blink = 1.0f;
+        p->r = 1.0f;
+        p->dx = dx;
+        p->dy = 20 - 2 * fabsf(dx) / 14;
+        p->w = 78.0f;
+    }
+}
+
 static void surprised(float t, float T, bild_t *b)
 {
     neutral2(b);
@@ -324,7 +344,8 @@ static const ausdruck_t AUSDRUECKE[] = {
     {"Angry", angry, 2.4f},         {"angst", angst, 2.6f},       {"aufwachen", aufwachen, 4.4f},
     {"cute", cute, 3.0f},           {"doubt", doubt, 3.0f},       {"embarrassed", embarrassed, 2.8f},
     {"grievance", grievance, 3.0f}, {"hate", hate, 2.8f},         {"laugh", laugh, 2.2f},
-    {"like", like, 2.8f},           {"sad", sad, 3.0f},           {"shy", shy, 2.8f},
+    {"like", like, 2.8f},           {"sad", sad, 3.0f},           {"rem", rem, 6.0f},
+    {"shy", shy, 2.8f},
     {"sleep", sleep_, 4.0f},        {"surprised", surprised, 2.4f}, {"vertigo", vertigo, 2.4f},
 };
 #define N_AUSDRUECKE ((int)(sizeof(AUSDRUECKE) / sizeof(AUSDRUECKE[0])))

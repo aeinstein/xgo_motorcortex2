@@ -74,6 +74,7 @@ same names). While pet recognises a person with an eye colour (and `[pet] eye_ho
 | `hate` | eye roll upward, then narrowed frowning slits, side glance |
 | `laugh` | filled laughing arcs (lower lid arches up), two bursts of hops, wider and flatter on each landing, slight head wobble |
 | `like` | heart eyes beating |
+| `rem` | REM phase in sleep mode: the closed eyes of `sleep` (flat bar) jump left and right in quick saccades (0.1 s) and hold, slightly higher to the side; starts and ends in the last frame of `sleep` (6 s) |
 | `sad` | lids drooping outward, eyes sink, slow blink |
 | `shy` | smaller half-closed eyes looking down/aside, one glance back |
 | `sleep` | lids get heavy, two jerks awake, then the eyes close to a flat bar below the centre (like a blink, lids level), one slow breath |
@@ -87,7 +88,7 @@ send text lines, nothing is pre-rendered for it. On the Rider since 2026-11-28, 
 
 | Item | Value |
 |---|---|
-| Source | `st7789/project/riderpi/src/augen.c` (raster), `augen_ausdruck.c` (the 15 expressions, ported line by line), `augen_leben.c` (autonomous layer, commands), `augen.h` (ABI 1) |
+| Source | `st7789/project/riderpi/src/augen.c` (raster), `augen_ausdruck.c` (the 16 expressions, ported line by line), `augen_leben.c` (autonomous layer, commands), `augen.h` (ABI 1) |
 | Input | FIFO `/tmp/lcd0.augen` (created by the daemon, root:video 0660), one command per line (< 128 bytes, atomic) |
 | Names | `/tmp/lcd0.augen.namen`: expressions the daemon knows (`emotion.sh` uses the generator only for these) |
 | Raster | signed distance per pixel inside the eye rectangles, coverage `clamp(0.65 − d)` (cv2 LINE_AA draws ~0.15 px larger), strokes +0.1 px; sampled at (i + 0.375, j + 0.375) like INTER_AREA of the 4× mask |
@@ -121,7 +122,7 @@ sleep mode → `aus`.
 
 | Test / tool | Content |
 |---|---|
-| `tests/test_augen.py` | needs `libxgoaugen.so` (`XGONAV_AUGENLIB`) or gcc, skipped on the Windows PC: parameters of all 15 expressions equal `tools/eyes.py`, raster vs `render()`, LUT, autonomous layer (blink rate, saccade, lid, vergence, blending, commands) |
+| `tests/test_augen.py` | needs `libxgoaugen.so` (`XGONAV_AUGENLIB`) or gcc, skipped on the Windows PC: parameters of all 16 expressions equal `tools/eyes.py`, raster vs `render()`, LUT, autonomous layer (blink rate, saccade, lid, vergence, blending, commands) |
 | `tests/test_augen_zeilen.py` | lines of `xgonav/augen.py`, `Emotions` via the generator |
 | `python tools/augen_vergleich.py DIR` | contact sheet Python / C / difference per expression |
 | `make -C st7789/project/riderpi augen-lib` | builds `libxgoaugen.so` |
@@ -132,7 +133,8 @@ sleep mode → `aus`.
 |---|---|---|
 | `aufwachen` | boot (eyes closed, open with a blink, look left and right, end neutral) | `rc.local` |
 | `sleep` | shutdown from web UI (before `poweroff`, timeout 10 s) | `api.php` |
-| `sleep` | sleep mode (web **Ruhe**); closed eyes stay on the display, xgonav writes nothing and plays no emotions meanwhile | `api.php` |
+| `sleep` | sleep mode (web **Ruhe**); closed eyes stay on the display; xgonav plays only `rem` meanwhile (REM phase) | `api.php` |
+| `rem` | any sleep mode: REM phase, see [inner life](#inner-life-and-battery-xgonavinnenpy-2026-11-28) | `xgonav/app.py` |
 | `surprised` | person appears after ≥ `gap_s` (5 s) without person | `xgonav/emotion.py` |
 | `doubt` | mode `follow`, no person for `lost_s` (2 s); once per loss | `xgonav/emotion.py` |
 | `embarrassed` | other modes, no person for `lost_s`; once per loss | `xgonav/emotion.py` |
@@ -282,12 +284,13 @@ mode”), waking only for a sleep mode pet started itself (a wake-up from web/MC
 | Event | Reaction |
 |---|---|
 | battery (smoothed) ≥ 2 points above its minimum of the last 10 min, at the earliest 5 min after driving or a load change (sleep mode, image processing, stand-up/set-down) | lip smack (`schmatzen`, user 2026-11-30, before: purr) once per charge, any mode |
-| any sleep mode, every `schnarch_s` 10 s (±30 %) | quiet snore (`schnarchen`, gain 0.225 instead of 0.6, user 2026-11-29: 50 % louder than 0.15); while charging a lip smack (`schmatzen`) instead, at most every `laden_schmatz_s` 90 s; skipped while another sound plays |
+| any sleep mode, every `schnarch_s` 10 s (±30 %) | quiet snore (`schnarchen`, gain 0.225 instead of 0.6, user 2026-11-29: 50 % louder than 0.15); while charging a lip smack (`schmatzen`) instead, at most every `laden_schmatz_s` 90 s; skipped while another sound plays; not during a REM phase |
+| any sleep mode, `rem_ab_s` 300 s after falling asleep, then every `rem_s` 900 s (±30 %), for `rem_dauer_s` 30 s (user 2026-11-30, times own choice) | REM phase: eyes `rem` repeated without gap (closed eyes move left and right), quiet mumbling (`murmeln`, gain 0.15) every `rem_murmel_s` 10 s (±30 %), no snoring |
 | battery ≥ `laden_wach` (90 %), pet's own sleep mode | sleep mode off, eyes `aufwachen`, yawn, image processing on, mode `pet` lying (never stands up by itself) |
 
 `/status` → `pet`: `akku` {wert, stufe, laedt}, `energie`, `muede`, `gesellig`, `erregung`, `stimmung`, `neugier`.
 Pi cost: a few float operations per control step, a median of ≤ 60 values once a second; in sleep mode one
-`aplay` of ≤ 2.6 s every ~10 s.
+`aplay` of ≤ 2.6 s every ~10 s; REM phase: the daemon draws `rem` 30 s every ~15 min.
 
 ### Memory (`xgonav/gedaechtnis.py`, 2026-11-28)
 

@@ -2,7 +2,7 @@
  *
  * Parametermodell 1:1 aus tools/eyes.py (NEUTRAL, draw_kind, draw_eye, render), nur ohne Vorrendern:
  *   augen.c          Raster (Abstandsfunktionen, Kantenglättung analytisch statt 4-fach Überabtasten)
- *   augen_ausdruck.c die 15 Ausdrücke als Funktionen t -> Parameter (wie EMOTIONS in tools/eyes.py)
+ *   augen_ausdruck.c die 16 Ausdrücke als Funktionen t -> Parameter (wie EMOTIONS in tools/eyes.py)
  *   augen_leben.c    autonome Ebene (Lidschlag, Sakkaden, Atmen, Federn) und Befehle aus /tmp/lcd0.augen
  *
  * Ohne Abhängigkeiten außer libm; dieselben Quellen bauen den Daemon und libxgoaugen.so (Tests, Vorschau am PC).

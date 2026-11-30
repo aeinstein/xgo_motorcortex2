@@ -1116,6 +1116,12 @@ class PetCfg:
     # lädt, dann bitte statt des Gurrens ein Schmatzen“); Abstände eigene Wahl
     schnarch_s: float = 10.0           # mittlerer Abstand (±30 % Zufall), 0 = aus; Nutzer 2026-11-29: 10 s
     laden_schmatz_s: float = 90.0      # beim Laden höchstens so oft schmatzen (statt eines Schnarchers)
+    # REM-Phase im Ruhemodus (Nutzer 2026-11-30: „geschlossene Augen gehen hin und her und er brabbelt ganz leise“):
+    # Ausdruck rem lückenlos wiederholt, ab und zu leise murmeln, kein Schnarchen; Zeiten eigene Wahl
+    rem_ab_s: float = 300.0            # erste Phase so lange nach dem Einschlafen
+    rem_s: float = 900.0               # dann im Mittel alle so viele Sekunden (±30 % Zufall), 0 = aus
+    rem_dauer_s: float = 30.0          # Dauer einer Phase
+    rem_murmel_s: float = 10.0         # in der Phase im Mittel so oft murmeln (±30 %), 0 = still
     bettel_repeat_s: float = 120.0     # hungrig, Person in Sicht: betteln (grievance, wimmern, Kopf schief)
     knurr_repeat_s: float = 180.0      # hungrig, allein: Magenknurren
     muede_ab_m: float = 20.0           # Müdigkeit: gefahrene Meter (+ 0,1 m je rad Drehung, Zerfall 30 min) ab hier ...

@@ -244,6 +244,10 @@ class App:
         self.lade = Ladewaechter(self.cfg.pet)
         self._schnarch_t: float | None = None         # nächstes Schnarchen im Ruhemodus (None = nicht im Ruhemodus)
         self._schmatz_t = -1e18                       # letztes Schmatzen beim Laden
+        self._rem_ab: float | None = None             # nächste REM-Phase im Ruhemodus (None = nicht im Ruhemodus)
+        self._rem_bis = -1e18                         # Ende der laufenden REM-Phase
+        self._rem_aug_t = -1e18                       # nächstes "rem" der Augen in der Phase
+        self._rem_mur_t = -1e18                       # nächstes Murmeln in der Phase
         self.rawrec = None             # rawrec.RawRecorder, von __main__ gesetzt
         self._ruhe_saved: dict[str, str] | None = None   # Ruhemodus: alte Treiber-Einstellungen, sonst None
         # WLAN-Einrichtung über die Tasten (wlan.py): läuft in der Hauptschleife statt _step
@@ -616,10 +620,39 @@ class App:
                     self.emotions.express("sound", "schmatzen", urgent=True)   # nur der Ton, die Schlafaugen bleiben
             elif aktion == "wecken":
                 self._pet_wecken()
+        self._rem_tick(now)
         self._schnarch_tick(now)
 
+    REM_AUGEN_S = 6.0                                  # Dauer des Ausdrucks rem (tools/eyes.py, augen_ausdruck.c)
+
+    def _rem_tick(self, now: float) -> None:
+        """REM-Phase im Ruhemodus: rem_ab_s nach dem Einschlafen, dann alle ~rem_s für rem_dauer_s die geschlossenen
+        Augen hin und her (Ausdruck rem, lückenlos wiederholt) und ab und zu leise murmeln. Kosten: der Daemon zeichnet
+        in der Phase den Ausdruck, ein aplay alle ~10 s."""
+        c = self.cfg.pet
+        if not self.ruhe or c.rem_s <= 0 or self.emotions is None:
+            self._rem_ab, self._rem_bis = None, -1e18
+            return
+        if self._rem_ab is None:                         # gerade eingeschlafen
+            self._rem_ab = now + c.rem_ab_s
+            return
+        if now >= self._rem_ab:                          # Phase beginnt
+            self._rem_ab = now + c.rem_s * random.uniform(0.7, 1.3)
+            self._rem_bis = now + c.rem_dauer_s
+            self._rem_aug_t = now
+            self._rem_mur_t = now + c.rem_murmel_s * random.uniform(0.3, 0.7)
+            log.info("Ruhemodus: REM-Phase (%.0f s)", c.rem_dauer_s)
+        if now >= self._rem_bis:
+            return
+        if now >= self._rem_aug_t and now + 0.5 * self.REM_AUGEN_S <= self._rem_bis:
+            self._rem_aug_t = now + self.REM_AUGEN_S
+            self.emotions.play("rem")
+        if c.rem_murmel_s > 0 and now >= self._rem_mur_t:
+            self._rem_mur_t = now + c.rem_murmel_s * random.uniform(0.7, 1.3)
+            self.emotions.express("sound", "murmeln")       # nicht dringend: entfällt, wenn gerade etwas klingt
+
     def _schnarch_tick(self, now: float) -> None:
-        """Im Ruhemodus leise schnarchen; lädt er, ab und zu schmatzen statt dessen. Kosten: ein aplay alle ~15 s."""
+        """Im Ruhemodus leise schnarchen (nicht in der REM-Phase); lädt er, ab und zu schmatzen statt dessen. Kosten: ein aplay alle ~15 s."""
         c = self.cfg.pet
         if not self.ruhe or c.schnarch_s <= 0 or self.emotions is None:
             self._schnarch_t = None
@@ -633,7 +666,7 @@ class App:
         if self.lade.akku.laedt and now - self._schmatz_t >= c.laden_schmatz_s:
             self._schmatz_t = now
             self.emotions.express("sound", "schmatzen")
-        else:
+        elif now >= self._rem_bis:                       # REM-Phase: murmeln statt schnarchen
             self.emotions.express("sound", "schnarchen")    # nicht dringend: entfällt, wenn gerade etwas klingt
 
     def _pet_wecken(self) -> None:

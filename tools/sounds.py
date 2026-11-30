@@ -256,14 +256,30 @@ def brabbeln(k: float) -> np.ndarray:
     return np.concatenate(parts)
 
 
+def murmeln(k: float) -> np.ndarray:
+    """REM-Phase im Ruhemodus (Nutzer 2026-11-30: „er brabbelt ganz leise“): wie brabbeln, aber tiefer, langsam
+    und verschliffen (Silben gleiten ineinander, kaum Oberton, weich ein- und ausgeblendet, unregelmäßige Pausen),
+    leise über GAIN."""
+    rng = np.random.default_rng(int(k * 1000) + 41)          # gleich bei jedem Erzeugen
+    parts = []
+    for i in range(int(rng.integers(4, 7))):
+        a = 520 * k * (1 + 0.12 * rng.standard_normal())
+        b = a * (0.8 + 0.35 * rng.random())
+        d = 0.14 + 0.10 * rng.random()
+        n = int(d * RATE)
+        parts += [_tone(a, b, d, vib_hz=6.0, vib_depth=0.02, harm=0.12) * _env(n, 0.04, 0.07)]
+        parts.append(_silence(0.02 + (0.25 * rng.random() if rng.random() < 0.3 else 0.03 * rng.random())))
+    return np.concatenate(parts[:-1])
+
+
 # Varianten-Töne pet_<Ereignis>_<n>.wav; schrei, aufrappeln, dudeln und angst kommen in allen Modi
 PET = {"traellern": traellern, "quiek": quiek, "kichern": kichern, "seufzen": seufzen, "wimmern": wimmern,
        "gurren": gurren, "hey": hey, "ohnmacht": ohnmacht, "aufwachen": aufwachen,
        "schrei": schrei, "aufrappeln": aufrappeln, "dudeln": dudeln, "angst": angst,
        "horch": horch, "brabbeln": brabbeln, "knurren": knurren, "grollen": grollen, "gaehnen": gaehnen, "schnarchen": schnarchen,
-       "schmatzen": schmatzen}
+       "schmatzen": schmatzen, "murmeln": murmeln}
 VARIANTS = (1.0, 0.92, 1.09)
-GAIN = {"schnarchen": 0.225, "grollen": 1.0}          # leiser als die anderen (0,6), soll niemanden wecken; Nutzer 2026-11-29: 50 % lauter als 0,15
+GAIN = {"schnarchen": 0.225, "murmeln": 0.15, "grollen": 1.0}          # leiser als die anderen (0,6), soll niemanden wecken; Schnarchen Nutzer 2026-11-29: 50 % lauter als 0,15
 
 
 def write(path: str, y: np.ndarray, gain: float = 0.6) -> None:

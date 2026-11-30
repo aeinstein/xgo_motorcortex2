@@ -1785,6 +1785,10 @@ same names). While pet recognises a person with an eye colour (and <code>[pet] e
 <td>heart eyes beating</td>
 </tr>
 <tr>
+<td><code>rem</code></td>
+<td>REM phase in sleep mode: the closed eyes of <code>sleep</code> (flat bar) jump left and right in quick saccades (0.1 s) and hold, slightly higher to the side; starts and ends in the last frame of <code>sleep</code> (6 s)</td>
+</tr>
+<tr>
 <td><code>sad</code></td>
 <td>lids drooping outward, eyes sink, slow blink</td>
 </tr>
@@ -1819,7 +1823,7 @@ send text lines, nothing is pre-rendered for it. On the Rider since 2026-11-28, 
 <tbody>
 <tr>
 <td>Source</td>
-<td><code>st7789/project/riderpi/src/augen.c</code> (raster), <code>augen_ausdruck.c</code> (the 15 expressions, ported line by line), <code>augen_leben.c</code> (autonomous layer, commands), <code>augen.h</code> (ABI 1)</td>
+<td><code>st7789/project/riderpi/src/augen.c</code> (raster), <code>augen_ausdruck.c</code> (the 16 expressions, ported line by line), <code>augen_leben.c</code> (autonomous layer, commands), <code>augen.h</code> (ABI 1)</td>
 </tr>
 <tr>
 <td>Input</td>
@@ -1922,7 +1926,7 @@ sleep mode → <code>aus</code>.</p>
 <tbody>
 <tr>
 <td><code>tests/test_augen.py</code></td>
-<td>needs <code>libxgoaugen.so</code> (<code>XGONAV_AUGENLIB</code>) or gcc, skipped on the Windows PC: parameters of all 15 expressions equal <code>tools/eyes.py</code>, raster vs <code>render()</code>, LUT, autonomous layer (blink rate, saccade, lid, vergence, blending, commands)</td>
+<td>needs <code>libxgoaugen.so</code> (<code>XGONAV_AUGENLIB</code>) or gcc, skipped on the Windows PC: parameters of all 16 expressions equal <code>tools/eyes.py</code>, raster vs <code>render()</code>, LUT, autonomous layer (blink rate, saccade, lid, vergence, blending, commands)</td>
 </tr>
 <tr>
 <td><code>tests/test_augen_zeilen.py</code></td>
@@ -1960,8 +1964,13 @@ sleep mode → <code>aus</code>.</p>
 </tr>
 <tr>
 <td><code>sleep</code></td>
-<td>sleep mode (web <strong>Ruhe</strong>); closed eyes stay on the display, xgonav writes nothing and plays no emotions meanwhile</td>
+<td>sleep mode (web <strong>Ruhe</strong>); closed eyes stay on the display; xgonav plays only <code>rem</code> meanwhile (REM phase)</td>
 <td><code>api.php</code></td>
+</tr>
+<tr>
+<td><code>rem</code></td>
+<td>any sleep mode: REM phase, see <a href="#inner-life-and-battery-xgonavinnenpy-2026-11-28">inner life</a></td>
+<td><code>xgonav/app.py</code></td>
 </tr>
 <tr>
 <td><code>surprised</code></td>
@@ -2418,7 +2427,11 @@ mode”), waking only for a sleep mode pet started itself (a wake-up from web/MC
 </tr>
 <tr>
 <td>any sleep mode, every <code>schnarch_s</code> 10 s (±30 %)</td>
-<td>quiet snore (<code>schnarchen</code>, gain 0.225 instead of 0.6, user 2026-11-29: 50 % louder than 0.15); while charging a lip smack (<code>schmatzen</code>) instead, at most every <code>laden_schmatz_s</code> 90 s; skipped while another sound plays</td>
+<td>quiet snore (<code>schnarchen</code>, gain 0.225 instead of 0.6, user 2026-11-29: 50 % louder than 0.15); while charging a lip smack (<code>schmatzen</code>) instead, at most every <code>laden_schmatz_s</code> 90 s; skipped while another sound plays; not during a REM phase</td>
+</tr>
+<tr>
+<td>any sleep mode, <code>rem_ab_s</code> 300 s after falling asleep, then every <code>rem_s</code> 900 s (±30 %), for <code>rem_dauer_s</code> 30 s (user 2026-11-30, times own choice)</td>
+<td>REM phase: eyes <code>rem</code> repeated without gap (closed eyes move left and right), quiet mumbling (<code>murmeln</code>, gain 0.15) every <code>rem_murmel_s</code> 10 s (±30 %), no snoring</td>
 </tr>
 <tr>
 <td>battery ≥ <code>laden_wach</code> (90 %), pet's own sleep mode</td>
@@ -2428,7 +2441,7 @@ mode”), waking only for a sleep mode pet started itself (a wake-up from web/MC
 </table>
 <p><code>/status</code> → <code>pet</code>: <code>akku</code> {wert, stufe, laedt}, <code>energie</code>, <code>muede</code>, <code>gesellig</code>, <code>erregung</code>, <code>stimmung</code>, <code>neugier</code>.
 Pi cost: a few float operations per control step, a median of ≤ 60 values once a second; in sleep mode one
-<code>aplay</code> of ≤ 2.6 s every ~10 s.</p>
+<code>aplay</code> of ≤ 2.6 s every ~10 s; REM phase: the daemon draws <code>rem</code> 30 s every ~15 min.</p>
 <h3 id="memory-xgonavgedaechtnispy-2026-11-28">Memory (<code>xgonav/gedaechtnis.py</code>, 2026-11-28)<a class="headerlink" href="#memory-xgonavgedaechtnispy-2026-11-28" title="Permanent link">&para;</a></h3>
 <p>Unit tests only, not run on the Rider. Per learned person (<a href="faces.html">faces.md</a>), in <code>[pet] gedaechtnis</code>
 (<code>/var/lib/xgonav/gedaechtnis.json</code>, written at most once a minute and on exit; <code>""</code> = RAM only, simulator and tests).

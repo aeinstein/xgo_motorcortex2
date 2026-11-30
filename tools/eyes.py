@@ -386,6 +386,19 @@ def sleep(t: float, T: float):
     return dict(), l, r
 
 
+def rem(t: float, T: float):
+    """REM-Phase im Ruhemodus (xgonav App._rem_tick, Nutzer 2026-11-30: „geschlossene Augen gehen hin und her“):
+    das Endbild von sleep (flacher Strich), der in schnellen Sprüngen (0,1 s) links und rechts springt und kurz
+    hält; zur Seite ein wenig höher. Beginnt und endet genau im Endbild von sleep."""
+    dx = track(t, [(0.3, 0), (0.4, -14), (0.9, -14), (1.0, 12), (1.3, 12), (1.4, -10), (1.6, -10), (1.7, 14),
+                   (2.4, 14), (2.5, 0), (3.2, 0), (3.3, -12), (3.6, -12), (3.7, 10), (4.0, 10), (4.1, -14),
+                   (4.6, -14), (4.7, 0)])
+    l, r = neutral(), neutral()
+    for p in (l, r):
+        p.update(top=0.0, tslope=0.0, blink=1.0, r=1.0, dx=dx, dy=20 - 2 * abs(dx) / 14, w=78.0)
+    return dict(), l, r
+
+
 def surprised(t: float, T: float):
     e = envelope(t, T, 0.12, 0.45)
     knall = track(t, [(0.0, 0), (0.08, -0.12), (0.22, 0.30), (0.4, 0.16), (0.55, 0.20)])   # Überschwinger
@@ -450,6 +463,7 @@ EMOTIONS = {
     "laugh": (laugh, 2.2),
     "like": (like, 2.8),
     "sad": (sad, 3.0),
+    "rem": (rem, 6.0),
     "shy": (shy, 2.8),
     "sleep": (sleep, 4.0),
     "surprised": (surprised, 2.4),

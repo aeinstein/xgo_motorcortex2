@@ -3588,6 +3588,30 @@
        "hilfe": "beim Laden höchstens so oft schmatzen (statt eines Schnarchers)"
       },
       {
+       "key": "rem_ab_s",
+       "typ": "float",
+       "default": 300.0,
+       "hilfe": "REM-Phase im Ruhemodus (Nutzer 2026-11-30: „geschlossene Augen gehen hin und her und er brabbelt ganz leise“): Ausdruck rem lückenlos wiederholt, ab und zu leise murmeln, kein Schnarchen; Zeiten eigene Wahl erste Phase so lange nach dem Einschlafen"
+      },
+      {
+       "key": "rem_s",
+       "typ": "float",
+       "default": 900.0,
+       "hilfe": "dann im Mittel alle so viele Sekunden (±30 % Zufall), 0 = aus"
+      },
+      {
+       "key": "rem_dauer_s",
+       "typ": "float",
+       "default": 30.0,
+       "hilfe": "Dauer einer Phase"
+      },
+      {
+       "key": "rem_murmel_s",
+       "typ": "float",
+       "default": 10.0,
+       "hilfe": "in der Phase im Mittel so oft murmeln (±30 %), 0 = still"
+      },
+      {
        "key": "bettel_repeat_s",
        "typ": "float",
        "default": 120.0,

@@ -211,7 +211,7 @@ def test_schnarchen_im_ruhemodus_und_schmatzen_beim_laden():
     from xgonav.app import App
     toene = []
     app = types.SimpleNamespace(cfg=Config.neutral(), ruhe=False, lade=Ladewaechter(PetCfg()), _schnarch_t=None,
-                                _schmatz_t=-1e18, emotions=types.SimpleNamespace(express=lambda k, n, urgent=False: toene.append(n)))
+                                _schmatz_t=-1e18, _rem_bis=-1e18, emotions=types.SimpleNamespace(express=lambda k, n, urgent=False: toene.append(n)))
     tick = lambda t: App._schnarch_tick(app, t)                       # noqa: E731
     c = app.cfg.pet
     for t in range(0, 100):
@@ -233,3 +233,46 @@ def test_schnarchen_im_ruhemodus_und_schmatzen_beim_laden():
     for t in range(700, 800):
         tick(float(t))
     assert toene == [] and app._schnarch_t is None
+
+
+def test_rem_phase_im_ruhemodus():
+    """Nutzer 2026-11-30: REM-Phase im Ruhemodus, geschlossene Augen hin und her (Ausdruck rem), leise murmeln;
+    in der Phase kein Schnarchen."""
+    import types
+    from xgonav.app import App
+    ereignisse = []
+    emo = types.SimpleNamespace(play=lambda n: ereignisse.append((t_jetzt[0], "augen", n)),
+                                express=lambda k, n, urgent=False: ereignisse.append((t_jetzt[0], k, n)))
+    app = types.SimpleNamespace(cfg=Config.neutral(), ruhe=False, lade=Ladewaechter(PetCfg()), _schnarch_t=None,
+                                _schmatz_t=-1e18, _rem_ab=None, _rem_bis=-1e18, _rem_aug_t=-1e18, _rem_mur_t=-1e18,
+                                emotions=emo, REM_AUGEN_S=App.REM_AUGEN_S)
+    c = app.cfg.pet
+    t_jetzt = [0.0]
+
+    def lauf(von, bis):
+        for t in range(von, bis):
+            t_jetzt[0] = float(t)
+            App._rem_tick(app, float(t))
+            App._schnarch_tick(app, float(t))
+
+    lauf(0, 1000)
+    assert ereignisse == []                                            # wach: nichts
+    app.ruhe = True
+    lauf(1000, 1000 + 3600)
+    rem = [t for t, k, n in ereignisse if n == "rem"]
+    assert rem and rem[0] == 1000 + c.rem_ab_s                        # erste Phase nach rem_ab_s
+    phasen = [rem[0]] + [b for a, b in zip(rem, rem[1:]) if b - a > c.rem_dauer_s]
+    assert 3600 / (1.3 * c.rem_s) - 1 <= len(phasen) <= 3600 / (0.7 * c.rem_s) + 1
+    for p in phasen:                                                   # lückenlos, nur innerhalb der Phase
+        in_p = [t for t in rem if p <= t < p + c.rem_dauer_s]
+        assert all(b - a == App.REM_AUGEN_S for a, b in zip(in_p, in_p[1:]))
+        assert len(in_p) >= c.rem_dauer_s / App.REM_AUGEN_S - 1
+        mur = [t for t, k, n in ereignisse if n == "murmeln" and p <= t < p + c.rem_dauer_s]
+        assert 2 <= len(mur) <= c.rem_dauer_s / (0.7 * c.rem_murmel_s) + 1
+        assert not [t for t, k, n in ereignisse if n == "schnarchen" and p <= t < p + c.rem_dauer_s]
+    assert all(any(p <= t < p + c.rem_dauer_s for p in phasen) for t, k, n in ereignisse if n == "murmeln")
+    assert any(n == "schnarchen" for t, k, n in ereignisse)            # außerhalb der Phasen weiter
+    app.ruhe = False
+    ereignisse.clear()
+    lauf(4600, 6000)
+    assert ereignisse == [] and app._rem_ab is None
