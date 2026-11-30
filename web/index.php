@@ -304,7 +304,12 @@ details.extras[open]>summary{margin-bottom:8px}
 .gesichter img{width:56px;height:56px;border-radius:4px;display:block}
 .gesichter figure button{position:absolute;top:1px;right:1px;padding:0 4px;font-size:11px;line-height:1.3}
 input.vertrauen{width:4.5em}
-#gesichter-tab select{max-width:9em}
+#gesichter-tab{table-layout:fixed}
+#gesichter-tab th{text-align:left;font-weight:500;color:var(--leise);padding:3px 4px}
+#gesichter-tab td{vertical-align:middle;overflow:hidden;text-overflow:ellipsis}
+#gesichter-tab td small{display:block;font-size:11px}
+#gesichter-tab select{width:100%;min-width:0}
+#gesichter-tab .gruss{display:grid;grid-template-columns:1fr 1fr;gap:4px}
 #gesicht-dlg{width:min(900px,calc(100vw - 16px));max-height:min(88vh,900px);max-width:none;padding:0;
   background:var(--karte);color:var(--text);border:1px solid var(--rand2);border-radius:10px}
 #gesicht-dlg[open]{display:flex;flex-direction:column}
@@ -3450,13 +3455,15 @@ async function gesichterLaden() {
   };
   const knopf = (txt, tip, f, aus) => '<button title="' + esc(tip) + '" onclick="' + f + '"' + (aus ? ' disabled' : '') + '>' + txt + '</button>';
   const grussTip = esc(tr('Begrüßung, wenn der Haustier-Modus diese Person erkennt; Standard = [pet] greet_emotion/greet_sound, Augen türkis'));
-  $('gesichter-tab').innerHTML = d.namen.length ? '<tr><th>' + esc(tr('Name')) + '</th><th>' + esc(tr('Begrüßung')) +
+  // feste Spalten: Name 22 %, Begrüßung (Emotion | Ton) Rest, Augen 18 %, Knöpfe 72 px
+  $('gesichter-tab').innerHTML = d.namen.length ? '<colgroup><col style="width:22%"><col><col style="width:18%"><col style="width:72px"></colgroup>' +
+    '<tr><th>' + esc(tr('Name')) + '</th><th>' + esc(tr('Begrüßung')) +
     '</th><th>' + esc(tr('Augen')) + '</th><th></th></tr>' + d.namen.map(g => {
     const n = esc(g.name);
     fotos += g.fotos.length;
-    return '<tr><td><b>' + n + '</b> <span class="leise">' + esc(tr('{n} Fotos', {n: g.fotos.length})) + '</span></td>' +
-      '<td title="' + grussTip + '">' + auswahl(g, 'emotion', d.emotionen, d.emotionen) + ' ' +
-      auswahl(g, 'sound', toene, [...d.toene, ...d.stimmen.map(s => tr('Stimme {s}', {s}))]) + '</td>' +
+    return '<tr><td title="' + n + '"><b>' + n + '</b><small class="leise">' + esc(tr('{n} Fotos', {n: g.fotos.length})) + '</small></td>' +
+      '<td title="' + grussTip + '"><div class="gruss">' + auswahl(g, 'emotion', d.emotionen, d.emotionen) +
+      auswahl(g, 'sound', toene, [...d.toene, ...d.stimmen.map(s => tr('Stimme {s}', {s}))]) + '</div></td>' +
       '<td>' + auswahl(g, 'augen', d.farben || [], (d.farben || []).map(f => tr(f)), false) + '</td><td class="knoepfe">' +
       knopf('✎', tr('bearbeiten: Fotos, Vertrauen, umbenennen, erweitern'), `gesichterModal('${n}')`) +
       knopf('✕', tr('alle löschen'), `gesichtLoeschen('${n}', '')`) + '</td></tr>';
