@@ -159,6 +159,18 @@ def test_zonen(d, top, zone, emo):
         assert ("emotion", emo, False) in evs
 
 
+
+def test_kerk_kennt_kein_zunah():
+    """[pet] nah_ok (Nutzer 2026-11-30): erkannter Kerk ganz nah, kein Schüchternsein, kein Ducken; Fremde schon."""
+    from dataclasses import replace as rp
+    b = brain()
+    _, acts, evs = run(b, 0.0, 2.0, lambda t: [rp(seen(dist=0.2, t=t, vs=0.0), who="Kerk")])
+    assert b.zone == "nah" and ("emotion", "shy", False) not in evs
+    assert all(a.height_mm != b.duck_mm for a in acts)
+    b = brain()
+    run(b, 0.0, 2.0, lambda t: [rp(seen(dist=0.2, t=t, vs=0.0), who="Anna")])
+    assert b.zone == "zunah"
+
 def test_kopf_schief_und_zurueck():
     b = brain()
     rolls, t = [], 0.0

@@ -1297,7 +1297,7 @@ class PetBrain:
         if tg.dist < c.kneel_max_m and tg.top_free:
             return "knien"
         close = c.zone_close_m * (1.3 - 0.6 * self.trust)
-        if tg.dist < close:
+        if tg.dist < close and tg.who not in c.nah_ok:
             return "zunah"
         if tg.dist < c.zone_mid_m:
             return "nah"

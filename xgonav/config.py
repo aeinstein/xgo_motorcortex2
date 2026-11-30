@@ -894,6 +894,8 @@ class PetCfg:
     zone_far_m: float = 3.0            # darüber: nur bemerken
     zone_mid_m: float = 1.5            # darüber: neugierig; darunter: Freude
     zone_close_m: float = 0.5          # darunter: schüchtern (wandert mit dem Vertrauen)
+    # Diese Namen (erkanntes Gesicht) kennen keine Zone „zunah“: kein Schüchternsein, kein Ducken (Nutzer 2026-11-30)
+    nah_ok: list = field(default_factory=lambda: ["Kerk"])
     kneel_max_m: float = 1.9           # Box oben frei und näher: hingekniet (stehend wäre der Kopf nicht im Bild)
     zone_hold_s: float = 0.5           # so lange stabil, bevor eine Zone zählt
     zone_repeat_s: float = 15.0        # dieselbe Zone frühestens wieder nach so langer Zeit
