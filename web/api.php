@@ -158,6 +158,20 @@ function xgonav_versuch(string $path): int
     return (int)$m[1];
 }
 
+// xgonav lesen (GET), ohne abzubrechen; dekodiertes JSON oder null, wenn xgonav nicht läuft oder einen Fehler meldet.
+function xgonav_json(string $path, int $timeout = 2): ?array
+{
+    $body = @file_get_contents(XGONAV . $path, false, stream_context_create(['http' => [
+        'method' => 'GET', 'timeout' => $timeout, 'ignore_errors' => true,
+    ]]));
+    if ($body === false || !isset($http_response_header[0])
+        || !preg_match('#^HTTP/\S+\s+200\b#', $http_response_header[0])) {
+        return null;
+    }
+    $d = json_decode($body, true);
+    return is_array($d) ? $d : null;
+}
+
 // Namen der Emotionen: die Ausdrücke des Augengenerators; ohne laufenden Daemon keine
 function emotionen(): array
 {
@@ -392,6 +406,9 @@ if ($a === 'gesichter' && !$post) {
     // Gedächtnis von pet (xgonav schreibt es höchstens einmal je Minute): je Name Vertrauen, zuletzt, Begegnungen
     $ged = json_decode((string)@file_get_contents(GEDAECHTNIS), true);
     $ged = is_array($ged) && is_array($ged['personen'] ?? null) ? $ged['personen'] : [];
+    // aktuelles Vertrauen von xgonav (auch der Arbeitswert von pet); ohne xgonav nur der Dateistand, nicht änderbar
+    $live = xgonav_json('/gesicht');
+    $vt = is_array($live['vertrauen'] ?? null) ? $live['vertrauen'] : null;
     foreach (glob(GESICHTER . '/*', GLOB_ONLYDIR) ?: [] as $d) {
         $n = basename($d);
         if (!preg_match('/^[A-Za-z0-9_-]{1,32}$/', $n)) {
@@ -406,7 +423,9 @@ if ($a === 'gesichter' && !$post) {
         $mem = $e === null ? null : ['vertrauen' => (float)($e['vertrauen'] ?? 0),
                                      'zuletzt' => isset($e['zuletzt']) ? (float)$e['zuletzt'] : null,
                                      'begegnungen' => (int)($e['begegnungen'] ?? 0)];
-        $namen[] = ['name' => $n, 'fotos' => $fotos, 'gruss' => (object)$gruss, 'gedaechtnis' => $mem];
+        $live_n = $vt !== null && isset($vt[$n]);
+        $namen[] = ['name' => $n, 'fotos' => $fotos, 'gruss' => (object)$gruss, 'gedaechtnis' => $mem,
+                    'vertrauen' => $live_n ? (float)$vt[$n] : ($mem['vertrauen'] ?? null), 'vertrauen_live' => $live_n];
     }
     // Auswahl der Begrüßung: Emotionen (Ausdrücke des Augengenerators), pet-Töne, bestätigte Stimmproben
     $emo = emotionen();
@@ -565,6 +584,14 @@ switch ($a) {
             antwort(400, json_encode(['error' => 'Name ungültig (Buchstaben, Ziffern, _ und -)']));
         }
         xgonav('POST', '/gesicht/umbenennen?' . http_build_query(['name' => $n, 'neu' => $neu]));
+    case 'gesicht_vertrauen':
+        // Vertrauen je Person (Klappfeld „Gesichter“), gilt sofort, auch für pet
+        $n = $_GET['name'] ?? '';
+        if (!preg_match('/^[A-Za-z0-9_-]{1,32}$/', $n)) {
+            antwort(400, json_encode(['error' => 'Name ungültig']));
+        }
+        $v = zahl('v', 0, 1);
+        xgonav('POST', '/gesicht/vertrauen?' . http_build_query(['name' => $n, 'v' => $v]));
     case 'gesicht_gruss':
         // Begrüßung je Person: leer = Standard [pet] greet_*, "-" = keine; Ton auch stimme:NN (Stimmprobe)
         $n = $_GET['name'] ?? '';

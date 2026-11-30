@@ -6,6 +6,8 @@ import logging
 import os
 import sys
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from xgonav.config import Config, PetCfg  # noqa: E402
@@ -81,3 +83,39 @@ def test_app_ein_gedaechtnis_fuer_alle_modi(tmp_path):
     app.gedaechtnis._t_save = 1e18                               # Takt nie erreicht: erst das Beenden schreibt
     app.run(duration=1.0)
     assert json.load(open(pfad, encoding="utf-8"))["personen"]["anna"]["zuletzt"] == 1.0
+
+
+def test_vertrauen_aus_dem_web(tmp_path):
+    """Web setzt das Vertrauen: sofort in der Datei, in pet auch der Arbeitswert der Person vor ihm, der beim Wechsel
+    nicht wieder vom alten überschrieben wird; ungesehene Namen zeigen trust_bekannt, unbekannte sind ein Fehler."""
+    import types
+    from xgonav.app import App
+    from xgonav.gesicht import GesichtFehler
+    from xgonav.robot import SimRobot
+    from xgonav.sim import SimFloorNet, SimWorld
+    pfad = str(tmp_path / "g.json")
+    cfg = Config.neutral()
+    cfg.output.web_port = 0
+    cfg.detector.enabled = False
+    cfg.pet = dataclasses.replace(cfg.pet, gedaechtnis=pfad)
+    robot = SimRobot(cfg.robot)
+    world = SimWorld(cfg.camera, robot, None, start=(1.0, 1.5, 0.0))
+    app = App(cfg, robot, world, imu=None, floor_net=SimFloorNet(world))
+    app.gesichter = types.SimpleNamespace(merkmale={"anna": [], "bert": []})
+    assert app.vertrauen_info() == {"anna": round(cfg.pet.trust_bekannt, 2), "bert": round(cfg.pet.trust_bekannt, 2)}
+    with pytest.raises(GesichtFehler):
+        app.gesicht_vertrauen("carl", 0.5)
+    # ohne pet: nur das Gedächtnis, sofort geschrieben
+    assert app.gesicht_vertrauen("bert", 1.7) == 1.0
+    assert app.gesicht_vertrauen("bert", 0.25) == 0.25
+    assert json.load(open(pfad, encoding="utf-8"))["personen"]["bert"]["vertrauen"] == 0.25
+    # pet hat anna vor sich: Arbeitswert mit, und beim Ablegen bleibt der neue Wert
+    app.behavior = app._make("pet")
+    br = app.behavior.brain
+    br._vt_key, br.trust = ("name", "anna"), 0.8
+    assert app.vertrauen_info()["anna"] == 0.8
+    app.gesicht_vertrauen("anna", 0.3)
+    assert br.trust == 0.3 and app.vertrauen_info()["anna"] == 0.3
+    br._vertrauen_ablegen()
+    assert app.gedaechtnis.vertrauen("anna") == 0.3
+    assert json.load(open(pfad, encoding="utf-8"))["personen"]["anna"]["vertrauen"] == 0.3

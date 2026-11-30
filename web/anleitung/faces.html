@@ -1448,7 +1448,7 @@
 </tr>
 <tr>
 <td>Memory</td>
-<td><code>xgonav/gedaechtnis.py</code>, <code>[pet] gedaechtnis</code> = <code>/var/lib/xgonav/gedaechtnis.json</code> (<code>""</code> = RAM only, simulator): per name trust, last and first seen (wall clock), encounters; one object in the app for all modes, written at most once a minute and on exit. Trust per counterpart: name → stored (start <code>trust_bekannt</code> 1.0; a startle by that person lowers it for good, calm nearness raises it), stranger → per track from <code>trust_fremd</code> 0.1 (RAM only), anyone else → session value from <code>trust_start</code> 0.3. The greeting no longer sets trust. Web card shows last seen, encounters, trust</td>
+<td><code>xgonav/gedaechtnis.py</code>, <code>[pet] gedaechtnis</code> = <code>/var/lib/xgonav/gedaechtnis.json</code> (<code>""</code> = RAM only, simulator): per name trust, last and first seen (wall clock), encounters; one object in the app for all modes, written at most once a minute and on exit. Trust per counterpart: name → stored (start <code>trust_bekannt</code> 1.0; a startle by that person lowers it for good, calm nearness raises it), stranger → per track from <code>trust_fremd</code> 0.1 (RAM only), anyone else → session value from <code>trust_start</code> 0.3. The greeting no longer sets trust. Web card shows last seen, encounters and the current trust (live from xgonav, incl. pet's working value), editable 0–1 → <code>api.php?a=gesicht_vertrauen</code> → <code>POST /gesicht/vertrauen?name=&amp;v=</code>: applies at once (also while pet faces that person), file written immediately; without xgonav the file value, read-only</td>
 </tr>
 <tr>
 <td>Stranger</td>

@@ -303,6 +303,7 @@ details.extras[open]>summary{margin-bottom:8px}
 .gesichter figure{margin:0;position:relative}
 .gesichter img{width:56px;height:56px;border-radius:4px;display:block}
 .gesichter figure button{position:absolute;top:1px;right:1px;padding:0 4px;font-size:11px;line-height:1.3}
+input.vertrauen{width:4.5em}
 .samples-hoch input[type=file]{font-size:12px;line-height:1.4;padding:2px 4px;cursor:pointer;max-width:100%}
 .samples-hoch input[type=file]::file-selector-button{font:inherit;padding:0 6px;margin-right:6px;border-radius:4px;border:1px solid var(--rand2);background:var(--karte);color:var(--text);cursor:pointer}
 .samples-hoch label{font-size:12px;white-space:nowrap}
@@ -1013,7 +1014,11 @@ const EN = {
   'Buchstaben, Ziffern, _ und -': 'letters, digits, _ and -',
   'Begrüßung': 'Greeting', 'Standard': 'default', 'keine': 'none', 'Stimme {s}': 'Voice {s}', 'Augen': 'eyes',
   'zuletzt {d}': 'last seen {d}', 'noch nicht gesehen': 'not seen yet', '{n} Begegnungen': '{n} encounters',
-  'Vertrauen {v}': 'trust {v}', 'vor {m} min': '{m} min ago', 'vor {h} h': '{h} h ago', 'vor {t} Tagen': '{t} days ago',
+  'Vertrauen': 'Trust',
+  'Vertrauen 0–1: wie nah pet die Person heranlässt und wie schreckhaft er ist; gilt sofort, auch wenn er sie gerade vor sich hat':
+    'Trust 0–1: how close pet lets the person come and how easily it startles; applies at once, even while it is facing them',
+  'xgonav läuft nicht: Stand der Gedächtnisdatei, nicht änderbar': 'xgonav is not running: value from the memory file, read-only',
+'vor {m} min': '{m} min ago', 'vor {h} h': '{h} h ago', 'vor {t} Tagen': '{t} days ago',
   'rot': 'red', 'rosa': 'pink', 'gelb': 'yellow', 'gruen': 'green', 'lila': 'purple',
   'Begrüßung, wenn der Haustier-Modus diese Person erkennt; Standard = [pet] greet_emotion/greet_sound, Augen türkis':
     'Greeting when pet mode recognises this person; default = [pet] greet_emotion/greet_sound, turquoise eyes',
@@ -3423,9 +3428,15 @@ async function gesichterLaden() {
         `<option value="${esc(w)}"${(gr[feld] || '') === w ? ' selected' : ''}>${esc(t)}</option>`).join('') + '</select>';
     const toene = [...d.toene, ...d.stimmen.map(s => 'stimme:' + s)];
     const m = g.gedaechtnis;                      // Gedächtnis von pet: zuletzt, Begegnungen, Vertrauen
-    const gedText = !m ? '' : '<div class="leise">' + esc([
+    // Vertrauen: aktueller Wert von xgonav (auch der Arbeitswert von pet), änderbar; ohne xgonav nur der Dateistand
+    const vt = g.vertrauen == null ? '' : Number(g.vertrauen).toFixed(2);
+    const vtFeld = esc(tr('Vertrauen')) + ` <input type="number" class="vertrauen" min="0" max="1" step="0.05" value="${vt}"` +
+      (g.vertrauen_live ? '' : ' disabled') + ' title="' + esc(g.vertrauen_live
+        ? tr('Vertrauen 0–1: wie nah pet die Person heranlässt und wie schreckhaft er ist; gilt sofort, auch wenn er sie gerade vor sich hat')
+        : tr('xgonav läuft nicht: Stand der Gedächtnisdatei, nicht änderbar')) + `" onchange="gesichtVertrauen('${n}', this)">`;
+    const gedText = '<div class="leise">' + esc((m ? [
       m.zuletzt ? tr('zuletzt {d}', {d: gedVor(Date.now() / 1000 - m.zuletzt)}) : tr('noch nicht gesehen'),
-      tr('{n} Begegnungen', {n: m.begegnungen}), tr('Vertrauen {v}', {v: m.vertrauen.toFixed(2)})].join(' · ')) + '</div>';
+      tr('{n} Begegnungen', {n: m.begegnungen})] : [tr('noch nicht gesehen')]).join(' · ')) + ' · ' + vtFeld + '</div>';
     return '<div class="unter">' + n + ' · ' + esc(tr('{n} Fotos', {n: g.fotos.length})) +
       ' <button title="' + esc(tr('umbenennen (bestehender Name: zusammenlegen)')) + `" onclick="gesichtUmbenennen('${n}')">✎</button>` +
       ' <button title="' + esc(tr('mehr Bilder anlernen: 20 s lang Bilder dieser Person sammeln (Kopf drehen), ohne Mindestanzahl, bis 50 Fotos')) +
@@ -3500,6 +3511,11 @@ function anlernStatus(a) {
     if (anlernT !== null && a.ok && $('gesichtkarte').open) gesichterLaden();
     anlernT = a.t;
   }
+}
+async function gesichtVertrauen(name, el) {
+  const v = Number(el.value);
+  if (el.value !== '' && Number.isFinite(v) && v >= 0 && v <= 1) await befehl('gesicht_vertrauen', {name, v: v.toFixed(2)}, true);
+  gesichterLaden();                               // neu lesen: zeigt, was xgonav übernommen hat (auch nach Fehler)
 }
 async function gesichtGruss(name) {
   await befehl('gesicht_gruss', {name, emotion: $('gruss-emotion-' + name).value, sound: $('gruss-sound-' + name).value,

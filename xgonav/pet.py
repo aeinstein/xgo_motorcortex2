@@ -547,6 +547,19 @@ class PetBrain:
             while len(self._vt_fremd) > FREMD_MERK_N:
                 self._vt_fremd.pop(next(iter(self._vt_fremd)))   # ältester zuerst
 
+    def vertrauen_von(self, name: str) -> float:
+        """Aktuelles Vertrauen einer angelernten Person: der Arbeitswert, wenn das Gehirn sie gerade vor sich hat, sonst
+        das Gedächtnis (Web, Klappfeld „Gesichter“)."""
+        return self.trust if self._vt_key == ("name", name) else self.gedaechtnis.vertrauen(name)
+
+    def setze_vertrauen(self, name: str, v: float) -> None:
+        """Vertrauen von außen setzen (Web). Hat das Gehirn die Person vor sich, auch den Arbeitswert, sonst legte
+        _vertrauen_ablegen beim nächsten Wechsel den alten Wert wieder ab."""
+        v = clamp(v, 0.0, 1.0)
+        self.gedaechtnis.setze_vertrauen(name, v)
+        if self._vt_key == ("name", name):
+            self.trust = v
+
     def _fremde(self, s: Sense) -> None:
         """Fremde Person (Gesicht gesehen, nicht erkannt): beim ersten Anblick je Track doubt."""
         c = self.cfg

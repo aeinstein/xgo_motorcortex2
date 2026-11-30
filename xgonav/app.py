@@ -23,7 +23,7 @@ from .detector import Detection, DetectorWorker
 from .egomotion import EgoMotion, EgoResult, warp_box
 from .fahrrahmen import KURSABS_VORAUS_DEG
 from .floornet import FloorNet
-from .gesicht import Gesichter
+from .gesicht import Gesichter, GesichtFehler
 from .freespace import FreeSpace, FreeSpaceEstimator, FreeSpaceWorker, column_runs
 from .gridmap import GridMap, GridWorker
 from .mathe import to_world, w_to_yaw_rate, wrap
@@ -1739,6 +1739,34 @@ class App:
                 if getattr(t, "who", None) == alt:
                     t.who = neu
         log.info("Gesicht %s -> %s", alt, neu)
+
+    def _pet_brain(self):
+        return getattr(self.behavior, "brain", None) if self.behavior.name == "pet" else None
+
+    def vertrauen_info(self) -> dict:
+        """Web (GET /gesicht): aktuelles Vertrauen je angelerntem Namen; läuft pet, mit dessen Arbeitswert."""
+        if self.gesichter is None:
+            return {}
+        br = self._pet_brain()
+        return {n: round(br.vertrauen_von(n) if br is not None else self.gedaechtnis.vertrauen(n), 2)
+                for n in sorted(self.gesichter.merkmale)}
+
+    def gesicht_vertrauen(self, name: str, v: float) -> float:
+        """Web: Vertrauen einer angelernten Person setzen (0..1), gilt sofort, auch wenn pet sie gerade vor sich hat;
+        Gedächtnis sofort schreiben. Einmal je Änderung im Web-Thread."""
+        if self.gesichter is None or name not in self.gesichter.merkmale:
+            raise GesichtFehler(f"{name!r} ist nicht angelernt")
+        if not math.isfinite(v):
+            raise GesichtFehler("Vertrauen ungültig")
+        v = round(min(1.0, max(0.0, v)), 2)
+        br = self._pet_brain()
+        if br is not None:
+            br.setze_vertrauen(name, v)
+        else:
+            self.gedaechtnis.setze_vertrauen(name, v)
+        self.gedaechtnis.speichern()
+        log.info("Vertrauen %s -> %.2f (Web)", name, v)
+        return v
 
     def _lern_fertig(self) -> None:
         """Anlernen vorbei: zurück in den Modus davor; geht der nicht mehr (liegt, blind, Pose), idle."""

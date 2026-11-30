@@ -96,6 +96,7 @@ API = {"GET": ["/status", "/ws?nick=2|3 (WebSocket: Bilder, Bestätigung je Bild
                 "die 20 unähnlichsten als PersonN; ?name=..: diese Person erweitern, 20 s, ohne Mindestanzahl, bis 50 Fotos; "
                 "?stop=1 bricht ab; Fortschritt in /status anlernen)",
                 "/gesicht/umbenennen?name=..&neu=.. (gibt es neu schon: Fotos zusammenlegen; Gedächtnis zieht mit)",
+                "/gesicht/vertrauen?name=..&v=0..1 (Vertrauen setzen, gilt sofort, auch für pet; Gedächtnis sofort geschrieben)",
                 "/gesicht/gruss?name=..&emotion=..&sound=..&augen=.. (Begrüßung je Person; leer = [pet] greet_*, "
                 "- = keine, sound auch stimme:NN, augen = Farbe aus tools/eyes.py PALETTE)"]}
 
@@ -247,7 +248,11 @@ def serve(app: App, host: str, port: int, fps: int, render_cpus=None) -> Threadi
                 return self._send(200, json.dumps(app.floornet_info()).encode())
             if u.path == "/gesicht":
                 g = getattr(app, "gesichter", None)
-                return self._send(200, json.dumps(g.status() if g is not None else {"on": False}).encode())
+                body = g.status() if g is not None else {"on": False}
+                vi = getattr(app, "vertrauen_info", None)
+                if g is not None and vi is not None:
+                    body["vertrauen"] = vi()                     # aktuell, auch der Arbeitswert von pet
+                return self._send(200, json.dumps(body).encode())
             if u.path == "/map.png":
                 return self._map_png(parse_qs(u.query))
             if u.path == "/startbild.jpg":
@@ -294,7 +299,7 @@ def serve(app: App, host: str, port: int, fps: int, render_cpus=None) -> Threadi
                     return self._send(500, json.dumps({"error": f"Symlink nicht umstellbar: {e}"}).encode())
                 return self._send(200, json.dumps({"ok": True, "geladen": name}).encode())
             if u.path in ("/gesicht/hochladen", "/gesicht/loeschen", "/gesicht/gruss", "/gesicht/anlernen",
-                          "/gesicht/umbenennen"):
+                          "/gesicht/umbenennen", "/gesicht/vertrauen"):
                 g = getattr(app, "gesichter", None)
                 if g is None or not g.ok:
                     return self._send(404, b'{"error":"Gesichtserkennung aus (Modelle fehlen oder Detektor aus)"}')
@@ -317,6 +322,16 @@ def serve(app: App, host: str, port: int, fps: int, render_cpus=None) -> Threadi
                     except OSError as e:
                         return self._send(500, json.dumps({"error": f"nicht umbenennbar: {e}"}).encode())
                     return self._send(200, json.dumps({"ok": True, "name": neu}).encode())
+                if u.path == "/gesicht/vertrauen":
+                    try:
+                        v = float(q.get("v", [""])[0])
+                    except ValueError:
+                        return self._send(400, b'{"error":"v ungueltig (0..1)"}')
+                    try:
+                        v = app.gesicht_vertrauen(name, v)
+                    except gesicht.GesichtFehler as e:
+                        return self._send(400, json.dumps({"error": str(e)}).encode())
+                    return self._send(200, json.dumps({"ok": True, "name": name, "vertrauen": v}).encode())
                 if u.path == "/gesicht/gruss":
                     if not g.gruss_setzen(name, q.get("emotion", [""])[0], q.get("sound", [""])[0],
                                           q.get("augen", [""])[0]):
