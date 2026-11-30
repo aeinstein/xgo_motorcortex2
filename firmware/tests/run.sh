@@ -32,6 +32,7 @@ TESTS="
 08-velocity|test_velocity_cmd|control/rider_motion.cpp control/pid.cpp command_protocol.cpp
 08-velocity|test_velocity_ctrl|control/rider_motion.cpp control/pid.cpp
 08-velocity|test_turn_ctrl|control/rider_motion.cpp control/pid.cpp
+08-velocity|test_creep_hold|control/rider_motion.cpp control/pid.cpp
 "
 fail=0; n=0
 while IFS='|' read -r patch name srcs; do

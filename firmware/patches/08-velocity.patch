@@ -86,7 +86,7 @@ index a69366e..e4f1bd0 100644
      uint8_t pi_ip[4] = {};
      uint8_t policy_mode=0,policy_action_space=0;
 diff --git a/firmware/src/control/rider_motion.cpp b/firmware/src/control/rider_motion.cpp
-index fa7a21b..836bdd0 100644
+index fa7a21b..ad95828 100644
 --- a/firmware/src/control/rider_motion.cpp
 +++ b/firmware/src/control/rider_motion.cpp
 @@ -25,8 +25,11 @@ float decode(std::uint8_t x,float range) {
@@ -103,7 +103,7 @@ index fa7a21b..836bdd0 100644
      // 0x400d4248: each wave period is 2000..4000 phase units.
      const float roll_period=std::fma(static_cast<float>(c.roll_period)/255.0f,2000.0f,2000.0f);
      const float height_period=std::fma(static_cast<float>(c.height_period)/255.0f,2000.0f,2000.0f);
-@@ -47,6 +50,8 @@ void updateCommandTargets(CommandState &s,const MotionCommand &c) {
+@@ -47,19 +50,34 @@ void updateCommandTargets(CommandState &s,const MotionCommand &c) {
      const float delta=forward-s.filtered_forward;
      s.filtered_forward=std::fabs(delta)<5?forward:s.filtered_forward+(forward<s.filtered_forward?-5.0f:5.0f);
      s.filtered_turn=std::fma(s.filtered_turn,.949999988079071f,s.turn*.05000001192092896f);
@@ -112,7 +112,36 @@ index fa7a21b..836bdd0 100644
      s.filtered_height=static_cast<float>(static_cast<double>(s.filtered_height)*.97+static_cast<double>(s.height)*.03);
  }
  
-@@ -73,17 +78,38 @@ float wheelDistance(std::int32_t first,std::int32_t second) {
+ void updatePositionHold(HoldState &s,std::uint32_t now,std::uint8_t mode,
+                         float forward,std::uint8_t turn,float position,
+-                        float pitch,bool protection,bool allow_turn,float gain) {
++                        float pitch,bool protection,bool allow_turn,float gain,const CreepControl* cc) {
+     if(std::uint32_t(now-s.last_disabled_ms)<750)s.correction=0;
+     if(mode!=1){s.correction=0;return;} // firmware leaves hold mode untouched here
+-    if(std::fabs(forward)<1 && now>2000 && (allow_turn || (turn>=113 && turn<=143))) {
++    const bool eligible=now>2000 && (allow_turn || (turn>=113 && turn<=143));
++    // Kleinfahrt (rider_motion.h kCreepMax): Halten bleibt an, der Haltepunkt wandert mit dem Sollwert
++    const float creep_v=std::fabs(forward);
++    const bool creep=cc!=nullptr&&cc->on&&creep_v>=1&&creep_v<kCreepMax&&eligible;
++    if(creep) {   // nicht aus schneller Fahrt heraus einrasten; frischer Haltepunkt = Ist (Korrektur 0)
++        if(s.mode!=2){if(std::fabs(cc->meas)<kCreepMax){s.mode=2;s.position=position;}else s.mode=0;}
++    } else if(std::fabs(forward)<1 && eligible) {
+         if(s.mode==0){s.mode=1;s.began_ms=now;}
+     } else s.mode=0;
+     if(std::uint32_t(now-s.began_ms)>500 && s.mode==1)s.mode=2;
+-    if(s.mode==2)s.correction=(s.position-position)*gain;
++    if(s.mode==2&&creep) {
++        const float dt=std::max(0.0f,std::min(0.05f,cc->dt));
++        s.position+=forward*cc->unit_mm*1e-3f*dt;
++        s.position=std::max(position-kCreepLeadM,std::min(position+kCreepLeadM,s.position));
++        const float g=std::max(0.0f,std::min(1.0f,(kCreepMax-creep_v)/(kCreepMax-kCreepFade)));
++        s.correction=(s.position-position)*gain*g;
++    }
++    else if(s.mode==2)s.correction=(s.position-position)*gain;
+     else {s.position=position;s.correction=0;}
+     if(protection && (static_cast<double>(std::fabs(s.position-position))>.2 || std::fabs(pitch)>20) && s.mode==2)
+         s.mode=0; // correction is intentionally retained until next call
+@@ -73,17 +91,38 @@ float wheelDistance(std::int32_t first,std::int32_t second) {
  
  float updateBalance(BalanceState &s,float target,float speed11,float speed21,
                      float pitch,float bias,float pitch_rate,float height,
@@ -152,7 +181,7 @@ index fa7a21b..836bdd0 100644
      else {
          const float dir=target>0?1.0f:-1.0f;
          // only towards the command, only up to kDriveMinFrac of it; a leftover against the command decays
-@@ -94,6 +120,35 @@ float updateBalance(BalanceState &s,float target,float speed11,float speed21,
+@@ -94,6 +133,35 @@ float updateBalance(BalanceState &s,float target,float speed11,float speed21,
      }
      s.pitch.target=s.drive_i==0?s.speed.output:
          std::max(-s.speed.output_limit,std::min(s.speed.output_limit,s.speed.output+s.drive_i));
@@ -188,7 +217,7 @@ index fa7a21b..836bdd0 100644
      s.pitch.measurement=pitch+bias;
      updatePid(s.pitch);
      const float output=std::fma(pitch_rate,rate_gain,s.pitch.output);
-@@ -114,16 +169,30 @@ void addWheelSpeedCorrection(Wheels &w,float forward,float turn,float speed11,fl
+@@ -114,16 +182,38 @@ void addWheelSpeedCorrection(Wheels &w,float forward,float turn,float speed11,fl
  void addHeadingCorrection(HeadingState &s,Wheels &w,std::uint32_t now,
                            std::uint8_t mode,bool hold_heading,float forward,
                            float turn,float filtered_turn,float yaw,
@@ -210,7 +239,16 @@ index fa7a21b..836bdd0 100644
 +    if(moving)s.last_motion_ms=now;
      else {
          const auto elapsed=std::uint32_t(now-s.last_motion_ms);
-         if((elapsed<600 && elapsed>200)||mode!=1)s.target=yaw;
+-        if((elapsed<600 && elapsed>200)||mode!=1)s.target=yaw;
++        // Rahmenweg: Ziel im Fenster weich auf den Ist-Kurs (kHeadRelaxTau) statt Sprung, sonst P- und D-Stoß.
++        // Ohne heading_hold läuft der PID im Stand nicht: Ziel = Ist-Kurs, sonst stünde beim Anfahren der ganze
++        // Kursdrift seit dem Fenster als Fehler (und D-Stoß) an.
++        if(turn_on&&mode==1) {
++            if(!hold_heading){s.target=yaw;s.pid.previous_error=0;}
++            else if(elapsed<600 && elapsed>200)
++                s.target+=(yaw-s.target)*(1.0f-std::exp(-std::max(0.0f,std::min(0.05f,tc->dt))/kHeadRelaxTau));
++        }
++        else if((elapsed<600 && elapsed>200)||mode!=1)s.target=yaw;
      }
 -    if(!(std::fabs(forward)>10 || std::fabs(turn)>1 || (hold_heading && mode==1)))return;
 -    s.target=static_cast<float>(static_cast<double>(filtered_turn)*.005+static_cast<double>(s.target));
@@ -225,7 +263,7 @@ index fa7a21b..836bdd0 100644
      const float room=static_cast<float>(std::min(std::abs(static_cast<int>(w.id11)+offset),std::abs(static_cast<int>(w.id21)+offset)));
      const float magnitude=std::min(room,std::fabs(demand));
 diff --git a/firmware/src/control/rider_motion.h b/firmware/src/control/rider_motion.h
-index 776c330..e0bb356 100644
+index 776c330..2e626f0 100644
 --- a/firmware/src/control/rider_motion.h
 +++ b/firmware/src/control/rider_motion.h
 @@ -9,7 +9,12 @@ namespace rider { namespace control {
@@ -242,7 +280,34 @@ index 776c330..e0bb356 100644
  };
  struct CommandState {
      float forward=0, turn=0, height=0, roll=0; // mapped requests, 3ffc30d8
-@@ -36,6 +41,11 @@ void updatePositionHold(HoldState &, std::uint32_t now_ms,
+@@ -25,6 +30,20 @@ struct HoldState {
+     std::uint32_t began_ms=0, last_disabled_ms=0;
+     float position=0, correction=0;
+ };
++// Kleinfahrt auf dem Rahmenweg: Zwischen Halten (|v| < 1) und Radtempo-Regler (ab 10 Einheiten, addWheelSpeedCorrection)
++// regelte sonst nur der Kippregler, und das Rad haftete gegen den Reibungsausgleich (±15 ab ±10) und brach ruckartig los.
++// Bei 1 <= |v| < kCreepMax bleibt das Halten an (ohne die 500 ms Wartezeit), der Haltepunkt wandert mit v·dt und
++// höchstens kCreepLeadM vor/hinter den Rädern; die Korrektur blendet zwischen kCreepFade und kCreepMax auf 0
++// aus, darüber Fahrweg ohne Sprung. Einrasten nur, wenn auch das Radtempo unter kCreepMax liegt.
++struct CreepControl {
++    bool on=false;       // Rahmenweg aktiv; aus = Original bitgleich
++    float dt=0.004f;     // s seit dem letzten Regeltakt
++    float unit_mm=1.0f;  // mm/s je Firmware-Einheit (0x1b)
++    float meas=0;        // Radtempo (Einheiten), Mittel beider Räder
++};
++constexpr float kCreepMax=10.0f;     // Einheiten (~4 cm/s), = Einsatz von addWheelSpeedCorrection
++constexpr float kCreepFade=6.0f;     // Einheiten, ab hier blendet die Haltekorrektur bis kCreepMax auf 0
++constexpr float kCreepLeadM=0.02f;   // m, Abstand Haltepunkt - Räder höchstens (blockiertes Rad: keine aufgeladene Feder)
+ // 0x400d5288. Feedback position uses wheelDistance(), in metres.
+ // allow_turn keeps holding while turning on the spot (turn byte outside
+ // 113..143); gain is the correction per metre (original 1350 on half the travel).
+@@ -32,10 +51,16 @@ void updatePositionHold(HoldState &, std::uint32_t now_ms,
+                         std::uint8_t robot_mode, float forward_request,
+                         std::uint8_t turn_byte, float position_m,
+                         float pitch_deg, bool protection=true,
+-                        bool allow_turn=false, float gain=1350.0f);
++                        bool allow_turn=false, float gain=1350.0f,
++                        const CreepControl* cc=nullptr);
  
  struct BalanceState { Pid speed=speedPid(), pitch=pitchPid();
                        float drive_i=0;   // integral of the speed error while driving, byte path (deg of pitch target)
@@ -254,7 +319,7 @@ index 776c330..e0bb356 100644
  };
  // The stock speed PI clamps its integral at 100 (ki 0.00073 -> at most 0.07 deg), so it is effectively P only:
  // pitch target = 0.11 x (target - speed), at most ~3.5 deg at full command. A constant load (slight slope, rolling
-@@ -48,6 +58,40 @@ constexpr float kDriveKi=0.0003f;    // deg per control call (~3 ms) and unit of
+@@ -48,6 +73,40 @@ constexpr float kDriveKi=0.0003f;    // deg per control call (~3 ms) and unit of
  constexpr float kDriveIMax=3.0f;     // deg
  constexpr float kDriveMinFrac=0.3f;  // floor speed as a fraction of the command
  constexpr float kDriveDecay=0.99f;   // per call without forward command (~0.3 s)
@@ -295,7 +360,7 @@ index 776c330..e0bb356 100644
  struct Wheels { std::int16_t id11=0, id21=0; };
  float wheelDistance(std::int32_t id11_encoder, std::int32_t second_encoder);
  // 0x400d582c numeric portion. Set forward_target from the PREVIOUS cycle's
-@@ -57,7 +101,8 @@ float updateBalance(BalanceState &, float forward_target,
+@@ -57,7 +116,8 @@ float updateBalance(BalanceState &, float forward_target,
                      float speed11, float speed21, float pitch_deg,
                      float pitch_bias, float pitch_rate_rad_s,
                      float filtered_height, bool holding, Wheels &,
@@ -305,7 +370,7 @@ index 776c330..e0bb356 100644
  // 0x400d4fd4; called before the command filters are advanced.
  void addWheelSpeedCorrection(Wheels &, float filtered_forward,
                               float filtered_turn, float speed11, float speed21);
-@@ -66,13 +111,32 @@ struct HeadingState {
+@@ -66,13 +126,35 @@ struct HeadingState {
      Pid pid=headingPid();
      float target=0;
      std::uint32_t last_motion_ms=0;
@@ -328,6 +393,9 @@ index 776c330..e0bb356 100644
 +// Beim Halten: P allein bringt unter ~3° Rest weniger als die 10 Radeinheiten, ab denen die Reibungskompensation
 +// greift (Rest 1,4–2,2° gefahren); das Integral wächst, bis das Rad losbricht, und fällt beim Nulldurchgang auf 0.
 +constexpr float kHoldDeadband=0.3f;   // ° (Original 2°: darin klingt das Integral ab)
++// Nach Bewegungsende (200..600 ms) setzt das Original das Kursziel je Takt auf den Ist-Kurs (Sprung in P und D);
++// auf dem Rahmenweg läuft es mit dieser Zeitkonstante hin (nach 400 ms ~98 %).
++constexpr float kHeadRelaxTau=0.1f;   // s
  // 0x400d53a4; called after command filtering and leg roll calculation.
  void addHeadingCorrection(HeadingState &, Wheels &, std::uint32_t now_ms,
                            std::uint8_t robot_mode, bool hold_heading,
@@ -568,7 +636,7 @@ index 46e6741..b4ef2c8 100644
  }
  }
 diff --git a/firmware/src/motion_controller.cpp b/firmware/src/motion_controller.cpp
-index 02e2e1b..3437c6b 100644
+index 02e2e1b..ef03c80 100644
 --- a/firmware/src/motion_controller.cpp
 +++ b/firmware/src/motion_controller.cpp
 @@ -15,6 +15,7 @@ void MotionController::resetStoppedPid() {
@@ -579,7 +647,7 @@ index 02e2e1b..3437c6b 100644
  }
  MotionResult MotionController::step(const MotionInput& i,MotionRequest& request) {
      MotionResult o;
-@@ -38,7 +39,7 @@ MotionResult MotionController::step(const MotionInput& i,MotionRequest& request)
+@@ -38,15 +39,18 @@ MotionResult MotionController::step(const MotionInput& i,MotionRequest& request)
      previous_mode_=i.mode;
      o.balance=control::updateBalance(balance_,next_forward_,i.speed11,i.speed21,
                i.pitch_deg,o.bias,i.pitch_rate_rad_s,leg_height,hold_.mode==2,o.wheels,
@@ -588,7 +656,19 @@ index 02e2e1b..3437c6b 100644
      control::addWheelSpeedCorrection(o.wheels,command_.filtered_forward,command_.filtered_turn,i.speed11,i.speed21);
      control::updateCommandTargets(command_,command);
      // switching the feedback changes the units of hold_.position -> start over.
-@@ -56,7 +57,8 @@ MotionResult MotionController::step(const MotionInput& i,MotionRequest& request)
+     if(request.turn_hold!=previous_turn_hold_){hold_.mode=0;hold_.correction=0;previous_turn_hold_=request.turn_hold;}
++    control::CreepControl creep;   // Kleinfahrt auf dem Rahmenweg (control/rider_motion.h kCreepMax)
++    creep.on=request.velocity_control.on;creep.dt=request.velocity_control.dt;creep.unit_mm=request.velocity_control.unit_mm;
++    creep.meas=(i.speed11+i.speed21)*.5f;
+     control::updatePositionHold(hold_,i.now_ms,i.mode,command_.forward,command.turn,
+                                 request.turn_hold?o.physical_position:o.position,
+                                 i.pitch_deg,request.hold_protection,
+-                                request.turn_hold,request.turn_hold?675.0f:1350.0f);
++                                request.turn_hold,request.turn_hold?675.0f:1350.0f,&creep);
+     next_forward_=command_.filtered_forward+hold_.correction;
+     float roll_increment=0;
+     const bool level_legs=request.leveling||request.roll_hold;
+@@ -56,7 +60,8 @@ MotionResult MotionController::step(const MotionInput& i,MotionRequest& request)
                                roll_increment,i.zero_a,i.zero_b,lean);
      heading_.pid.p_limit=heading_.pid.i_limit=heading_.pid.d_limit=request.heading_term_limit;
      control::addHeadingCorrection(heading_,o.wheels,i.now_ms,i.mode,request.heading_hold,
