@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/img/rider_cpp_71.png" alt="XGO RiderPi">
+
 # xgo_motorcortex2
 
 **Camera navigation, kernel driver, firmware patches and web UI for the XGO RiderPi**
