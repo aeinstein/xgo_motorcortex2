@@ -156,23 +156,6 @@ def schnarchen(k: float) -> np.ndarray:
     return np.concatenate([ein, _silence(0.25), aus])
 
 
-def schmatzen(k: float) -> np.ndarray:
-    """Beim Laden (Nutzer 2026-11-30: „wenn er lädt, dann bitte statt des Gurrens ein Schmatzen“): vier Schmatzer in
-    unregelmäßigem Abstand, je ein nasser Lippenknall (Rauschen 1–5 kHz, 2 ms Einsatz, ~20 ms Abklingen) und ein
-    leises, tiefes „mm“ danach."""
-    rng = np.random.default_rng(int(k * 1000) + 21)          # gleich bei jedem Erzeugen
-    parts = []
-    for i in range(4):
-        n = int(0.03 * RATE)
-        t = np.arange(n) / RATE
-        tau = 0.012 + 0.012 * rng.random()
-        knall = _band(n, 1000 * k, min(5000 * k, 0.45 * RATE), int(k * 1000) + 30 + i)
-        knall *= np.minimum(1.0, t / 0.002) * np.exp(-t / tau)
-        mm = 0.25 * _tone(250 * k * (1 + 0.08 * rng.standard_normal()), 220 * k, 0.06, harm=0.5)
-        parts += [knall, mm, _silence(0.08 + 0.12 * rng.random())]
-    return np.concatenate(parts[:-1])
-
-
 def hey(k: float) -> np.ndarray:
     return np.concatenate([_tone(700 * k, 1000 * k, 0.09, harm=0.4), _silence(0.02), _tone(1000 * k, 640 * k, 0.14, harm=0.4)])
 
@@ -277,7 +260,7 @@ PET = {"traellern": traellern, "quiek": quiek, "kichern": kichern, "seufzen": se
        "gurren": gurren, "hey": hey, "ohnmacht": ohnmacht, "aufwachen": aufwachen,
        "schrei": schrei, "aufrappeln": aufrappeln, "dudeln": dudeln, "angst": angst,
        "horch": horch, "brabbeln": brabbeln, "knurren": knurren, "grollen": grollen, "gaehnen": gaehnen, "schnarchen": schnarchen,
-       "schmatzen": schmatzen, "murmeln": murmeln}
+       "murmeln": murmeln}
 VARIANTS = (1.0, 0.92, 1.09)
 GAIN = {"schnarchen": 0.225, "murmeln": 0.15, "grollen": 1.0}          # leiser als die anderen (0,6), soll niemanden wecken; Schnarchen Nutzer 2026-11-29: 50 % lauter als 0,15
 

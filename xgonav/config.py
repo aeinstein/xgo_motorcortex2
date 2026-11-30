@@ -1111,11 +1111,8 @@ class PetCfg:
     laden_punkte: int = 2              # Laden erkannt: geglättet so viele Punkte über dem Minimum ...
     laden_fenster_s: float = 600.0     # ... der letzten so vielen Sekunden, ohne Fahrt (nur im Ruhemodus von pet)
     laden_wach: int = 90               # %: geladen, Ruhemodus von pet aus, liegend weiter in pet (0 = nie von selbst)
-    # Im Ruhemodus (jeder, auch der des Nutzers) leise schnarchen, beim Laden statt dessen ab und zu schmatzen (Nutzer
-    # 2026-11-29: „im Ruhemodus ein leises Schnarchen, wenn er dabei lädt ab und zu ein Gurren“; 2026-11-30: „wenn er
-    # lädt, dann bitte statt des Gurrens ein Schmatzen“); Abstände eigene Wahl
+    # Im Ruhemodus (jeder, auch der des Nutzers) leise schnarchen (Nutzer 2026-11-29); Abstand eigene Wahl
     schnarch_s: float = 10.0           # mittlerer Abstand (±30 % Zufall), 0 = aus; Nutzer 2026-11-29: 10 s
-    laden_schmatz_s: float = 90.0      # beim Laden höchstens so oft schmatzen (statt eines Schnarchers)
     # REM-Phase im Ruhemodus (Nutzer 2026-11-30: „geschlossene Augen gehen hin und her und er brabbelt ganz leise“):
     # Ausdruck rem lückenlos wiederholt, ab und zu leise murmeln, kein Schnarchen; Zeiten eigene Wahl
     rem_ab_s: float = 300.0            # erste Phase so lange nach dem Einschlafen
@@ -1400,7 +1397,8 @@ ENTFERNT.update({"robot.max_sent": "seit 2026-11-23: Grenze ist robot.max_v/max_
                  "robot.vel_stock_scale": "seit 2026-11-25: Vorfaktor des Bestandswegs entfernt (Firmware-Patch 08-velocity, vel_kv)"})
 ENTFERNT.update({k: "seit 2026-11-25 keine Untergrenze mehr, die Firmware regelt kleine Drehraten (Firmware-Patch 08-velocity)"
                  for k in ("pet.turn_min_w", "dunkel.turn_min_w", "robot.turn_min_w")})
-ENTFERNT["pet.laden_gurr_s"] = "seit 2026-11-30 pet.laden_schmatz_s (Schmatzen statt Gurren beim Laden)"
+ENTFERNT.update({k: "seit 2026-11-30 kein Ton mehr beim Laden (Nutzer: Schmatzen wieder raus), Laden steht nur im Log"
+                 for k in ("pet.laden_gurr_s", "pet.laden_schmatz_s")})
 ENTFERNT.update({f"robot.{k}": "seit 2026-11-25: Tempo regelt und rampt die Firmware (Fahrrahmen, Firmware-Patch 08-velocity)"
                  for k in ("speed_ctrl", "speed_ctrl_window_s", "speed_ctrl_ti_s", "speed_ctrl_lag_s",
                            "speed_ctrl_max", "accel_v", "accel_w")})

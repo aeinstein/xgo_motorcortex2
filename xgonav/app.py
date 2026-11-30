@@ -243,7 +243,6 @@ class App:
         # Ruhemodus, in den pet wegen des Akkus ging (innen.Ladewaechter): Laden erkennen, geladen aufwachen
         self.lade = Ladewaechter(self.cfg.pet)
         self._schnarch_t: float | None = None         # nächstes Schnarchen im Ruhemodus (None = nicht im Ruhemodus)
-        self._schmatz_t = -1e18                       # letztes Schmatzen beim Laden
         self._rem_ab: float | None = None             # nächste REM-Phase im Ruhemodus (None = nicht im Ruhemodus)
         self._rem_bis = -1e18                         # Ende der laufenden REM-Phase
         self._rem_aug_t = -1e18                       # nächstes "rem" der Augen in der Phase
@@ -607,17 +606,14 @@ class App:
         self.lade.einschlafen()
 
     def _lade_tick(self, now: float) -> None:
-        """Je Schleifendurchlauf (auch im Ruhemodus): Akku glätten, Laden erkennen (schmatzen, in jedem Modus); im
+        """Je Schleifendurchlauf (auch im Ruhemodus): Akku glätten, Laden erkennen (nur ins Log, in jedem Modus); im
         Ruhemodus von pet geladen aufwachen: Ruhemodus aus, Bildverarbeitung an, pet liegend (steht nie von selbst auf)."""
         v, w = self.robot.command
         last = (self.ruhe, self.pipeline_on, bool(self.robot.state.balancing))
         for aktion in self.lade.update(now, self.robot.state.battery, self.ruhe,
                                        faehrt=abs(v) > 0.02 or abs(w) > 0.02, last=last):
-            if aktion == "schmatzen":
+            if aktion == "laden":
                 log.info("lädt (Akku %.0f %%)", self.lade.akku.wert or 0)
-                self._schmatz_t = now
-                if self.emotions is not None:
-                    self.emotions.express("sound", "schmatzen", urgent=True)   # nur der Ton, die Schlafaugen bleiben
             elif aktion == "wecken":
                 self._pet_wecken()
         self._rem_tick(now)
@@ -652,7 +648,7 @@ class App:
             self.emotions.express("sound", "murmeln")       # nicht dringend: entfällt, wenn gerade etwas klingt
 
     def _schnarch_tick(self, now: float) -> None:
-        """Im Ruhemodus leise schnarchen (nicht in der REM-Phase); lädt er, ab und zu schmatzen statt dessen. Kosten: ein aplay alle ~15 s."""
+        """Im Ruhemodus leise schnarchen (nicht in der REM-Phase). Kosten: ein aplay alle ~10 s."""
         c = self.cfg.pet
         if not self.ruhe or c.schnarch_s <= 0 or self.emotions is None:
             self._schnarch_t = None
@@ -663,10 +659,7 @@ class App:
         if now < self._schnarch_t:
             return
         self._schnarch_t = now + c.schnarch_s * random.uniform(0.7, 1.3)
-        if self.lade.akku.laedt and now - self._schmatz_t >= c.laden_schmatz_s:
-            self._schmatz_t = now
-            self.emotions.express("sound", "schmatzen")
-        elif now >= self._rem_bis:                       # REM-Phase: murmeln statt schnarchen
+        if now >= self._rem_bis:                         # REM-Phase: murmeln statt schnarchen
             self.emotions.express("sound", "schnarchen")    # nicht dringend: entfällt, wenn gerade etwas klingt
 
     def _pet_wecken(self) -> None:

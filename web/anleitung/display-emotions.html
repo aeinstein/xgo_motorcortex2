@@ -2411,8 +2411,7 @@ height: with a full battery, by day and rested every factor is exactly 1 (behavi
 </table>
 <p>Sleep mode from pet (<code>App._pet_ruhe</code>): leaves pet first (height, roll back), then like the fear of the dark (sleep eyes,
 <code>set_ruhe</code>, <code>xgo-ruhe</code>). Charging watch (<code>innen.Ladewaechter</code>, every loop pass, also in sleep mode); since 2026-11-29 charging is detected in
-every mode and every sleep mode (user: “always purr when charging, whether sleep mode is on or not, whatever the
-mode”), waking only for a sleep mode pet started itself (a wake-up from web/MCP or a mode change forgets it):</p>
+every mode and every sleep mode (log only since 2026-11-30, no sound), waking only for a sleep mode pet started itself (a wake-up from web/MCP or a mode change forgets it):</p>
 <table>
 <thead>
 <tr>
@@ -2423,11 +2422,11 @@ mode”), waking only for a sleep mode pet started itself (a wake-up from web/MC
 <tbody>
 <tr>
 <td>battery (smoothed) ≥ 2 points above its minimum of the last 10 min, at the earliest 5 min after driving or a load change (sleep mode, image processing, stand-up/set-down)</td>
-<td>lip smack (<code>schmatzen</code>, user 2026-11-30, before: purr) once per charge, any mode</td>
+<td>log line once per charge, any mode, no sound (user 2026-11-30: lip smack removed; before: purr)</td>
 </tr>
 <tr>
 <td>any sleep mode, every <code>schnarch_s</code> 10 s (±30 %)</td>
-<td>quiet snore (<code>schnarchen</code>, gain 0.225 instead of 0.6, user 2026-11-29: 50 % louder than 0.15); while charging a lip smack (<code>schmatzen</code>) instead, at most every <code>laden_schmatz_s</code> 90 s; skipped while another sound plays; not during a REM phase</td>
+<td>quiet snore (<code>schnarchen</code>, gain 0.225 instead of 0.6, user 2026-11-29: 50 % louder than 0.15); skipped while another sound plays; not during a REM phase</td>
 </tr>
 <tr>
 <td>any sleep mode, <code>rem_ab_s</code> 300 s after falling asleep, then every <code>rem_s</code> 900 s (±30 %), for <code>rem_dauer_s</code> 30 s (user 2026-11-30, times own choice)</td>

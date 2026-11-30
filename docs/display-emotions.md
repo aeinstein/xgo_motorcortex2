@@ -278,13 +278,12 @@ height: with a full battery, by day and rested every factor is exactly 1 (behavi
 
 Sleep mode from pet (`App._pet_ruhe`): leaves pet first (height, roll back), then like the fear of the dark (sleep eyes,
 `set_ruhe`, `xgo-ruhe`). Charging watch (`innen.Ladewaechter`, every loop pass, also in sleep mode); since 2026-11-29 charging is detected in
-every mode and every sleep mode (user: “always purr when charging, whether sleep mode is on or not, whatever the
-mode”), waking only for a sleep mode pet started itself (a wake-up from web/MCP or a mode change forgets it):
+every mode and every sleep mode (log only since 2026-11-30, no sound), waking only for a sleep mode pet started itself (a wake-up from web/MCP or a mode change forgets it):
 
 | Event | Reaction |
 |---|---|
-| battery (smoothed) ≥ 2 points above its minimum of the last 10 min, at the earliest 5 min after driving or a load change (sleep mode, image processing, stand-up/set-down) | lip smack (`schmatzen`, user 2026-11-30, before: purr) once per charge, any mode |
-| any sleep mode, every `schnarch_s` 10 s (±30 %) | quiet snore (`schnarchen`, gain 0.225 instead of 0.6, user 2026-11-29: 50 % louder than 0.15); while charging a lip smack (`schmatzen`) instead, at most every `laden_schmatz_s` 90 s; skipped while another sound plays; not during a REM phase |
+| battery (smoothed) ≥ 2 points above its minimum of the last 10 min, at the earliest 5 min after driving or a load change (sleep mode, image processing, stand-up/set-down) | log line once per charge, any mode, no sound (user 2026-11-30: lip smack removed; before: purr) |
+| any sleep mode, every `schnarch_s` 10 s (±30 %) | quiet snore (`schnarchen`, gain 0.225 instead of 0.6, user 2026-11-29: 50 % louder than 0.15); skipped while another sound plays; not during a REM phase |
 | any sleep mode, `rem_ab_s` 300 s after falling asleep, then every `rem_s` 900 s (±30 %), for `rem_dauer_s` 30 s (user 2026-11-30, times own choice) | REM phase: eyes `rem` repeated without gap (closed eyes move left and right), quiet mumbling (`murmeln`, gain 0.15) every `rem_murmel_s` 10 s (±30 %), no snoring |
 | battery ≥ `laden_wach` (90 %), pet's own sleep mode | sleep mode off, eyes `aufwachen`, yawn, image processing on, mode `pet` lying (never stands up by itself) |
 

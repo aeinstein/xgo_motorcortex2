@@ -254,8 +254,8 @@ All keys with comments: `PetCfg` in `xgonav/config.py`.
 | `doze_s`, `timeout_s` | 180, 600 | nobody around: doze; set down and `idle` |
 | `akku_gesetzt`, `akku_hungrig`, `akku_erschoepft`, `akku_leer`, `akku_hyst`, `akku_median_s` | 60, 40, 25, 10 %, 3, 60 | battery stages ([inner life](display-emotions.md#inner-life-and-battery-xgonavinnenpy-2026-11-28)) |
 | `akku_ruhe`, `akku_heim` | true, true | exhausted/empty, and hungry after `timeout_s`: set down + sleep mode; exhausted: first home with start image |
-| `laden_punkte`, `laden_fenster_s`, `laden_wach` | 2, 600, 90 % | charging detected (any mode): purr once; pet's own sleep mode: wake at 90 % (0 = never) |
-| `schnarch_s`, `laden_schmatz_s` | 10, 90 | any sleep mode: quiet snore every ~10 s (0 = off); while charging a lip smack instead, at most every 90 s |
+| `laden_punkte`, `laden_fenster_s`, `laden_wach` | 2, 600, 90 % | charging detected (any mode): log only; pet's own sleep mode: wake at 90 % (0 = never) |
+| `schnarch_s` | 10 | any sleep mode: quiet snore every ~10 s (0 = off) |
 | `rem_ab_s`, `rem_s`, `rem_dauer_s`, `rem_murmel_s` | 300, 900, 30, 10 | any sleep mode: REM phase (eyes `rem`, quiet mumbling, no snoring) first after 300 s asleep, then every ~900 s (±30 %, 0 = off) for 30 s, mumbling every ~10 s (0 = silent) |
 | `bettel_repeat_s`, `knurr_repeat_s` | 120, 180 | hungry: beg (person in view), stomach growl (alone) |
 | `muede_ab_m`, `muede_m`, `nacht_von`, `nacht_bis`, `nacht_energie` | 20, 60, 22, 7, 0.7 | tiredness from activity, night |
