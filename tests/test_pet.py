@@ -722,7 +722,7 @@ def test_toene(tmp_path):
         p = tmp_path / f"pet_{name}_1.wav"
         snd.write(str(p), fn(1.0))
         with wave.open(str(p)) as f:
-            assert 0.1 < f.getnframes() / f.getframerate() < 2.0, name
+            assert 0.1 < f.getnframes() / f.getframerate() < 3.0, name     # schnarchen 2,55 s
 
 
 # ---- Suchen und streifen ---------------------------------------------------
