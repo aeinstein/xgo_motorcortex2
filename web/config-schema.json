@@ -3579,13 +3579,13 @@
        "key": "schnarch_s",
        "typ": "float",
        "default": 10.0,
-       "hilfe": "Im Ruhemodus (jeder, auch der des Nutzers) leise schnarchen, beim Laden statt dessen ab und zu gurren (Nutzer 2026-11-29: „im Ruhemodus ein leises Schnarchen, wenn er dabei lädt ab und zu ein Gurren“); Abstände eigene Wahl mittlerer Abstand (±30 % Zufall), 0 = aus; Nutzer 2026-11-29: 10 s"
+       "hilfe": "Im Ruhemodus (jeder, auch der des Nutzers) leise schnarchen, beim Laden statt dessen ab und zu schmatzen (Nutzer 2026-11-29: „im Ruhemodus ein leises Schnarchen, wenn er dabei lädt ab und zu ein Gurren“; 2026-11-30: „wenn er lädt, dann bitte statt des Gurrens ein Schmatzen“); Abstände eigene Wahl mittlerer Abstand (±30 % Zufall), 0 = aus; Nutzer 2026-11-29: 10 s"
       },
       {
-       "key": "laden_gurr_s",
+       "key": "laden_schmatz_s",
        "typ": "float",
        "default": 90.0,
-       "hilfe": "beim Laden höchstens so oft gurren (statt eines Schnarchers)"
+       "hilfe": "beim Laden höchstens so oft schmatzen (statt eines Schnarchers)"
       },
       {
        "key": "bettel_repeat_s",

@@ -1757,7 +1757,7 @@ works without xgonav.</p>
 <tbody>
 <tr>
 <td>CPU</td>
-<td>load per core (%) from <code>/proc/stat</code> deltas × cur/max clock (% of max clock); temperature, clock (cur/max MHz) + loadavg in heading</td>
+<td>load per core (%) from <code>/proc/stat</code> deltas × mean/max clock (% of max clock; mean over the same second from <code>time_in_state</code> deltas, instantaneous clock as fallback: with <code>ondemand</code> it beats against the 24 Hz load and showed a slow sine); temperature, clock (Ø mean/max MHz) + loadavg in heading</td>
 <td>10 min</td>
 <td>memory</td>
 </tr>
@@ -2304,7 +2304,7 @@ works without xgonav.</p>
 </tr>
 <tr>
 <td><code>sys</code> + <code>status</code>, 1 s (sleep mode 5 s)</td>
-<td><code>sys</code>: <code>t</code>, <code>cpu</code> <code>[[total, idle+iowait], …]</code> per core (jiffies), <code>temp_c</code>, <code>load</code>, <code>mhz</code> <code>[cur, max]</code> (cpu0 cpufreq) or <code>null</code>, <code>battery</code>, <code>height</code>, <code>roll</code>, <code>state</code>, <code>wlan</code> <code>"rx_bytes tx_bytes dBm quality"</code> (<code>-</code> = unknown); <code>status</code>: xgonav <code>/status</code> verbatim (timeout 0.5 s) or <code>null</code> + <code>status_fehler</code></td>
+<td><code>sys</code>: <code>t</code>, <code>cpu</code> <code>[[total, idle+iowait], …]</code> per core (jiffies), <code>temp_c</code>, <code>load</code>, <code>mhz</code> <code>[cur, max]</code> (cpu0 cpufreq) or <code>null</code>, <code>tis</code> <code>[Σ kHz·t, Σ t]</code> (cumulative, policy0 <code>stats/time_in_state</code>) or <code>null</code>, <code>battery</code>, <code>height</code>, <code>roll</code>, <code>state</code>, <code>wlan</code> <code>"rx_bytes tx_bytes dBm quality"</code> (<code>-</code> = unknown); <code>status</code>: xgonav <code>/status</code> verbatim (timeout 0.5 s) or <code>null</code> + <code>status_fehler</code></td>
 </tr>
 <tr>
 <td><code>imu</code>, 0.3 s if <code>state</code> = 1 (balancing), else 1 s; none in sleep mode</td>

@@ -5,7 +5,7 @@
 - Innenleben: Triebe Energie (Akku × Müdigkeit aus Aktivität × Tageszeit), Geselligkeit (Sehnsucht), Erregung
   (Schreck + Freude) und Stimmung. Sie verschieben nur Zeiten, Tempo, Gesten, Augen und Höhe von pet; bei vollem
   Akku, am Tag und ausgeruht ist jeder Faktor genau 1 (Verhalten wie ohne Innenleben).
-- Ladewaechter: Ruhemodus, in den pet wegen des Akkus ging: Laden erkannt -> gurren, geladen -> wecken (App).
+- Ladewaechter: Ruhemodus, in den pet wegen des Akkus ging: Laden erkannt -> schmatzen, geladen -> wecken (App).
 
 Reine Logik ohne E/A. Kosten am Pi: ein paar Floats je Regelschritt, ein Median über ≤ 60 Werte je Sekunde.
 """
@@ -160,8 +160,8 @@ class Innenleben:
 
 
 class Ladewaechter:
-    """Laden erkannt -> "gurren" (einmal je Ladung), in jedem Modus und auch im Ruhemodus des Nutzers (Nutzer
-    2026-11-29: „beim Laden immer gurren, egal ob Ruhe an ist und welcher Modus“). Nur im Ruhemodus, in den pet
+    """Laden erkannt -> "schmatzen" (einmal je Ladung; bis 2026-11-30 Gurren), in jedem Modus und auch im Ruhemodus des Nutzers (Nutzer
+    2026-11-29: „beim Laden immer gurren, egal ob Ruhe an ist und welcher Modus“; seit 2026-11-30 schmatzen). Nur im Ruhemodus, in den pet
     wegen des Akkus ging (App._pet_ruhe): geladen (≥ laden_wach) -> "wecken"; ein Ruhemodus, den der Nutzer
     einschaltet, weckt nie (vergessen())."""
 
@@ -190,7 +190,7 @@ class Ladewaechter:
             self._gemeldet = False           # nächste Ladung meldet wieder
         elif not self._gemeldet:
             self._gemeldet = True
-            out.append("gurren")
+            out.append("schmatzen")
         if not (self.schlaf and ruhe):
             return out
         if self.cfg.laden_wach > 0 and self.akku.wert is not None and self.akku.wert >= self.cfg.laden_wach:

@@ -129,21 +129,21 @@ def test_ladewaechter():
         t += 1.0
         if "wecken" in akt:
             break
-    assert akt == ["gurren", "wecken"] and not w.schlaf
+    assert akt == ["schmatzen", "wecken"] and not w.schlaf
     w.einschlafen()
     w.vergessen()                                        # Nutzer hat geweckt
     assert w.update(t + 1.0, 95, ruhe=True) == []
 
 
-def test_ladewaechter_gurrt_in_jedem_modus():
-    """Nutzer 2026-11-29: beim Laden immer gurren, egal ob Ruhe an ist und welcher Modus; wecken nur im Ruhemodus von pet."""
+def test_ladewaechter_schmatzt_in_jedem_modus():
+    """Nutzer 2026-11-29: beim Laden immer gurren (seit 2026-11-30 schmatzen), egal ob Ruhe an ist und welcher Modus; wecken nur im Ruhemodus von pet."""
     w = Ladewaechter(PetCfg())
     t, akt = 0.0, []
     last = (False, True, False)                          # wach, Bildverarbeitung an, liegt
     while t < 2500.0:
         akt += w.update(t, int(20 + t / 50.0), ruhe=False, last=last)
         t += 1.0
-    assert akt == ["gurren"]                             # einmal je Ladung, kein Wecken (nicht eingeschläfert)
+    assert akt == ["schmatzen"]                             # einmal je Ladung, kein Wecken (nicht eingeschläfert)
     # Lastwechsel (Bildverarbeitung aus) und Fahrt: Erkennung beginnt neu, Ladung endet -> nächste meldet wieder
     akt = []
     for _ in range(5):
@@ -154,7 +154,7 @@ def test_ladewaechter_gurrt_in_jedem_modus():
     while t < 6000.0:
         akt += w.update(t, int(70 + (t - 2505.0) / 200.0), ruhe=True, last=last)
         t += 1.0
-    assert akt == ["gurren"]
+    assert akt == ["schmatzen"]
 
 
 def test_ladewaechter_lastwechsel_ist_kein_laden():
@@ -205,13 +205,13 @@ def test_app_pet_ruhe_und_aufwachen():
     th.join(timeout=5)
 
 
-def test_schnarchen_im_ruhemodus_und_gurren_beim_laden():
-    """Nutzer 2026-11-29: im Ruhemodus leise schnarchen, wenn er dabei lädt ab und zu gurren."""
+def test_schnarchen_im_ruhemodus_und_schmatzen_beim_laden():
+    """Nutzer 2026-11-29: im Ruhemodus leise schnarchen, wenn er dabei lädt ab und zu gurren (seit 2026-11-30 schmatzen)."""
     import types
     from xgonav.app import App
     toene = []
     app = types.SimpleNamespace(cfg=Config.neutral(), ruhe=False, lade=Ladewaechter(PetCfg()), _schnarch_t=None,
-                                _gurr_t=-1e18, emotions=types.SimpleNamespace(express=lambda k, n, urgent=False: toene.append(n)))
+                                _schmatz_t=-1e18, emotions=types.SimpleNamespace(express=lambda k, n, urgent=False: toene.append(n)))
     tick = lambda t: App._schnarch_tick(app, t)                       # noqa: E731
     c = app.cfg.pet
     for t in range(0, 100):
@@ -226,7 +226,7 @@ def test_schnarchen_im_ruhemodus_und_gurren_beim_laden():
     toene.clear()
     for t in range(400, 700):
         tick(float(t))
-    assert 1 <= toene.count("gurren") <= 300 / c.laden_gurr_s + 1      # höchstens alle laden_gurr_s
+    assert 1 <= toene.count("schmatzen") <= 300 / c.laden_schmatz_s + 1      # höchstens alle laden_schmatz_s
     assert "schnarchen" in toene
     app.ruhe = False
     toene.clear()

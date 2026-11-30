@@ -281,8 +281,8 @@ mode”), waking only for a sleep mode pet started itself (a wake-up from web/MC
 
 | Event | Reaction |
 |---|---|
-| battery (smoothed) ≥ 2 points above its minimum of the last 10 min, at the earliest 5 min after driving or a load change (sleep mode, image processing, stand-up/set-down) | purr (`gurren`) once per charge, any mode |
-| any sleep mode, every `schnarch_s` 10 s (±30 %) | quiet snore (`schnarchen`, gain 0.225 instead of 0.6, user 2026-11-29: 50 % louder than 0.15); while charging a purr instead, at most every `laden_gurr_s` 90 s; skipped while another sound plays |
+| battery (smoothed) ≥ 2 points above its minimum of the last 10 min, at the earliest 5 min after driving or a load change (sleep mode, image processing, stand-up/set-down) | lip smack (`schmatzen`, user 2026-11-30, before: purr) once per charge, any mode |
+| any sleep mode, every `schnarch_s` 10 s (±30 %) | quiet snore (`schnarchen`, gain 0.225 instead of 0.6, user 2026-11-29: 50 % louder than 0.15); while charging a lip smack (`schmatzen`) instead, at most every `laden_schmatz_s` 90 s; skipped while another sound plays |
 | battery ≥ `laden_wach` (90 %), pet's own sleep mode | sleep mode off, eyes `aufwachen`, yawn, image processing on, mode `pet` lying (never stands up by itself) |
 
 `/status` → `pet`: `akku` {wert, stufe, laedt}, `energie`, `muede`, `gesellig`, `erregung`, `stimmung`, `neugier`.
