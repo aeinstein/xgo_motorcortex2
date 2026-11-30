@@ -158,21 +158,18 @@ def schnarchen(k: float) -> np.ndarray:
 
 def schmatzen(k: float) -> np.ndarray:
     """Beim Laden (Nutzer 2026-11-30: „wenn er lädt, dann bitte statt des Gurrens ein Schmatzen“): vier Schmatzer in
-    unregelmäßigem Abstand, je ein nasser Lippenknall und ein leises, tiefes „mm“ danach. Nutzer 2026-11-30: „etwas
-    feuchter und längere Impulse und weniger Pause“: Knall 70 ms (Rauschen 600–3500 Hz, ~35 ms Abklingen) mit
-    Tropfen-Glucksen (schnell steigender Sinus 700→1600 Hz), Pausen 40–90 ms."""
+    unregelmäßigem Abstand, je ein nasser Lippenknall (Rauschen 1–5 kHz, 2 ms Einsatz, ~20 ms Abklingen) und ein
+    leises, tiefes „mm“ danach."""
     rng = np.random.default_rng(int(k * 1000) + 21)          # gleich bei jedem Erzeugen
     parts = []
     for i in range(4):
-        n = int(0.07 * RATE)
+        n = int(0.03 * RATE)
         t = np.arange(n) / RATE
-        tau = 0.025 + 0.02 * rng.random()
-        knall = _band(n, 600 * k, 3500 * k, int(k * 1000) + 30 + i)
-        f0 = 700 * k * (1 + 0.1 * rng.standard_normal())
-        glucks = np.sin(2 * np.pi * np.cumsum(f0 * (1600 / 700) ** np.minimum(1.0, t / 0.025)) / RATE)
-        knall = (0.7 * knall + 0.6 * glucks) * np.minimum(1.0, t / 0.003) * np.exp(-t / tau)
-        mm = 0.3 * _tone(250 * k * (1 + 0.08 * rng.standard_normal()), 220 * k, 0.07, harm=0.5)
-        parts += [knall, mm, _silence(0.04 + 0.05 * rng.random())]
+        tau = 0.012 + 0.012 * rng.random()
+        knall = _band(n, 1000 * k, min(5000 * k, 0.45 * RATE), int(k * 1000) + 30 + i)
+        knall *= np.minimum(1.0, t / 0.002) * np.exp(-t / tau)
+        mm = 0.25 * _tone(250 * k * (1 + 0.08 * rng.standard_normal()), 220 * k, 0.06, harm=0.5)
+        parts += [knall, mm, _silence(0.08 + 0.12 * rng.random())]
     return np.concatenate(parts[:-1])
 
 
