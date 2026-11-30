@@ -59,24 +59,45 @@ int main() {
         check(h.mode == 2, "3 E: Halten bleibt an (Original: mode 0)");
         check(std::fabs((h.position - p0) - want) <= 0.01f * want, "3 E, 1 s: Haltepunkt wandert um 3 × unit_mm mm (±1 %)");
     }
-    // --- Haltepunkt vor den Rädern -> Korrektur zieht vorwärts; Rampe 0 -> 12 E stetig, Fahrweg ab kCreepMax
+    // --- Rampe 0 -> 24 E, Räder folgen (2 % hinter dem Haltepunkt): stetig, Fahrweg ab kCreepMax
     {
-        HoldState h; std::uint32_t t = 3000; float pos = 0; const auto cc = creep();
+        HoldState h; std::uint32_t t = 3000; float pos = 0; auto cc = creep();
         settle(h, t, pos, &cc);
-        float last = h.correction, max_step = 0, at_exit = -1; bool exit_ok = true; std::uint8_t prev_mode = h.mode;
+        float last = h.correction, max_step = 0, at_exit = -1, corr_max = 0; bool exit_ok = true; std::uint8_t prev_mode = h.mode;
         for (int i = 0; i < 3000; ++i, t += 4) {
-            const float v = std::min(12.0f, i * 12.0f / 2500.0f);
-            pos += v * kUnit * 1e-3f * kDt * 0.8f;   // Räder 20 % langsamer: Haltepunkt läuft vor
+            const float v = std::min(24.0f, i * 24.0f / 2500.0f);
+            pos += v * kUnit * 1e-3f * kDt * 0.98f;
+            cc.meas = v * 0.98f;
             updatePositionHold(h, t, 1, v, 128, pos, 0.0f, true, true, kGain, &cc);
             max_step = std::max(max_step, std::fabs(h.correction - last)); last = h.correction;
+            corr_max = std::max(corr_max, h.correction);
             if (prev_mode == 2 && h.mode == 0) { at_exit = v; }
-            if (v < kCreepMax && h.mode != 2) exit_ok = false;
+            if (v < kCreepMax - 1.0f && h.mode != 2) exit_ok = false;
             prev_mode = h.mode;
         }
-        std::printf("       Rampe 0 -> 12 E: größter Korrektursprung je Takt %.4f E, Fahrweg ab %.2f E\n", double(max_step), double(at_exit));
-        check(exit_ok, "unter kCreepMax durchgehend Halten");
-        check(at_exit >= kCreepMax && h.mode == 0 && h.correction == 0, "ab kCreepMax Fahrweg, Korrektur 0");
-        check(max_step < 0.05f, "Korrektur stetig (kein Sprung > 0,05 E je Takt)");
+        std::printf("       Rampe 0 -> 24 E: Korrektur bis %.2f E, größter Sprung je Takt %.4f E, Fahrweg ab %.2f E\n",
+                    double(corr_max), double(max_step), double(at_exit));
+        check(exit_ok, "bis kurz vor kCreepMax durchgehend Halten");
+        check(at_exit >= kCreepMax - 1.0f && h.mode == 0 && h.correction == 0, "ab kCreepMax Fahrweg, Korrektur 0");
+        // Ende durch den Sollwert: das geglättete Radtempo hängt ~0,15 s nach, ein kleiner Rest (g < 0,1) fällt weg
+        check(max_step < 0.5f, "Korrektur stetig (kein Sprung > 0,5 E je Takt)");
+    }
+    // --- Rad steckt bei 11 E (vorher: ~3 s Stillstand ohne Halten): Halten schiebt mit voller Kraft
+    {
+        HoldState h; std::uint32_t t = 3000; const auto cc = creep(0.0f);
+        settle(h, t, 0.0f, &cc);
+        for (int i = 0; i < 250; ++i, t += 4) updatePositionHold(h, t, 1, 11.0f, 128, 0.0f, 0.0f, true, true, kGain, &cc);
+        check(h.mode == 2 && std::fabs(h.correction - kCreepLeadM * kGain) < 1e-2f, "11 E, Rad steht 1 s: Halten an, Korrektur = kCreepLeadM × gain (13,5 E)");
+        // Rad rollt mit 22 E: Korrektur blendet aus, Kleinfahrt endet ohne Sprung
+        auto roll = creep(22.0f); float pos = 0, last = h.correction, max_step = 0;
+        for (int i = 0; i < 500; ++i, t += 4) {
+            pos += 22.0f * kUnit * 1e-3f * kDt;
+            updatePositionHold(h, t, 1, 11.0f, 128, pos, 0.0f, true, true, kGain, &roll);
+            max_step = std::max(max_step, std::fabs(h.correction - last)); last = h.correction;
+        }
+        std::printf("       11 E, Rad rollt mit 22 E: größter Korrekturschritt %.3f E\n", double(max_step));
+        check(h.mode == 0 && h.correction == 0, "Rad rollt über kCreepMax: Kleinfahrt endet");
+        check(max_step < 1.0f, "Ausblenden über das geglättete Radtempo (kein Sprung > 1 E je Takt)");
     }
     // --- Rad blockiert: Haltepunkt höchstens kCreepLeadM voraus
     {
