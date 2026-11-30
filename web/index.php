@@ -307,7 +307,6 @@ input.vertrauen{width:4.5em}
 #gesichter-tab{table-layout:fixed}
 #gesichter-tab th{text-align:left;font-weight:500;color:var(--leise);padding:3px 4px}
 #gesichter-tab td{vertical-align:middle;overflow:hidden;text-overflow:ellipsis}
-#gesichter-tab td small{display:block;font-size:11px}
 #gesichter-tab select{width:100%;min-width:0}
 #gesichter-tab .gruss{display:grid;grid-template-columns:1fr 1fr;gap:4px}
 #gesicht-dlg{width:min(900px,calc(100vw - 16px));max-height:min(88vh,900px);max-width:none;padding:0;
@@ -3461,7 +3460,7 @@ async function gesichterLaden() {
     '</th><th>' + esc(tr('Augen')) + '</th><th></th></tr>' + d.namen.map(g => {
     const n = esc(g.name);
     fotos += g.fotos.length;
-    return '<tr><td title="' + n + '"><b>' + n + '</b><small class="leise">' + esc(tr('{n} Fotos', {n: g.fotos.length})) + '</small></td>' +
+    return '<tr><td title="' + n + '"><b>' + n + '</b> <span class="leise">(' + g.fotos.length + ')</span></td>' +
       '<td title="' + grussTip + '"><div class="gruss">' + auswahl(g, 'emotion', d.emotionen, d.emotionen) +
       auswahl(g, 'sound', toene, [...d.toene, ...d.stimmen.map(s => tr('Stimme {s}', {s}))]) + '</div></td>' +
       '<td>' + auswahl(g, 'augen', d.farben || [], (d.farben || []).map(f => tr(f)), false) + '</td><td class="knoepfe">' +
