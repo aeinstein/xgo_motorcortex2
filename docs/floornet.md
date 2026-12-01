@@ -20,7 +20,7 @@ image; `--bild a.jpg --out b.png` makes a preview, `--meta <run>/meta.jsonl` (or
 rotates the frame to pitch 0 and roll 0 (homography about the image centre), so the drawn horizon meets the real one.
 Regenerate after changing `net.py` or the camera geometry.
 
-Pitch sign: `pitch_dev` 0 means IMU pitch = `pitch_ref_deg` (−5.0°); there the camera looks `tilt_deg` (5.18°) up,
+Pitch sign: `pitch_dev` 0 means IMU pitch = `pitch_ref_deg` (−5.7°); there the camera looks `tilt_deg` (5.18°) up,
 so the horizon lies 28 rows below the centre. Only the sum matters: at IMU pitch 0 the camera is level (0.18°).
 While driving `pitch_dev` is typically −2 to −4°, so the horizon sits at rows ~245–256 in raw frames.
 

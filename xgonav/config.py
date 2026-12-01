@@ -237,8 +237,11 @@ class ImuCfg:
     # (vorher stand er wegen des unkalibrierten Nick-Kreisels ~2,3° zu hoch); Nutzer am Bild im Browser geprüft.
     # Seit 2026-11-19 -5.0: Flurfahrt 20261119-122328 (Flur 2,04 m) kam mit -6.23 auf 1,53 (hin) / 1,67 m (zurück),
     # 2,04 m bei +1,4° / +1,0°.
+    # Seit 2026-12-01 -5.7: Teppichkante frontal mit Maßband ab Radachse 50,5 / 100 / 141,5 cm gemessen 52,3 / 108,8 /
+    # 164,5 cm (Fehler wächst mit dem Abstand = Nick, nicht Höhe); mit -0,72° Rest -0,6 / -1,3 / +0,7 cm. Ein Teil
+    # (~0,2°): seit 2026-11-27 kommt die richtige Kamerahöhe aus der Firmware (125,6 statt 121,3 mm am 19.11.).
     # Wirksam ist nur tilt_deg + pitch_ref_deg (geometry: Blickwinkel = tilt_deg + pitch_ref_deg - IMU-Nick).
-    pitch_ref_deg: float = -5.0
+    pitch_ref_deg: float = -5.7
     # Skalenfehler des Firmware-Kurses (Gier), je Drehrichtung getrennt: Kursänderungen nach links mal
     # yaw_scale_left, nach rechts mal yaw_scale_right. RiderPi 2026-11-18, auf der Stelle an einer Marke, Winkelmesser:
     # 10 × 360° rechts echt 3560°, IMU 3551,3° (1,0025); 10 × links echt 3556°, IMU 3548,4° (1,0021); 4 × links
