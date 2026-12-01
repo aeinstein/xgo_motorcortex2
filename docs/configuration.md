@@ -368,6 +368,7 @@ All keys with comments: `PetCfg` in `xgonav/config.py`.
 | `end_deg` / `end_s` | 2.0 / 8.0 | final turn to the start heading after the check: tolerance (instead of `[home] align_tol_deg` 10°); stops when it turns past the heading or after `end_s` |
 | `timeout_s` | 20 | wait this long for the measurement |
 | `anker_m` / `anker_deg` | 0.03 / 5.0 | anchor image is taken while the Rider stands this close to the start (once per start point); the anchor keeps its actual pose, so the limit only means "at the start" (1 cm / 1° was too strict after standing up) |
+| `anker_hell` | 8.0 | minimum mean brightness (0..255) of the anchor image; a black frame (run 20261201-211756) gave 0 matches |
 
 ### `[home]` (return to start)
 | Key | Default | Meaning |

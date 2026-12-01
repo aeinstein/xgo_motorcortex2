@@ -1526,7 +1526,10 @@ class App:
             if (math.hypot(pose[0] - sx, pose[1] - sy) < c.anker_m
                     and abs(wrap(pose[2] - sth)) < math.radians(c.anker_deg)
                     and rate < math.radians(2.0) and abs(self.robot.command[0]) < 0.01
-                    and getattr(self.robot, "levelled", True)):           # Startbild erst nach der Roll-Kalibrierung
+                    and getattr(self.robot, "levelled", True)            # Startbild erst nach der Roll-Kalibrierung
+                    # kein schwarzes Bild als Anker (Fahrt 20261201-211756: erstes Bild schwarz, 0 Treffer, 25 cm
+                    # daneben angekommen); jedes 8. Pixel, ~0,05 ms, nur solange kein Anker da ist
+                    and float(f.bgr[::8, ::8].mean()) >= c.anker_hell):
                 sb.anker_setzen(self._sb_ansicht(f, pose, pitch_dev), gm.start, f.bgr)
         w.anker = sb.anker is not None and sb.anker_bereit
         # Schlussfahrt: Graubilder je tiefe_schritt_m (neu bei jedem Beginn der Phase); pet fährt heim mit Home

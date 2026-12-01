@@ -662,6 +662,9 @@ class StartbildCfg:
     # stand der Rider 2026-11-19 bei −0,6 cm / −1,7° und bekam keinen Anker.
     anker_m: float = 0.03
     anker_deg: float = 5.0
+    # Mindesthelligkeit des Ankerbilds (Mittel 0..255). Fahrt 20261201-211756: erstes Bild schwarz (0,0) als Anker,
+    # 0 Treffer; das dunkelste brauchbare Bild dieser Abendfahrt lag bei ~35
+    anker_hell: float = 8.0
 
 
 @dataclass

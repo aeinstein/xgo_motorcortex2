@@ -1790,6 +1790,12 @@
        "typ": "float",
        "default": 5.0,
        "hilfe": ""
+      },
+      {
+       "key": "anker_hell",
+       "typ": "float",
+       "default": 8.0,
+       "hilfe": "Mindesthelligkeit des Ankerbilds (Mittel 0..255). Fahrt 20261201-211756: erstes Bild schwarz (0,0) als Anker, 0 Treffer; das dunkelste brauchbare Bild dieser Abendfahrt lag bei ~35"
       }
      ]
     }
