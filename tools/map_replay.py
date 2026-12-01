@@ -11,8 +11,8 @@ Doppelwand beseitigt, zeigt das Bild; die Kennzahlen sind Beiwerk.
 Die Bodengrenze kommt aus FloorNet ([freespace] net oder --netz, braucht den C++-Kern), je Bild einmal
 gerechnet (jedes zweite Bild, wie live) und für alle Varianten
 verwendet. Eine Variante ist "name:schlüssel=wert,..." und ändert die Basis:
-  versatz=MS       Pose zur Zeit Bildzeit + MS aus der aufgezeichneten Posenfolge (Basis: ein Bild früher,
-                   so trägt die App ein: Pose des letzten Regelschritts vor dem Bild; 0 = Pose des Bildes)
+  versatz=MS       Pose zur Zeit Bildzeit + MS aus der aufgezeichneten Posenfolge (Basis 0 = Pose des Bildes,
+                   so trägt die App seit 2026-12-01 ein, App._bildpose; davor ein Bild früher, Variante bild_frueher)
   sperre=DPS       Drehratensperre (Basis: grid.max_turn_dps)
   ruhe=S           nach einer Drehung über 60 °/s (geglättet) noch so lange nichts eintragen (Basis 0; in der App 2026-11-17 entfernt)
   quelle=rad|pose  Drehrate aus dem Radkurs beim Eintreffen des Ergebnisses (Basis, wie App) oder aus dem
@@ -57,7 +57,7 @@ from xgonav import reloc  # noqa: E402
 from xgonav.gridmap import GridMap  # noqa: E402
 from xgonav.localmap import mask_movable  # noqa: E402
 
-PRESETS = ["basis:", "pose_bild:versatz=0", "frueh:versatz=-85", "spaet:versatz=40",
+PRESETS = ["basis:", "bild_frueher:versatz=-42", "frueh:versatz=-85", "spaet:versatz=40",
            "sperre_aufnahme:quelle=pose", "sperre20:quelle=pose,sperre=20",
            "ohne_bestaetigung:grid.confirm_dr_m=0",
            "roll+1:roll=1", "roll-1:roll=-1"]
@@ -198,7 +198,6 @@ def rechne(t, bahn: Bahn, views: dict, pitch, cfg, geo, fw: int, fh: int, varian
     beobachter(name, gm, t, pose): nach jedem Bild mit der Karte, wie sie bis dahin steht (z. B. die Zielwahl
     des Erkundens an dieser Stelle nachrechnen)."""
     t = np.asarray(t, float)
-    dt_bild = float(np.median(np.diff(t))) if len(t) > 1 else 0.04
     rate_pose = bahn.rate_dps(t)
     if rate_rad is None:
         rate_rad = rate_pose
@@ -214,7 +213,7 @@ def rechne(t, bahn: Bahn, views: dict, pitch, cfg, geo, fw: int, fh: int, varian
             if k.startswith("grid."):
                 cur = getattr(gcfg, k[5:])
                 setattr(gcfg, k[5:], v.lower() in ("1", "true", "ja") if isinstance(cur, bool) else type(cur)(v))
-        versatz = float(p["versatz"]) / 1000.0 if "versatz" in p else -dt_bild
+        versatz = float(p["versatz"]) / 1000.0 if "versatz" in p else 0.0
         sperre = float(p.get("sperre", gcfg.max_turn_dps))
         ruhe = float(p.get("ruhe", 0.0))
         t_dreh, rate_lp = -1e9, 0.0

@@ -4705,3 +4705,25 @@ def test_pathfollower_tempo_nach_kenntnis():
     mitte = f.drive(welt(lambda p, m: 0.8, 0.3), "x", slow_end=False).v
     assert rc.v_of(0.6 * h.unbekannt_v) < mitte < rc.v_of(0.6 * h.bekannt_v)
     assert f.drive(welt(None), "x", slow_end=False).v == pytest.approx(rc.v_of(0.6))   # ohne Raumkarte wie bisher
+
+
+def test_bildpose_kurs_zur_bildzeit():
+    """App._bildpose: Kartenpose plus IMU-Kursänderung seit dem letzten Regelschritt (Pose zur Bildzeit statt ein
+    Bild zu alt, Fahrt 20261201-165624); nicht bei anderer Kursquelle oder bei einem Sprung."""
+    import math
+    from types import SimpleNamespace
+    from xgonav.app import App
+    a = App.__new__(App)
+    a.gridmap = SimpleNamespace(pose=lambda: (1.0, 2.0, 0.5))
+    a._kurs_imu_ref, a.yaw_src = 0.30, "imu"
+    a._imu_frame = SimpleNamespace(yaw=0.34)
+    x, y, th = a._bildpose()
+    assert (x, y) == (1.0, 2.0) and math.isclose(th, 0.54)
+    a.yaw_src = "räder"
+    assert a._bildpose() == (1.0, 2.0, 0.5)
+    a.yaw_src, a._imu_frame = "imu", SimpleNamespace(yaw=0.30 + math.radians(40))
+    assert a._bildpose() == (1.0, 2.0, 0.5)
+    a._imu_frame = None
+    assert a._bildpose() == (1.0, 2.0, 0.5)
+    a.gridmap = None
+    assert a._bildpose() is None

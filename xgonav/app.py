@@ -1290,7 +1290,7 @@ class App:
         elif f.idx % 2 == 0 or self._free is None:
             # FloorNet jedes 2. Bild: im eigenen Thread (neuestes Ergebnis übernehmen) oder im Takt
             roll = self._imu_frame.roll_deg if self._imu_frame is not None else 0.0
-            args = (f.bgr, pitch_dev, self.gridmap.pose() if self.gridmap is not None else None, f.t, roll,
+            args = (f.bgr, pitch_dev, self._bildpose(), f.t, roll,
                     self.lmap.odo if self.lmap is not None else None)
             if self.cfg.freespace.threaded:
                 self.fs_worker.offer(*args)
@@ -1563,6 +1563,25 @@ class App:
             self.lmap.move(st.ds, st.dyaw)
         if self.gridmap is not None:
             self.gridmap.move(st.ds, st.dyaw)
+
+    # Kursänderung seit dem letzten Regelschritt, die _bildpose() noch übernimmt; mehr ist ein Sprung oder eine Lücke
+    BILDPOSE_MAX_RAD = math.radians(30.0)
+
+    def _bildpose(self) -> tuple | None:
+        """Pose der Raumkarte zur Zeit des aktuellen Bildes. Die Karte rückt erst im Regelschritt weiter, der nach
+        FloorNet kommt; gridmap.pose() ist also die des vorigen Schritts (am Rider ein Bild = 41,7 ms alt, bei
+        50 °/s Drehung ~2° in Drehrichtung, Fahrt 20261201-165624). Den IMU-Kurs zur Bildzeit gibt es hier schon:
+        Kursänderung seit dem letzten Schritt dazu, nur wenn die Koppelnavigation gerade nach der IMU dreht. Der Weg
+        bleibt (beim Drehen auf der Stelle null, bei 0,25 m/s ~1 cm)."""
+        if self.gridmap is None:
+            return None
+        x, y, th = self.gridmap.pose()
+        fr, ref = self._imu_frame, self._kurs_imu_ref
+        if fr is not None and fr.yaw is not None and ref is not None and self.yaw_src == "imu":
+            d = fr.yaw - ref
+            if abs(d) < self.BILDPOSE_MAX_RAD:
+                th += d
+        return x, y, th
 
     def _odom_step(self, t: float, yaw_imu: float | None, dyaw_vis: float | None, dt: float):
         """Ein Schritt der Koppelnavigation (odomfusion.py) zur Zeit t (IMU-Zeit des Bildes): Radwege zu t, IMU-Kurs
