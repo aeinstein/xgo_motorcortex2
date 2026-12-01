@@ -135,6 +135,12 @@
        "hilfe": ""
       },
       {
+       "key": "manual_w_dps",
+       "typ": "float",
+       "default": 10.0,
+       "hilfe": "Drehrate des Steuerkreuzes im Web (/drive?hand=1), °/s bei Tempo 100 %, höchstens max_w. Nutzer 2026-12-01: 10 (180 °/s mit der harten Rampe warf ihn beim Geradeausfahren und Drehen um)"
+      },
+      {
        "key": "vel_timeout_ms",
        "typ": "int",
        "default": 500,

@@ -689,7 +689,7 @@ switch ($a) {
     case 'drive':
         $v = zahl('v', -1, 1);
         $w = zahl('w', -1, 1);
-        xgonav('POST', '/drive?' . http_build_query(['v' => $v, 'w' => $w]));
+        xgonav('POST', '/drive?' . http_build_query(['v' => $v, 'w' => $w, 'hand' => ($_GET['hand'] ?? '') === '1' ? 1 : 0]));
     case 'exposure':
         xgonav('POST', '/exposure?us=' . (int)zahl('us', 0, 1000000));   // Grenzen prüft xgonav
     case 'gain':

@@ -766,15 +766,19 @@ class App:
         self.fs_worker.reset()
 
     def set_manual(self, v: float, w: float, checked: bool = False, bogen: bool = False,
-                   strecke: float | None = None) -> None:
+                   strecke: float | None = None, hand: bool = False) -> None:
         """Sollwert der Handsteuerung (normiert, v > 0 vor, w > 0 links). Nur im Modus manual;
         geht auch bei gestoppter Bildverarbeitung (braucht keine Kamera).
+        hand: Steuerkreuz im Web (/drive?hand=1): w ±1 = robot.manual_w_dps (× tempo) statt Anteil von max_w.
         checked: dieser Sollwert läuft wie in den anderen Modi durch safety() und die Bahnprüfung
         (/drive?sicher=1, vom MCP-Server genutzt); ohne Bildverarbeitung dreht er dann nur.
         bogen: als Kreisbogen mit κ = w/v (/drive?bogen=1), siehe Manual.set."""
         b = self.behavior
         if b.name != "manual":
             raise ModeNotAllowed("Handsteuerung nur im Modus manual")
+        if hand:
+            rc = self.cfg.robot
+            w = max(-1.0, min(1.0, w)) * min(1.0, rc.manual_w_dps / (rc.max_w * rc.vyaw_limit_dps))
         b.set(v, w, time.monotonic(), checked, bogen, strecke)
 
     TURN_MAX_DEG = 1080.0

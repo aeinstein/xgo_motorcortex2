@@ -465,7 +465,7 @@ def serve(app: App, host: str, port: int, fps: int, render_cpus=None) -> Threadi
                     return self._send(400, b'{"error":"v/w ungueltig"}')
                 try:
                     app.set_manual(v, w, checked=q.get("sicher", ["0"])[0] == "1", bogen=q.get("bogen", ["0"])[0] == "1",
-                                   strecke=strecke)
+                                   strecke=strecke, hand=q.get("hand", ["0"])[0] == "1")
                 except ValueError as e:   # ModeNotAllowed
                     return self._send(409, json.dumps({"error": str(e)}).encode())
                 return self._send(200, b'{"ok":true}')

@@ -1976,7 +1976,7 @@
 </table>
 <h2 id="parameters">Parameters<a class="headerlink" href="#parameters" title="Permanent link">&para;</a></h2>
 <p>Default = <code>config.py</code> = the RiderPi values (<code>/opt/xgonav/config.toml</code> without <code>/opt</code> paths). (sim: …) = <code>Config.neutral()</code> (<code>NEUTRAL</code> in <code>config.py</code>), used by <code>tests/sim_run.py</code> and the tests; since 2026-11-23 it differs only where the simulator cannot model the hardware (camera, IMU auto sync, wheel scale, levelling, detector rate, FloorNet, display, CPU pinning) — all drive, turn, behaviour, map and timing values are the Rider's.</p>
-<p><strong>Speeds (since 2026-11-23):</strong> every drive and turn value of a mode (<code>home.v</code>, <code>explore.v</code>, <code>pet.drive_v</code>, <code>behavior.search_w</code>, …) and the hand control are <strong>factors 0..1 of <code>robot.max_v</code> / <code>robot.max_w</code></strong>. Sent = factor × <code>tempo</code> × <code>max_v</code> (hand control: stick × <code>tempo</code> × <code>max_v</code>, turning ±0.5 × <code>max_w</code>); capped at ±1 (firmware range). Values below are factors; absolute = factor × <code>max_v</code> 0.5 / <code>max_w</code> 1.0 on the RiderPi.</p>
+<p><strong>Speeds (since 2026-11-23):</strong> every drive and turn value of a mode (<code>home.v</code>, <code>explore.v</code>, <code>pet.drive_v</code>, <code>behavior.search_w</code>, …) and the hand control are <strong>factors 0..1 of <code>robot.max_v</code> / <code>robot.max_w</code></strong>. Sent = factor × <code>tempo</code> × <code>max_v</code> (hand control: stick × <code>tempo</code> × <code>max_v</code>, turning <code>robot.manual_w_dps</code> × <code>tempo</code>); capped at ±1 (firmware range). Values below are factors; absolute = factor × <code>max_v</code> 0.5 / <code>max_w</code> 1.0 on the RiderPi.</p>
 <p>RiderPi = <code>deploy/config.example.toml</code> where it still differs (blank = default). [K] = device-specific, calibrate.</p>
 <h3 id="top-level">top level<a class="headerlink" href="#top-level" title="Permanent link">&para;</a></h3>
 <table>
@@ -2127,6 +2127,12 @@
 <td>1440 / 0</td>
 <td></td>
 <td>turning in mode <code>manual</code> from the D-pad (<code>/drive</code>, not <code>/turn</code> or <code>/bahn</code>); 360/1800 overshot ~60° after releasing (2026-12-01)</td>
+</tr>
+<tr>
+<td><code>manual_w_dps</code></td>
+<td>10</td>
+<td></td>
+<td>turn rate of the web D-pad (<code>/drive?hand=1</code>: w ±1 = this many °/s × <code>tempo</code>, at most <code>max_w</code>); 2026-12-01</td>
 </tr>
 <tr>
 <td><code>vel_timeout_ms</code> / <code>vel_limits_s</code></td>

@@ -74,6 +74,9 @@ class RobotCfg:
     # 360/1800 dreht er nach dem Loslassen ~60° nach (bei 180 °/s); 1440 ohne Drehruck ~11°
     manual_alpha_dps2: float = 1440.0
     manual_jerk_w_dps3: float = 0.0
+    # Drehrate des Steuerkreuzes im Web (/drive?hand=1), °/s bei Tempo 100 %, höchstens max_w. Nutzer 2026-12-01: 10
+    # (180 °/s mit der harten Rampe warf ihn beim Geradeausfahren und Drehen um)
+    manual_w_dps: float = 10.0
     vel_timeout_ms: int = 500
     vel_limits_s: float = 2.0      # vel_limits so oft neu schreiben (ESP-Neustart verliert sie)
     # WIRKUNGSLOS seit 2026-11-25 (Firmware 08-velocity, e93e525): Die Firmware regelt das Tempo nur über Soll − Ist
