@@ -1820,7 +1820,7 @@ function pursuitStatus(p) {
   if (pursuitBox.checked) tempoNageln(true); else tempoRegler.disabled = false;
 }
 // Handsteuerung schickt Vollausschlag 1 = max_v (Faktoren, seit 2026-11-23); Drehen mit hand=1: ±1 = robot.manual_w_dps
-// (10 °/s, Nutzer 2026-12-01), xgonav nimmt mit dem Tempo mal
+// (45 °/s, Nutzer 2026-12-01), xgonav nimmt mit dem Tempo mal
 function sollwert() {
   const v = (gedrueckt.has('vor') ? 1 : 0) - (gedrueckt.has('zurück') ? 1 : 0);
   const w = (gedrueckt.has('links') ? 1 : 0) - (gedrueckt.has('rechts') ? 1 : 0);

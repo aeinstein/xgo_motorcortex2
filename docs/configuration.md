@@ -63,7 +63,7 @@ RiderPi = `deploy/config.example.toml` where it still differs (blank = default).
 | `vel_brake_mps2` / `vel_brake_jerk_mps3` | 1.79 / 0 | | `drive(brake=True)`; jerk 0 = no limit (before 1.5 / 10) |
 | `vel_alpha_dps2` / `vel_jerk_w_dps3` | 360 / 1800 | | turning |
 | `manual_alpha_dps2` / `manual_jerk_w_dps3` | 1440 / 0 | | turning in mode `manual` from the D-pad (`/drive`, not `/turn` or `/bahn`); 360/1800 overshot ~60° after releasing (2026-12-01) |
-| `manual_w_dps` | 10 | | turn rate of the web D-pad (`/drive?hand=1`: w ±1 = this many °/s × `tempo`, at most `max_w`); 2026-12-01 |
+| `manual_w_dps` | 45 | | turn rate of the web D-pad (`/drive?hand=1`: w ±1 = this many °/s × `tempo`, at most `max_w`); 2026-12-01 |
 | `vel_timeout_ms` / `vel_limits_s` | 500 / 2.0 | | firmware watchdog (no frame → ramp to 0; above `keepalive_s`); `vel_limits` (v_max = `max_v` × `vx_limit`, w_max = `max_w` × `vyaw_limit_dps`) rewritten this often (an ESP restart loses it) |
 | `vel_ki` / `vel_i_max_deg` / `vel_kv` | 0.03 / 6.0 / 0.025 | | **no effect** since 2026-11-25 (firmware 08-velocity, e93e525): the firmware controls speed on target − measured only, with fixed kp 0.3, ki 0.15, i_max 8°, and ignores these fields. Still sent in `vel_limits` (part of the 0x1b format) |
 | `keepalive_s` | 0.3 | | s |
