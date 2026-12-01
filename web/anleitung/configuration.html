@@ -2378,9 +2378,9 @@
 </tr>
 <tr>
 <td><code>pitch_ref_deg</code></td>
-<td>-5.0 (sim: 0.0)</td>
+<td>-5.7 (sim: 0.0)</td>
 <td></td>
-<td>raw IMU pitch at camera calibration (-4.43; R-1.1.3: -2.7) plus 0.2° from a corridor of 2.04 m drivable width (three start scans 2026-11-17 gave 1.98 m); -2° for the attitude fusion of firmware patch 04-attitude (2026-11-18: pitch from gravity, pitch gyro bias calibrated); -5.0 since 2026-11-19 (corridor run 20261119-122328 gave 1.53 / 1.67 m with -6.23, 2.04 m at +1.4° / +1.0°). Only <code>tilt_deg + pitch_ref_deg</code> matters</td>
+<td>raw IMU pitch at camera calibration (-4.43; R-1.1.3: -2.7) plus 0.2° from a corridor of 2.04 m drivable width (three start scans 2026-11-17 gave 1.98 m); -2° for the attitude fusion of firmware patch 04-attitude (2026-11-18: pitch from gravity, pitch gyro bias calibrated); -5.0 since 2026-11-19 (corridor run 20261119-122328 gave 1.53 / 1.67 m with -6.23, 2.04 m at +1.4° / +1.0°); -5.7 since 2026-12-01 (carpet edge with tape measure from the axle at 50.5 / 100 / 141.5 cm read 52.3 / 108.8 / 164.5 cm; error grows with distance, so pitch, not height; -0.72° leaves ≤ 1.3 cm). Only <code>tilt_deg + pitch_ref_deg</code> matters</td>
 </tr>
 <tr>
 <td><code>use_roll</code></td>
