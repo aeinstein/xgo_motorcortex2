@@ -63,7 +63,7 @@ LAG_LO, LAG_HI = 40, 228             # Grundton 400..70 Hz in Abtastwerten bei 1
 WS_N, WS_HOP, WS_TOL = 480, 240, 160  # WSOLA: 30-ms-Stücke, Ausgabe-Takt 15 ms, Suche +-10 ms
 VERFALL_TAKT_S = 5.0                 # so oft prüft der Thread stimme, ob Kandidaten verfallen sind
 # Sprachbefehle (pet.PetBrain._befehl führt sie aus); feste Liste, die Wörter dazu spricht der Nutzer beim Anlernen
-BEFEHLE = ("komm", "stopp", "platz", "auf", "heim")
+BEFEHLE = ("komm", "stopp", "platz", "auf", "heim", "schlaf")
 BEFEHL_ALTER_S = 3.0                 # erkannte Befehle, die pet so lange nicht abholt, verfallen
 ANLERN_TAKT_S = 0.5                  # so oft prüft der Thread stimme beim Anlernen die Frist
 _lib_cache: list = []

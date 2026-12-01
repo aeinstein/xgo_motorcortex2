@@ -1705,3 +1705,29 @@ def test_befehl_ueberhoert_die_eigene_stimme():
     b.update(Sense(t=0.05, befehl="stopp"))
     b.update(Sense(t=0.1, heard=Heard(key=0.1, bearing=1.2, db=20.0)))
     assert b.task is None and b.n_heard == 0
+
+
+def test_befehl_schlaf_gaehnt_dann_ruhemodus():
+    """Nutzer 2026-12-01: „schlaf“ = Ruhemodus; stehend wie liegend (auch nach „platz“), erst gähnen."""
+    from xgonav.pet import SCHLAF_GAEHN_S, SCHLAF_GRUND
+    b = brain(hear=False)
+    b.update(Sense(t=0.0))
+    b.update(Sense(t=0.05, befehl="schlaf"))
+    evs = b.drain()
+    assert b.state == "aus" and b.want_ruhe is None and ("emotion", "sleep", True) in evs
+    t, _ = lauf(b, 0.1, SCHLAF_GAEHN_S + 0.2)
+    assert b.want_ruhe == SCHLAF_GRUND and b.befehl_letzt == "schlaf: ausgeführt"
+    b.want_ruhe = None
+    b.update(Sense(t=t, befehl="schlaf"))                       # schläft schon
+    assert b.want_ruhe is None and b.befehl_letzt.startswith("schlaf: schläft schon")
+    # liegend nach „platz“
+    b = brain(hear=False)
+    t, _, _ = befehl_lauf(b, 0.0, 1.0, 0.5, "platz", d0=0)
+    while not b.want_set_down and t < 3.0:
+        b.update(Sense(t=t))
+        t += 0.05
+    t, _ = lauf(b, t, t + 5.0)
+    b.update(Sense(t=t, balancing=False, fw_mode=254, befehl="schlaf"))
+    assert b.state == "aus" and not b._platz
+    lauf(b, t + 0.05, t + SCHLAF_GAEHN_S + 0.2)
+    assert b.want_ruhe == SCHLAF_GRUND

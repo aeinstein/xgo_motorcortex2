@@ -1617,7 +1617,7 @@ Intercom with the browser (mode manual, 8 kHz mono both ways, <code>plughw:CARD=
 <tbody>
 <tr>
 <td>Commands</td>
-<td>fixed list <code>stimme.BEFEHLE</code>: <code>komm</code>, <code>stopp</code>, <code>platz</code>, <code>auf</code>, <code>heim</code>; the spoken word is whatever was trained</td>
+<td>fixed list <code>stimme.BEFEHLE</code>: <code>komm</code>, <code>stopp</code>, <code>platz</code>, <code>auf</code>, <code>heim</code>, <code>schlaf</code>; the spoken word is whatever was trained</td>
 </tr>
 <tr>
 <td>Training</td>
@@ -1633,7 +1633,7 @@ Intercom with the browser (mode manual, 8 kHz mono both ways, <code>plughw:CARD=
 </tr>
 <tr>
 <td>Actions (<code>PetBrain._befehl</code>)</td>
-<td><code>komm</code>: person in view → task <code>kommen</code> (same budget/floor checks), none → search like being called (<code>_hear_call</code>); <code>stopp</code>: end task, stand; <code>platz</code>: set down (state <code>ab</code> → <code>nap</code>), stays down until <code>auf</code>; <code>auf</code>: only from its own lying (<code>nap</code>/<code>lugen</code>/<code>warnen</code>, i.e. after <code>platz</code> or a faint) and only if the nap checks pass (nobody moved or lifted it, IMU/wheels/state known, battery); never after a fall or being set down from outside; <code>heim</code>: to the start like after a search (needs start image). Not possible → <code>doubt</code>. For <code>BEFEHL_TAUB_S</code> 3 s after a command sound reports are ignored (otherwise it turns towards the speaker)</td>
+<td><code>komm</code>: person in view → task <code>kommen</code> (same budget/floor checks), none → search like being called (<code>_hear_call</code>); <code>stopp</code>: end task, stand; <code>platz</code>: set down (state <code>ab</code> → <code>nap</code>), stays down until <code>auf</code>; <code>auf</code>: only from its own lying (<code>nap</code>/<code>lugen</code>/<code>warnen</code>, i.e. after <code>platz</code> or a faint) and only if the nap checks pass (nobody moved or lifted it, IMU/wheels/state known, battery); never after a fall or being set down from outside; <code>heim</code>: to the start like after a search (needs start image); <code>schlaf</code>: from any state, yawn, then after <code>SCHLAF_GAEHN_S</code> 2.5 s set down + sleep mode via <code>App._pet_ruhe</code> like an exhausted battery, but treated as a user sleep mode: the charge watchdog never wakes it, only the user (web/MCP). Not possible → <code>doubt</code>. For <code>BEFEHL_TAUB_S</code> 3 s after a command sound reports are ignored (otherwise it turns towards the speaker)</td>
 </tr>
 <tr>
 <td>Files</td>

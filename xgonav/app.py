@@ -41,6 +41,7 @@ from .wlan import Helfer, HoldDetector, PressDetector, WlanSetup
 from .dunkel import Dunkelangst, sperr_rechteck
 from .gedaechtnis import Gedaechtnis
 from .innen import Ladewaechter
+from .pet import SCHLAF_GRUND
 from .verstaerkung import GainSwitch, bildwerte
 
 log = logging.getLogger(__name__)
@@ -586,7 +587,8 @@ class App:
     # ------------------------------------------------------------------ Akku in pet (innen.py)
     def _pet_ruhe(self, grund: str) -> None:
         """pet, Akku erschöpft oder leer: absetzen und Ruhemodus wie die Dunkelangst; der Ladewächter weckt ihn,
-        wenn er geladen ist."""
+        wenn er geladen ist. Sprachbefehl „schlaf“ (grund SCHLAF_GRUND): derselbe Weg, aber wie ein Ruhemodus des
+        Nutzers, den weckt der Ladewächter nie."""
         if self.ruhe:
             return                                    # schon (Dunkelangst im selben Schritt)
         log.warning("pet: %s – setzt sich, Ruhemodus", grund)
@@ -604,7 +606,10 @@ class App:
                 log.warning("pet: Schlafaugen: %s", e)
         self.set_ruhe(True)
         self._ruhe_system(True)
-        self.lade.einschlafen()
+        if grund == SCHLAF_GRUND:
+            self.lade.vergessen()
+        else:
+            self.lade.einschlafen()
 
     def _lade_tick(self, now: float) -> None:
         """Je Schleifendurchlauf (auch im Ruhemodus): Akku glätten, Laden erkennen (nur ins Log, in jedem Modus); im

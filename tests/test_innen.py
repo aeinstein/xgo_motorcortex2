@@ -275,3 +275,38 @@ def test_rem_phase_im_ruhemodus():
     ereignisse.clear()
     lauf(4600, 6000)
     assert ereignisse == [] and app._rem_ab is None
+
+
+def test_app_schlaf_befehl_weckt_nicht_beim_laden():
+    """„schlaf“ führt über App._pet_ruhe in den Ruhemodus, aber wie ein Ruhemodus des Nutzers: Laden weckt nicht."""
+    from xgonav.app import App
+    from xgonav.pet import SCHLAF_GRUND
+    from xgonav.robot import SimRobot
+    from xgonav.sim import SimFloorNet, SimWorld
+    cfg = Config.neutral()
+    cfg.output.web_port = 0
+    cfg.detector.enabled = False
+    cfg.ruhe.tick_s = 0.2
+    cfg.pet = dataclasses.replace(cfg.pet, akku_median_s=1.0)
+    robot = SimRobot(cfg.robot)
+    akku = {"v": 60}
+    robot.akku_fn = lambda: akku["v"]
+    world = SimWorld(cfg.camera, robot, None, start=(1.0, 1.5, 0.0))
+    app = App(cfg, robot, world, imu=None, floor_net=SimFloorNet(world))
+    app.imu = None
+    th = threading.Thread(target=app.run, kwargs={"duration": 8.0}, daemon=True)
+    th.start()
+    time.sleep(1.0)
+    app.set_mode("pet")
+    time.sleep(0.5)
+    app.behavior.want_ruhe = SCHLAF_GRUND
+    for _ in range(40):
+        time.sleep(0.1)
+        if app.ruhe:
+            break
+    assert app.ruhe and not app.lade.schlaf and app.mode == "idle"
+    akku["v"] = 95
+    time.sleep(3.0)
+    assert app.ruhe and app.mode == "idle"
+    app.stop()
+    th.join(timeout=5)

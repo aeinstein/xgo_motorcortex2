@@ -24,7 +24,8 @@ Mitreden mit parrot_p eine gelernte statt des Brabbelns. hoert_zu sagt der App, 
 Sprachbefehle (Sense.befehl, stimme.BEFEHLE, Nutzer 2026-12-01): komm (zur Person in Sicht wie „kommen“, sonst wie
 gerufen suchen), stopp (Aufgabe abbrechen, stehen bleiben), platz (absetzen und liegen bleiben, bis „auf“), auf (nur
 nach „platz“ oder einer eigenen Ohnmacht und nur, wenn seitdem nichts an ihm geändert wurde: dieselben Prüfungen wie
-beim Aufstehen von selbst), heim (zum Start wie nach dem Suchen). Danach hört er BEFEHL_TAUB_S lang nicht auf Geräusche,
+beim Aufstehen von selbst), heim (zum Start wie nach dem Suchen), schlaf (gähnen, absetzen, Ruhemodus wie beim
+erschöpften Akku, aber den weckt nur der Nutzer, nie der Ladewächter). Danach hört er BEFEHL_TAUB_S lang nicht auf Geräusche,
 sonst drehte er sich zur eigenen Befehlsstimme.
 
 Sicherheit: Fahren nur innerhalb der Budgets retreat_m / creep_m (Standard 0), seek_m / roam_m (RiderPi: ohne Grenze)
@@ -73,6 +74,8 @@ GAZE_LIDS = 5                        # Lidstufen von PetBrain.gaze, 0 = offen ..
 AUGEN_RATE, AUGEN_RATE_MUEDE = 15.0, 6.0   # Lidschläge je Minute im Augengenerator: wach, dösend/liegend
 LID_OPEN, LID_HALF, LID_SHUT = 0, 2, 4
 BEFEHL_TAUB_S = 3.0                  # nach einem Sprachbefehl Geräusche so lange überhören (es war der Befehl)
+SCHLAF_GRUND = "Befehl schlaf"       # want_ruhe dieses Befehls: Ruhemodus des Nutzers, der Ladewächter weckt nie
+SCHLAF_GAEHN_S = 2.5                 # „schlaf“: erst gähnen lassen, dann absetzen + Ruhemodus
 # Firmware-Zustände, aus denen er nie von selbst aufsteht (docs/LED.md)
 BAD_FW_MODES = {0, 250, 251, 252}
 
@@ -768,7 +771,7 @@ class PetBrain:
         self.n_befehl += 1
         self._befehl_t = t
         erg = {"komm": self._bef_komm, "stopp": self._bef_stopp, "platz": self._bef_platz, "auf": self._bef_auf,
-               "heim": self._bef_heim}.get(b, lambda s: "unbekannt")(s)
+               "heim": self._bef_heim, "schlaf": self._bef_schlaf}.get(b, lambda s: "unbekannt")(s)
         log.info("pet: Befehl %s im Zustand %s: %s", b, self.state, erg or "ausgeführt")
         self.befehl_letzt = "%s: %s" % (b, erg or "ausgeführt")
         if erg:
@@ -844,6 +847,19 @@ class PetBrain:
         if not self._go_home(s):
             return "fährt nicht heim (schon da, kein Startbild oder darf nicht fahren)"
         self._react(s.t, "cute", None)
+        return None
+
+    def _bef_schlaf(self, s: Sense) -> str | None:
+        """Ruhemodus wie beim erschöpften Akku (gähnen, absetzen, App._pet_ruhe), aus jedem Zustand, stehend oder
+        liegend; aufwecken nur der Nutzer (Web/MCP), der Ladewächter nicht (SCHLAF_GRUND)."""
+        if self.state == "aus" or self._ruhe_at is not None or self.want_ruhe is not None:
+            return "schläft schon ein"
+        self._platz = False
+        self._akku_heim = False
+        self._gesture = None
+        self.roll_deg = 0.0
+        self._react(s.t, "sleep", "gaehnen", urgent=True)
+        self._ruhe(s, SCHLAF_GRUND, nach_s=SCHLAF_GAEHN_S)
         return None
 
     # ---- Hören --------------------------------------------------------------

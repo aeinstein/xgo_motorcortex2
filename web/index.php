@@ -643,7 +643,7 @@ input.vertrauen{width:4.5em}
         Pause dazwischen (30 s Zeit; nur in den Modi der Schallortung, Ton- und Ruhepausen abwarten). Im Modus Haustier
         hört er dann dauernd auf diese Wörter: komm (zur Person, sonst suchen), stopp (Aufgabe abbrechen), platz
         (absetzen, liegen bleiben), auf (nur nach „platz“ oder eigener Ohnmacht, wenn ihn niemand bewegt hat), heim
-        (zum Start). Erkennt nur die Stimme, die angelernt hat; Wörter sollten verschieden klingen. „zuletzt“ zeigt
+        (zum Start), schlaf (absetzen, Ruhemodus; wecken nur hier mit „Wecken“, nicht beim Laden). Erkennt nur die Stimme, die angelernt hat; Wörter sollten verschieden klingen. „zuletzt“ zeigt
         den Abstand des letzten Versuchs (erkannt bis <code>[stimme] befehl_dist</code>).</p>
     </details>
   </details>
@@ -1096,7 +1096,7 @@ const EN_HTML = {
       <p>Voice commands: press “Learn”, then say the word for the command three times clearly towards the Rider,
         with a short pause in between (30 s; only in the sound location modes). In pet mode it then listens for these
         words all the time: komm (come to the person, otherwise search), stopp (abort the task), platz (sit down and
-        stay down), auf (only after “platz” or its own faint, if nobody moved it), heim (go to the start). Only
+        stay down), auf (only after “platz” or its own faint, if nobody moved it), heim (go to the start), schlaf (set down, sleep mode; only “Wake” here wakes it, not charging). Only
         recognises the voice that trained it; words should sound different. “last” shows the distance of the last
         attempt (recognised up to <code>[stimme] befehl_dist</code>).</p>`,
   'hilfe-gesichter': `<summary>Learning and limits</summary>
