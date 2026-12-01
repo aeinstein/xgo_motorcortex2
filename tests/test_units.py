@@ -4671,7 +4671,7 @@ def test_manual_drehrampe():
     app.behavior = app._make("manual")
     app._drive(Command(0.0, 0.5, None, ""))
     assert robot._drehrampe == (1440.0, 0.0)
-    app.set_manual(0.0, -1.0, hand=True)              # Steuerkreuz: ±1 = manual_w_dps (45 °/s)
+    app.set_manual(0.0, -1.0, hand=True)              # Steuerkreuz: ±1 = manual_w_dps (90 °/s)
     assert abs(app.behavior._w * rc.max_w * rc.vyaw_limit_dps + rc.manual_w_dps) < 1e-9
     app.set_manual(0.0, 0.5)                          # ohne hand (MCP): Anteil von max_w
     assert app.behavior._w == 0.5

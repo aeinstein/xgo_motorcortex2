@@ -75,8 +75,8 @@ class RobotCfg:
     manual_alpha_dps2: float = 1440.0
     manual_jerk_w_dps3: float = 0.0
     # Drehrate des Steuerkreuzes im Web (/drive?hand=1), °/s bei Tempo 100 %, höchstens max_w. Nutzer 2026-12-01: 180 warf
-    # ihn beim Geradeausfahren und Drehen um, mit 10 drehte er gar nicht; 45 dazwischen (Querbeschl. bei 0,9 m/s ~0,7 m/s²)
-    manual_w_dps: float = 45.0
+    # ihn beim Geradeausfahren und Drehen um, mit 10 drehte er gar nicht, 45 zu langsam; 90 (Querbeschl. bei 0,9 m/s ~1,4 m/s²)
+    manual_w_dps: float = 90.0
     vel_timeout_ms: int = 500
     vel_limits_s: float = 2.0      # vel_limits so oft neu schreiben (ESP-Neustart verliert sie)
     # WIRKUNGSLOS seit 2026-11-25 (Firmware 08-velocity, e93e525): Die Firmware regelt das Tempo nur über Soll − Ist
