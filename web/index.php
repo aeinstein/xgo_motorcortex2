@@ -1019,7 +1019,7 @@ const EN = {
   'nicht lesbar': 'not readable', 'Hier anhören': 'Play here',
   'Sprachbefehle (Modus Haustier)': 'Voice commands (pet mode)', 'Anlernen': 'Learn',
   'Die nächsten Äußerungen am Rider werden die Vorlagen dieses Befehls': 'The next utterances at the Rider become the templates of this command',
-  'Vorlagen löschen': 'Delete templates', 'Vorlagen von {n} löschen?': 'Delete templates of {n}?',
+  'Vorlagen löschen': 'Delete templates', 'Vorlage hier anhören': 'Play template here', 'Vorlagen von {n} löschen?': 'Delete templates of {n}?',
   '{n} von {m} Vorlagen': '{n} of {m} templates', 'sprechen: {n} ({k} von {m}, noch {s} s)': 'speak: {n} ({k} of {m}, {s} s left)',
   '{n}: {k} Aufnahmen ({g})': '{n}: {k} recordings ({g})', 'zuletzt {n} {d} (nächster {z})': 'last {n} {d} (next {z})',
   'erkannt': 'recognised', 'nicht erkannt': 'not recognised', 'Ortung aus (Modus {m})': 'sound location off (mode {m})',
@@ -3400,7 +3400,9 @@ async function befehleLaden() {
   const zahl = x => x == null ? '-' : x.toFixed(1).replace('.', LANG === 'en' ? '.' : ',');
   $('befehle-tab').innerHTML = Object.entries(d.befehle).map(([n, k]) =>
     '<tr><td><b>' + esc(n) + '</b></td><td class="leise">' + esc(tr('{n} von {m} Vorlagen', {n: k, m: d.n_soll})) +
-    '</td><td class="knoepfe">' + knopf(tr('Anlernen'), 'Die nächsten Äußerungen am Rider werden die Vorlagen dieses Befehls', `befehlAnlernen('${esc(n)}')`) +
+    '</td><td class="knoepfe">' +
+    Array.from({length: k}, (_, i) => knopf('▶' + (i + 1), 'Vorlage hier anhören', `befehlHoeren('${esc(n)}', ${i + 1})`)).join('') +
+    knopf(tr('Anlernen'), 'Die nächsten Äußerungen am Rider werden die Vorlagen dieses Befehls', `befehlAnlernen('${esc(n)}')`) +
     (k ? knopf('✕', 'Vorlagen löschen', `befehlLoeschen('${esc(n)}')`) : '') + '</td></tr>').join('');
   const a = d.anlernen, e = d.ende, l = d.letzter;
   let z = '';
@@ -3411,6 +3413,14 @@ async function befehleLaden() {
     ' ' + tr(l.erkannt ? 'erkannt' : 'nicht erkannt');
   $('befehle-zustand').textContent = z;
   if (a && $('samplekarte').open) befehleTimer = setTimeout(befehleLaden, 1000);
+}
+// Vorlage im Browser abspielen (api.php liest die WAV direkt von der Platte, xgonav rechnet nichts)
+function befehlHoeren(name, k) {
+  const a = $('samples-audio');
+  document.querySelectorAll('.samples tr.spielt').forEach(z => z.classList.remove('spielt'));
+  a.onended = null;
+  a.src = 'api.php?' + new URLSearchParams({a: 'befehl_wav', name, k, t: Date.now()});
+  a.play().catch(() => {});
 }
 async function befehlAnlernen(name) {
   await befehl('befehl_anlernen', {name}, true);

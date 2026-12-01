@@ -404,6 +404,23 @@ if ($a === 'stimme_wav' && !$post) {
     readfile($f);
     exit;
 }
+if ($a === 'befehl_wav' && !$post) {
+    // Vorlage eines Sprachbefehls (befehle/<Befehl>_<k>.wav, 16 kHz roh), Wiedergabe im Browser
+    $name = $_GET['name'] ?? '';
+    $k = $_GET['k'] ?? '';
+    if (!preg_match('/^[a-z]{1,16}$/', $name) || !preg_match('/^[1-9]\d?$/', $k)) {
+        antwort(400, json_encode(['error' => 'Befehl oder Nummer ungültig']));
+    }
+    $f = STIMMEN . "/befehle/{$name}_$k.wav";
+    if (!is_file($f)) {
+        antwort(404, json_encode(['error' => 'Vorlage nicht vorhanden']));
+    }
+    header('Content-Type: audio/wav');
+    header('Content-Length: ' . filesize($f));
+    header('Cache-Control: no-cache');
+    readfile($f);
+    exit;
+}
 if ($a === 'gesichter' && !$post) {
     // Klappfeld „Gesichter“: direkt von der Platte (kostet nur beim Aufklappen); an/aus und ms von xgonav
     $namen = [];

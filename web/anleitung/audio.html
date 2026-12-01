@@ -1621,7 +1621,7 @@ Intercom with the browser (mode manual, 8 kHz mono both ways, <code>plughw:CARD=
 </tr>
 <tr>
 <td>Training</td>
-<td>card <strong>Samples</strong> → <em>Learn</em> (<code>POST a=befehl_anlernen&amp;name=…</code> → xgonav <code>POST /befehl/anlernen</code>, only while sound location runs: modes <code>[ortung] modes</code>): the next <code>befehl_n</code> 3 utterances that pass the voiced check within <code>befehl_anlern_s</code> 30 s become the templates; none → old templates stay. ✕ deletes them (<code>a=befehl_loeschen</code>)</td>
+<td>card <strong>Samples</strong> → <em>Learn</em> (<code>POST a=befehl_anlernen&amp;name=…</code> → xgonav <code>POST /befehl/anlernen</code>, only while sound location runs: modes <code>[ortung] modes</code>): the next <code>befehl_n</code> 3 utterances that pass the voiced check within <code>befehl_anlern_s</code> 30 s become the templates; none → old templates stay. ✕ deletes them (<code>a=befehl_loeschen</code>); ▶1…▶n play a template in the browser (<code>GET a=befehl_wav&amp;name=…&amp;k=…</code>, read from disk, xgonav not involved)</td>
 </tr>
 <tr>
 <td>Listening</td>
