@@ -1267,6 +1267,17 @@ function verbindungWeg() { pille('p-verb', tr('getrennt'), 'schlecht'); }
 // IMU-Roll gedreht (CSS rotate, im Uhrzeigersinn = rechts tief ausgleichen). Stimmt der Roll, stehen senkrechte
 // Kanten senkrecht und die cyan Linie liegt waagerecht. Am Pi rechnet dafür nichts zusätzlich.
 // Verschoben wird allein um den aktuellen IMU-Nick des Bildes, ohne Mittel: die cyan Linie steht dann fest.
+// Bezug ist nicht die Normallage (pitch_dev 0), sondern der Nick im ruhigen Stand (NICK_STAND): dort ist die
+// Verschiebung 0, also oben und unten kein schwarzer Rand.
+const NICK_STAND = -1.5;   // Grad, wie „Nick“ in der Zeile „IMU zum Bild“
+// Horizontzeile bei NICK_STAND aus row_stand (Nick 0): tilt = atan((row_stand − H/2) / f), f aus dem Status
+// (kamera.f), sonst 310 px bei 480 Zeilen.
+function hzZeileStand(stand, H) {
+  const k = window.letzterStatus && window.letzterStatus.kamera;
+  const h = k && k.H ? k.H : (H || 480), f = k && k.f ? k.f : 310 * h / 480;
+  const tilt = Math.atan((stand - h / 2) / f);
+  return h / 2 + f * Math.tan(tilt + NICK_STAND * Math.PI / 180);
+}
 let bildUrl = null, bildDy = 0, bildRoll = 0, bildCx = NaN, bildRowImu = NaN;
 let bildStabil = false, bildRollAn = false, bildMitteAn = true;
 // Symbol-Umschalter (Kameraleiste): an = blau hervorgehoben wie ein aktiver Knopf
@@ -1440,7 +1451,7 @@ function bildVerbinden() {
     vor.src = url;
     vor.decode().then(() => {
       if (nr !== neuestes) { URL.revokeObjectURL(url); return; }   // inzwischen kam ein neueres
-      bildDy = Number.isFinite(stand) && Number.isFinite(imu) ? stand - imu : 0;
+      bildDy = Number.isFinite(stand) && Number.isFinite(imu) ? hzZeileStand(stand, vor.naturalHeight) - imu : 0;
       bildRoll = Number.isFinite(r) ? r : 0;
       bildCx = cx;
       bildRowImu = imu;
