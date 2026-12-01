@@ -1819,10 +1819,12 @@ function pursuitStatus(p) {
   if (document.activeElement !== pursuitBox) pursuitBox.checked = !!p;
   if (pursuitBox.checked) tempoNageln(true); else tempoRegler.disabled = false;
 }
-// Handsteuerung schickt Vollausschlag 1 = max_v/max_w (Faktoren, seit 2026-11-23), xgonav nimmt mit dem Tempo mal
+// Handsteuerung schickt Vollausschlag 1 = max_v (Faktoren, seit 2026-11-23), Drehen nur 0,5 = halbe max_w
+// (Nutzer 2026-12-01), xgonav nimmt mit dem Tempo mal
+const HAND_W = 0.5;
 function sollwert() {
   const v = (gedrueckt.has('vor') ? 1 : 0) - (gedrueckt.has('zurück') ? 1 : 0);
-  const w = (gedrueckt.has('links') ? 1 : 0) - (gedrueckt.has('rechts') ? 1 : 0);
+  const w = ((gedrueckt.has('links') ? 1 : 0) - (gedrueckt.has('rechts') ? 1 : 0)) * HAND_W;
   return {v: v.toFixed(3), w: w.toFixed(3)};
 }
 async function fahrtStart(r) {

@@ -31,7 +31,7 @@ Unknown section or key in TOML → `KeyError` at load. New parameters go into th
 
 Default = `config.py` = the RiderPi values (`/opt/xgonav/config.toml` without `/opt` paths). (sim: …) = `Config.neutral()` (`NEUTRAL` in `config.py`), used by `tests/sim_run.py` and the tests; since 2026-11-23 it differs only where the simulator cannot model the hardware (camera, IMU auto sync, wheel scale, levelling, detector rate, FloorNet, display, CPU pinning) — all drive, turn, behaviour, map and timing values are the Rider's.
 
-**Speeds (since 2026-11-23):** every drive and turn value of a mode (`home.v`, `explore.v`, `pet.drive_v`, `behavior.search_w`, …) and the hand control are **factors 0..1 of `robot.max_v` / `robot.max_w`**. Sent = factor × `tempo` × `max_v` (hand control: stick × `tempo` × `max_v`); capped at ±1 (firmware range). Values below are factors; absolute = factor × `max_v` 0.5 / `max_w` 1.0 on the RiderPi.
+**Speeds (since 2026-11-23):** every drive and turn value of a mode (`home.v`, `explore.v`, `pet.drive_v`, `behavior.search_w`, …) and the hand control are **factors 0..1 of `robot.max_v` / `robot.max_w`**. Sent = factor × `tempo` × `max_v` (hand control: stick × `tempo` × `max_v`, turning ±0.5 × `max_w`); capped at ±1 (firmware range). Values below are factors; absolute = factor × `max_v` 0.5 / `max_w` 1.0 on the RiderPi.
 
 RiderPi = `deploy/config.example.toml` where it still differs (blank = default). [K] = device-specific, calibrate.
 
