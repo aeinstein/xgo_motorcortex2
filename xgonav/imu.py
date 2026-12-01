@@ -96,8 +96,8 @@ class ImuSource:
             self._thread.join(timeout=1)
 
     def add(self, seq: int, t: float, roll: float, pitch: float, yaw: float | None = None) -> None:
-        """yaw: Firmware-Kurs (rad, links +) oder None. Sprünge über ±π werden entfaltet, Änderungen mal
-        cfg.yaw_scale_left bzw. yaw_scale_right gerechnet (Skalenfehler des Gyros je Drehrichtung). Eine Änderung
+        """yaw: Firmware-Kurs (Gier, rad, links +) oder None. Sprünge über ±π werden entfaltet, ohne Faktoren: Kurs −
+        Gier ≡ 0 (mod 2π) bis auf verworfene Sprünge, der Kurs wickelt sich auf und genau wieder ab. Eine Änderung
         schneller als cfg.yaw_jump_dps ist kein Drehen (ESP-Neustart: Kurs beginnt bei 0) und wird verworfen; der
         Kurs läuft vom alten Wert stetig weiter."""
         with self._lock:
@@ -121,7 +121,7 @@ class ImuSource:
                     log.info("IMU: Kursänderung %.1f° nach %.0f ms verworfen (Lücke oder Sprung)", math.degrees(d),
                              gap * 1000)
                     d = 0.0
-                y = (y_alt if y_alt is not None else yaw) + d * (self.cfg.yaw_scale_left if d > 0 else self.cfg.yaw_scale_right)
+                y = (y_alt if y_alt is not None else yaw) + d
             if yaw is not None:
                 self._y_last, self._t_last = yaw, t
             if b == buf.shape[1]:
@@ -166,16 +166,14 @@ class ImuSource:
             return float(self._buf[3, self._b - 1]) if self._b > self._a and self._y_last is not None else None
 
     def fw_kurs_deg(self, ziel: float) -> float | None:
-        """Kurs ziel (rad, im Kurs dieser Historie wie latest_yaw, Kursfaktoren eingerechnet) als Kurs der Firmware (°,
-        auf ±180 gewickelt): für das absolute Kursziel (robot.vel_kursabs). Rohwert und Historie der neuesten Probe
-        gehören zusammen; der Abstand wird durch den Kursfaktor der Drehrichtung zurückgerechnet. None ohne Kurs."""
+        """Kurs ziel (rad, im Kurs dieser Historie wie latest_yaw) als Kurs der Firmware (°, auf ±180 gewickelt): für
+        das absolute Kursziel (robot.vel_kursabs). Rohwert und Historie der neuesten Probe gehören zusammen (nach
+        verworfenen Sprüngen mit Versatz). None ohne Kurs."""
         with self._lock:
             if self._b <= self._a or self._y_last is None:
                 return None
             y, roh = float(self._buf[3, self._b - 1]), self._y_last
-        d = ziel - y
-        d /= self.cfg.yaw_scale_left if d > 0 else self.cfg.yaw_scale_right
-        x = math.degrees(roh + d)
+        x = math.degrees(roh + ziel - y)
         return x - 360.0 * math.floor((x + 180.0) / 360.0)
 
     def latest_t(self) -> float | None:

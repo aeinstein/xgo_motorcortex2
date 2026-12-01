@@ -586,22 +586,10 @@
        "hilfe": "IMU-Rohpitch bei der Kamerakalibrierung (calibrate.py wall): -4.43; seit 2026-11-17 -4.23 (Nick +0,2°): Flur mit 2,04 m befahrbarer Breite (Nutzer) kam in drei Rundumblicken mit Roll-Korrektur auf 1,98 m, mit +0,25° auf 2,03-2,05 m. Seit 2026-11-18 -6.23: Lagefusion 04-attitude (Lage aus dem Schwerkraftvektor, Nick-Kreisel kalibriert) liefert den Nick ~2° tiefer (vorher stand er wegen des unkalibrierten Nick-Kreisels ~2,3° zu hoch); Nutzer am Bild im Browser geprüft. Seit 2026-11-19 -5.0: Flurfahrt 20261119-122328 (Flur 2,04 m) kam mit -6.23 auf 1,53 (hin) / 1,67 m (zurück), 2,04 m bei +1,4° / +1,0°. Seit 2026-12-01 -5.7: Teppichkante frontal mit Maßband ab Radachse 50,5 / 100 / 141,5 cm gemessen 52,3 / 108,8 / 164,5 cm (Fehler wächst mit dem Abstand = Nick, nicht Höhe); mit -0,72° Rest -0,6 / -1,3 / +0,7 cm. Ein Teil (~0,2°): seit 2026-11-27 kommt die richtige Kamerahöhe aus der Firmware (125,6 statt 121,3 mm am 19.11.). Wirksam ist nur tilt_deg + pitch_ref_deg (geometry: Blickwinkel = tilt_deg + pitch_ref_deg - IMU-Nick)."
       },
       {
-       "key": "yaw_scale_left",
-       "typ": "float",
-       "default": 1.0028,
-       "hilfe": "Skalenfehler des Firmware-Kurses (Gier), je Drehrichtung getrennt: Kursänderungen nach links mal yaw_scale_left, nach rechts mal yaw_scale_right. RiderPi 2026-11-18, auf der Stelle an einer Marke, Winkelmesser: 10 × 360° rechts echt 3560°, IMU 3551,3° (1,0025); 10 × links echt 3556°, IMU 3548,4° (1,0021); 4 × links 1431° / 1428,0°. Eine erste Messung (4 × links 1470° / 1453,3°) hat sich nicht wiederholt. Die aufgezeichneten Proben sind schon korrigiert. Seit 2026-11-23 schnell gedreht (w 0,5 wie beim Erkunden), mit den Faktoren von oben: 6 × 360° rechts echt 2160°, IMU 2156,1° (+0,18 %); 6 × links echt 2158°, IMU 2156,6° (+0,07 %). Schnelles Drehen zählt also weniger als langsames, rechts mehr; Drift aus 46 Bildpaaren der Erkundungen (tools/drift_kurve.py) zeigte dieselbe Richtung (rechts −3,6° je 1000°, links −0,3°)."
-      },
-      {
-       "key": "yaw_scale_right",
-       "typ": "float",
-       "default": 1.0043,
-       "hilfe": ""
-      },
-      {
        "key": "yaw_jump_dps",
        "typ": "float",
        "default": 500.0,
-       "hilfe": "Schneller dreht der Rider nie (°/s): Ein größerer Kurssprung zwischen zwei Proben ist kein Drehen, sondern ein ESP-Neustart (Kurs beginnt bei 0) oder ein Lesefehler; er wird nicht in den Kurs übernommen (ImuSource.yaw_jumps)."
+       "hilfe": "Kurs = entfaltete Gier der Firmware, ohne Faktoren (seit 2026-12-01, Nutzer: „der Gier ist sehr genau“); Kurs − Gier ≡ 0 (mod 360) bis auf verworfene Sprünge. Früher yaw_scale_left/right 1,0028/1,0043 (Winkelmesser 2026-11-18, Driftkurve 2026-11-23). Schneller dreht der Rider nie (°/s): Ein größerer Kurssprung zwischen zwei Proben ist kein Drehen, sondern ein ESP-Neustart (Kurs beginnt bei 0) oder ein Lesefehler; er wird nicht in den Kurs übernommen (ImuSource.yaw_jumps)."
       },
       {
        "key": "use_roll",

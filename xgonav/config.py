@@ -242,16 +242,9 @@ class ImuCfg:
     # (~0,2°): seit 2026-11-27 kommt die richtige Kamerahöhe aus der Firmware (125,6 statt 121,3 mm am 19.11.).
     # Wirksam ist nur tilt_deg + pitch_ref_deg (geometry: Blickwinkel = tilt_deg + pitch_ref_deg - IMU-Nick).
     pitch_ref_deg: float = -5.7
-    # Skalenfehler des Firmware-Kurses (Gier), je Drehrichtung getrennt: Kursänderungen nach links mal
-    # yaw_scale_left, nach rechts mal yaw_scale_right. RiderPi 2026-11-18, auf der Stelle an einer Marke, Winkelmesser:
-    # 10 × 360° rechts echt 3560°, IMU 3551,3° (1,0025); 10 × links echt 3556°, IMU 3548,4° (1,0021); 4 × links
-    # 1431° / 1428,0°. Eine erste Messung (4 × links 1470° / 1453,3°) hat sich nicht wiederholt. Die aufgezeichneten
-    # Proben sind schon korrigiert. Seit 2026-11-23 schnell gedreht (w 0,5 wie beim Erkunden), mit den Faktoren von
-    # oben: 6 × 360° rechts echt 2160°, IMU 2156,1° (+0,18 %); 6 × links echt 2158°, IMU 2156,6° (+0,07 %). Schnelles
-    # Drehen zählt also weniger als langsames, rechts mehr; Drift aus 46 Bildpaaren der Erkundungen
-    # (tools/drift_kurve.py) zeigte dieselbe Richtung (rechts −3,6° je 1000°, links −0,3°).
-    yaw_scale_left: float = 1.0028
-    yaw_scale_right: float = 1.0043
+    # Kurs = entfaltete Gier der Firmware, ohne Faktoren (seit 2026-12-01, Nutzer: „der Gier ist sehr genau“);
+    # Kurs − Gier ≡ 0 (mod 360) bis auf verworfene Sprünge. Früher yaw_scale_left/right 1,0028/1,0043 (Winkelmesser
+    # 2026-11-18, Driftkurve 2026-11-23).
     # Schneller dreht der Rider nie (°/s): Ein größerer Kurssprung zwischen zwei Proben ist kein Drehen, sondern ein
     # ESP-Neustart (Kurs beginnt bei 0) oder ein Lesefehler; er wird nicht in den Kurs übernommen (ImuSource.yaw_jumps).
     yaw_jump_dps: float = 500.0
@@ -1419,6 +1412,8 @@ ENTFERNT.update({"pet.greet_repeat_s": "seit 2026-11-28 drei Stufen nach der Abw
                                        "greet_voll_s, greet_ausbruch_s (Gedächtnis)"})
 ENTFERNT.update({"emotion.dir": "seit 2026-11-28 nur noch der Augengenerator im Display-Daemon, keine Bilder",
                  "pet.gaze_dir": "seit 2026-11-28 zeichnet der Augengenerator im Display-Daemon die Augen, kein Atlas"})
+ENTFERNT.update({k: "seit 2026-12-01: Kurs = entfaltete Gier ohne Faktoren (Nutzer: Gier ist genau)"
+                 for k in ("imu.yaw_scale_left", "imu.yaw_scale_right")})
 UMBENANNT = {"freespace.shadow_net": "freespace.net"}
 
 # Die Defaults oben sind die Werte des RiderPi (/opt/xgonav/config.toml ohne Pfade unter /opt). Simulator und Tests
@@ -1432,7 +1427,7 @@ NEUTRAL = {"camera.gain_switch": False, "robot.level_after_standup": False, "rob
            "camera.lens_center": [], "camera.lens_roll_deg": 0.0, "camera.lens_yaw_deg": 0.0,
            "camera.exposure_us": 4000, "camera.analogue_gain": 0.0, "camera.mount_offset_mm": 45.0,
            "camera.cam_h_u8": [], "camera.cam_fwd_mm": 0.0, "camera.tilt_deg": 0.0,
-           "imu.stream_hz": 0, "imu.pitch_sign": 0, "imu.yaw_scale_left": 1.0, "imu.yaw_scale_right": 1.0,
+           "imu.stream_hz": 0, "imu.pitch_sign": 0,
            "imu.time_offset_ms": None, "imu.pitch_ref_deg": 0.0, "imu.use_roll": False,
            "odom.scale_left": 1.0, "odom.scale_right": 1.0,
            "detector.max_hz": 0.0, "detector.classes": [], "gesicht.enabled": False, "freespace.threaded": False, "freespace.net": "",

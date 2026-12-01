@@ -562,18 +562,16 @@ def test_kursabs_aus_oder_ohne_faehigkeit():
 
 
 def test_kursabs_imu_bezug():
-    """Kurs der Firmware aus dem IMU-Kurs: Abstand zur neuesten Probe durch den Kursfaktor der Richtung, auf ±180."""
+    """Kurs der Firmware aus dem IMU-Kurs: Rohwert der neuesten Probe plus Abstand, auf ±180."""
     from xgonav.imu import ImuSource
-    c = Config.neutral().imu
-    c.yaw_scale_left, c.yaw_scale_right = 1.01, 1.02
-    imu = ImuSource(c)
+    imu = ImuSource(Config.neutral().imu)
     assert imu.fw_kurs_deg(0.0) is None
     imu.add(1, 1.0, 0.0, 0.0, math.radians(170.0))
-    imu.add(2, 1.01, 0.0, 0.0, math.radians(175.0))                        # Historie: 170 + 5 · 1,01
+    imu.add(2, 1.01, 0.0, 0.0, math.radians(175.0))
     y = imu.latest_yaw()
-    assert math.degrees(y) == pytest.approx(175.05)
-    assert imu.fw_kurs_deg(y + math.radians(20.2)) == pytest.approx(-165.0)   # 175 + 20,2/1,01 = 195 -> -165
-    assert imu.fw_kurs_deg(y - math.radians(10.2)) == pytest.approx(165.0)    # 175 − 10,2/1,02
+    assert math.degrees(y) == pytest.approx(175.0)
+    assert imu.fw_kurs_deg(y + math.radians(20.0)) == pytest.approx(-165.0)   # 195 -> -165
+    assert imu.fw_kurs_deg(y - math.radians(10.0)) == pytest.approx(165.0)
 
 
 def test_handsteuerung_im_bogen_setzt_kruemmung():

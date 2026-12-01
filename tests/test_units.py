@@ -3411,8 +3411,8 @@ def test_grid_heading_from_imu():
     app.imu.add(1, now - 0.01, 0.0, 0.0, math.radians(179.0))
     app.imu.add(2, now, 0.0, 0.0, math.radians(179.0))
     assert app._odom_step(now, app.imu.at(now)[2], 0.5, 0.05).kurs_src == "kamera"   # erster Wert: Bezug
-    app.imu.add(3, now + 0.01, 0.0, 0.0, math.radians(-179.0))         # über die Naht: +2° (mal yaw_scale_left)
-    d = 2.0 * app.cfg.imu.yaw_scale_left
+    app.imu.add(3, now + 0.01, 0.0, 0.0, math.radians(-179.0))         # über die Naht: +2°
+    d = 2.0
     st = app._odom_step(now + 0.01, app.imu.at(now + 0.01)[2], 0.5, 0.05)
     assert abs(st.dyaw - math.radians(d)) < 1e-9 and st.kurs_src == "imu"
     assert app.kurs_deg() == round(179.0 + d, 1)                       # nicht gewickelt
@@ -3994,22 +3994,25 @@ def test_render_netzlinie_auf_aktuelles_bild():
     assert np.allclose(net_rows_jetzt(Snapshot(free=fs, pitch_dev=0.1)), rows)
 
 
-def test_imu_kurs_skalenfaktor():
-    """[imu] yaw_scale_left/right strecken Kursänderungen je Drehrichtung (Skalenfehler des Gyros), auch über den
-    ±180°-Sprung; der erste Wert bleibt, wie er ist."""
+def test_imu_kurs_entfaltete_gier():
+    """Kurs = entfaltete Gier ohne Faktoren: über den ±180°-Sprung auf- und genau wieder abgewickelt, Kurs − Gier
+    ist an jeder Probe ein Vielfaches von 360°; die alten Schlüssel yaw_scale_* gibt es nicht mehr."""
+    from xgonav.config import ENTFERNT
     from xgonav.imu import ImuSource
     cfg = Config.neutral()
-    assert cfg.imu.yaw_scale_left == 1.0 and cfg.imu.yaw_scale_right == 1.0
-    assert Config().imu.yaw_scale_left == pytest.approx(1.0028) and Config().imu.yaw_scale_right == pytest.approx(1.0043)
-    cfg.imu.yaw_scale_left, cfg.imu.yaw_scale_right = 1.01, 1.02
+    assert not hasattr(cfg.imu, "yaw_scale_left") and "imu.yaw_scale_right" in ENTFERNT
     imu = ImuSource(cfg.imu)
     t0 = time.monotonic()
     grad = [30.0 + 10.0 * k for k in range(73)] + [750.0 - 10.0 * k for k in range(1, 73)]   # 720° links, 720° zurück
     for k, deg in enumerate(grad):
-        imu.add(k + 1, t0 + 0.05 * k, 0.0, 0.0, math.radians((deg + 180.0) % 360.0 - 180.0))   # 200 °/s
-    assert math.degrees(imu.at(t0)[2]) == pytest.approx(30.0)
-    assert math.degrees(imu.at(t0 + 3.6)[2]) == pytest.approx(30.0 + 720.0 * 1.01)
-    assert math.degrees(imu.at(t0 + 7.2)[2]) == pytest.approx(30.0 + 720.0 * 1.01 - 720.0 * 1.02)
+        gier = (deg + 180.0) % 360.0 - 180.0
+        imu.add(k + 1, t0 + 0.05 * k, 0.0, 0.0, math.radians(gier))                          # 200 °/s
+        kurs = math.degrees(imu.latest_yaw())
+        assert kurs == pytest.approx(deg)
+        n = (kurs - gier) / 360.0
+        assert abs(n - round(n)) < 1e-9
+    assert math.degrees(imu.at(t0 + 3.6)[2]) == pytest.approx(750.0)
+    assert math.degrees(imu.at(t0 + 7.2)[2]) == pytest.approx(30.0)
 
 
 def test_linse_entzerrt_gerade():
