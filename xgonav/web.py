@@ -220,7 +220,9 @@ def serve(app: App, host: str, port: int, fps: int, render_cpus=None) -> Threadi
                 # Projektion rechnet der Browser (nur zur Anfragezeit, live.php fragt 1×/s)
                 g = app.geo
                 body["kamera"] = {"W": g.W, "H": g.H, "f": round(g.f, 3), "cam_h_m": round(g.cam_h, 4),
-                                  "cam_fwd_m": round(g.cam_fwd, 4), "tilt_deg": round(g.tilt_deg, 3)}
+                                  "cam_fwd_m": round(g.cam_fwd, 4), "tilt_deg": round(g.tilt_deg, 3),
+                                  # ⇕ im Browser: roher IMU-Nick -> pitch_dev = sign * (roh - pitch_ref)
+                                  "pitch_ref_deg": app.cfg.imu.pitch_ref_deg, "imu_sign": app.imu_sync.sign}
                 gm = app.gridmap
                 body["plan"] = [] if gm is None else [[round(a, 3), round(b, 3)] for a, b in list(gm.plan)]
                 e = None if gm is None else gm.erwartet

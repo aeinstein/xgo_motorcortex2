@@ -1269,14 +1269,16 @@ function verbindungWeg() { pille('p-verb', tr('getrennt'), 'schlecht'); }
 // Verschoben wird allein um den aktuellen IMU-Nick des Bildes, ohne Mittel: die cyan Linie steht dann fest.
 // Bezug ist nicht die Normallage (pitch_dev 0), sondern der Nick im ruhigen Stand (NICK_STAND): dort ist die
 // Verschiebung 0, also oben und unten kein schwarzer Rand.
-const NICK_STAND = -1.5;   // Grad, wie „Nick“ in der Zeile „IMU zum Bild“
-// Horizontzeile bei NICK_STAND aus row_stand (Nick 0): tilt = atan((row_stand − H/2) / f), f aus dem Status
-// (kamera.f), sonst 310 px bei 480 Zeilen.
+const NICK_STAND = -1.5;   // Grad, roher IMU-Nick (wie /proc/XGORider/imu), nicht der „Nick“ in „IMU zum Bild“
+// Horizontzeile bei NICK_STAND aus row_stand (Nick 0): tilt = atan((row_stand − H/2) / f); f, pitch_ref_deg und
+// Vorzeichen aus dem Status (kamera), roh -> pitch_dev = imu_sign · (roh − pitch_ref_deg).
 function hzZeileStand(stand, H) {
   const k = window.letzterStatus && window.letzterStatus.kamera;
   const h = k && k.H ? k.H : (H || 480), f = k && k.f ? k.f : 310 * h / 480;
+  const ref = k && Number.isFinite(k.pitch_ref_deg) ? k.pitch_ref_deg : -5.7;
+  const sign = k && Number.isFinite(k.imu_sign) ? k.imu_sign : -1;
   const tilt = Math.atan((stand - h / 2) / f);
-  return h / 2 + f * Math.tan(tilt + NICK_STAND * Math.PI / 180);
+  return h / 2 + f * Math.tan(tilt + sign * (NICK_STAND - ref) * Math.PI / 180);
 }
 let bildUrl = null, bildDy = 0, bildRoll = 0, bildCx = NaN, bildRowImu = NaN;
 let bildStabil = false, bildRollAn = false, bildMitteAn = true;
