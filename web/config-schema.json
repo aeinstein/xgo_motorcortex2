@@ -123,6 +123,18 @@
        "hilfe": ""
       },
       {
+       "key": "manual_alpha_dps2",
+       "typ": "float",
+       "default": 1440.0,
+       "hilfe": "Handsteuerung (Modus manual, Drehrate vom Steuerkreuz, nicht /turn): eigene Drehrampe. Nutzer 2026-12-01: mit 360/1800 dreht er nach dem Loslassen ~60° nach (bei 180 °/s); 1440 ohne Drehruck ~11°"
+      },
+      {
+       "key": "manual_jerk_w_dps3",
+       "typ": "float",
+       "default": 0.0,
+       "hilfe": ""
+      },
+      {
        "key": "vel_timeout_ms",
        "typ": "int",
        "default": 500,

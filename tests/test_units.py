@@ -4653,6 +4653,32 @@ def test_pet_beschleunigung_halb():
     assert robot._a_faktor == 1.0
 
 
+def test_manual_drehrampe():
+    """Handsteuerung: eigene Drehrampe manual_alpha/manual_jerk_w (Nutzer 2026-12-01: dreht sonst ~60° nach),
+    feste Testbahn und andere Modi mit vel_alpha/vel_jerk_w."""
+    from xgonav.app import App
+    from xgonav.robot import SimRobot
+    from xgonav.sim import SimFloorNet, SimWorld
+    from xgonav.behaviors import Command
+    cfg = Config.neutral()
+    rc = cfg.robot
+    assert (rc.manual_alpha_dps2, rc.manual_jerk_w_dps3) == (1440.0, 0.0)
+    cfg.output.web_port = 0
+    cfg.detector.enabled = False
+    robot = SimRobot(rc)
+    world = SimWorld(cfg.camera, robot, None, start=(1.0, 1.5, 0.0))
+    app = App(cfg, robot, world, imu=None, floor_net=SimFloorNet(world))
+    app.behavior = app._make("manual")
+    app._drive(Command(0.0, 0.5, None, ""))
+    assert robot._drehrampe == (1440.0, 0.0)
+    app.behavior._bahn = {}
+    app._drive(Command(0.0, 0.5, None, ""))
+    assert robot._drehrampe == (rc.vel_alpha_dps2, rc.vel_jerk_w_dps3)
+    app.behavior = app._make("idle")
+    app._drive(Command(0.0, 0.0, None, ""))
+    assert robot._drehrampe == (rc.vel_alpha_dps2, rc.vel_jerk_w_dps3)
+
+
 def test_pathfollower_wende_im_bogen():
     """home.wende_bogen (Nutzer 2026-11-27): Liegt das Ziel hinten und er fährt schon, behält er das Tempo und dreht im
     Bogen (w = wende_a_mps2 / v, Richtung bleibt bis unter turn_exit_deg); aus dem Stand dreht er auf der Stelle."""

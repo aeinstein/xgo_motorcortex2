@@ -1149,6 +1149,8 @@ class App:
         bogen_w(cmd, self.robot, self.cfg.robot)
         explore = self.behavior.name == "explore"
         self.robot.a_modus = self.cfg.explore.accel_faktor if explore else             self.cfg.pet.accel_faktor if self.behavior.name == "pet" else 1.0
+        # Handsteuerung (Steuerkreuz, /drive): eigene Drehrampe; feste Testbahn (/bahn) wie die anderen Modi
+        self.robot.dreh_hand = self.behavior.name == "manual" and getattr(self.behavior, "_bahn", None) is None
         kurs = cmd.kurs if abs(cmd.v) < 1e-6 else None
         if explore and abs(cmd.v) < 1e-6:            # Drehen auf der Stelle × explore.dreh_faktor
             f = self.cfg.explore.dreh_faktor

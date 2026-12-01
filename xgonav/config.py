@@ -70,6 +70,10 @@ class RobotCfg:
     vel_brake_jerk_mps3: float = 0.0
     vel_alpha_dps2: float = 360.0
     vel_jerk_w_dps3: float = 1800.0
+    # Handsteuerung (Modus manual, Drehrate vom Steuerkreuz, nicht /turn): eigene Drehrampe. Nutzer 2026-12-01: mit
+    # 360/1800 dreht er nach dem Loslassen ~60° nach (bei 180 °/s); 1440 ohne Drehruck ~11°
+    manual_alpha_dps2: float = 1440.0
+    manual_jerk_w_dps3: float = 0.0
     vel_timeout_ms: int = 500
     vel_limits_s: float = 2.0      # vel_limits so oft neu schreiben (ESP-Neustart verliert sie)
     # WIRKUNGSLOS seit 2026-11-25 (Firmware 08-velocity, e93e525): Die Firmware regelt das Tempo nur über Soll − Ist

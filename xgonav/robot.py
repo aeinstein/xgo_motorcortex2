@@ -149,6 +149,7 @@ class Robot:
         self._tempo = 1.0
         self._pursuit = bool(getattr(cfg, "pursuit", False))
         self.a_modus = 1.0                       # Beschleunigungsfaktor des Verhaltensmodus (App: explore.accel_faktor)
+        self.dreh_hand = False                   # Modus manual: Drehrampe manual_alpha/manual_jerk_w statt vel_alpha/vel_jerk_w
         self._p_h_u: int | None = None          # zuletzt von Pursuit geschriebene Höhe (u8), None = keine
         self.cam_h_u8 = (109.4, 0.1126)          # Kamerahöhe mm = a + b·u8 (App setzt [camera] cam_h_u8)
         self.tempo = getattr(cfg, "tempo", 1.0)
@@ -325,6 +326,12 @@ class Robot:
     @property
     def _level_immer(self) -> bool:
         return self.cfg.level_always or self._pursuit
+
+    @property
+    def _drehrampe(self) -> tuple[float, float]:
+        """alpha °/s², Drehruck °/s³ für Drehratenrahmen (nicht Kursziel): im Modus manual eigene Werte."""
+        c = self.cfg
+        return (c.manual_alpha_dps2, c.manual_jerk_w_dps3) if self.dreh_hand else (c.vel_alpha_dps2, c.vel_jerk_w_dps3)
 
     @property
     def _a_faktor(self) -> float:
@@ -770,25 +777,27 @@ class Robot:
                                     c.fw_speed_unit_mm)
             self._frame_w = self._gen_w.x
         elif kappa is not None:
+            al, jw = self._drehrampe
             kq = round(kappa * 1000.0) / 1000.0       # wie im Rahmen (0,001 1/m)
             gw = self._gen_w
-            gw.x = bogen_schritt(g, self._bogen, gw.x, tv, kq, a, j, c.vel_alpha_dps2, c.vel_jerk_w_dps3,
+            gw.x = bogen_schritt(g, self._bogen, gw.x, tv, kq, a, j, al, jw,
                                  self.v_max_mps, self.w_max_dps, dt, st=st if sq is not None else None)
             gw.a = 0.0
             if sq is not None:
-                self._frame = strecke_text(tv, a, j, None, kq, c.vel_alpha_dps2, c.vel_jerk_w_dps3, c.fw_speed_unit_mm, sq)
+                self._frame = strecke_text(tv, a, j, None, kq, al, jw, c.fw_speed_unit_mm, sq)
             else:
-                self._frame = bogen_text(tv, a, j, kq, c.vel_alpha_dps2, c.vel_jerk_w_dps3, c.fw_speed_unit_mm)
+                self._frame = bogen_text(tv, a, j, kq, al, jw, c.fw_speed_unit_mm)
             self._frame_w = gw.x
         else:
+            al, jw = self._drehrampe
             self._bogen.an = False
             if sq is not None:
                 strecke_schritt(g, st, tv, a, j, dt, 1000.0)
-                self._frame = strecke_text(tv, a, j, tw, None, c.vel_alpha_dps2, c.vel_jerk_w_dps3, c.fw_speed_unit_mm, sq)
+                self._frame = strecke_text(tv, a, j, tw, None, al, jw, c.fw_speed_unit_mm, sq)
             else:
                 g.schritt(tv, a, j, dt)
-                self._frame = rahmen_text(tv, a, j, tw, c.vel_alpha_dps2, c.vel_jerk_w_dps3, c.fw_speed_unit_mm)
-            self._gen_w.schritt(tw, c.vel_alpha_dps2, c.vel_jerk_w_dps3, dt)
+                self._frame = rahmen_text(tv, a, j, tw, al, jw, c.fw_speed_unit_mm)
+            self._gen_w.schritt(tw, al, jw, dt)
             self._frame_w = tw
         self._gen_winkel += self._gen_w.x * dt
         self._cur = (g.x / c.vx_limit, self._gen_w.x / c.vyaw_limit_dps)
