@@ -2352,7 +2352,8 @@ async function lageKalibrieren() {
   if (aktModus && aktModus !== 'idle' && !(await modus('idle'))) return;
   befehl('pitch_calibration');
 }
-// Kopfleiste: balanciert er, nur Absetzen; liegt er, nur Aufstehen/Aufspringen; unbekannt (keine Verbindung): alle
+// Kopfleiste: balanciert er, nur Absetzen; liegt er, Aufstehen/Aufspringen; unbekannt (keine Verbindung):
+// Absetzen und Aufspringen. Aufstehen (255) nur bei „liegt“ (state 254; ohne state: nicht balancierend).
 // Gefallen (state 0): Absetzen bleibt sichtbar, sonst käme man aus dem Zustand nicht heraus;
 // bereit (state 253, nach Aufstehen/Arm, wartet aufs Aufrichten): Absetzen ebenso, um das Arm zurückzunehmen
 let lageZustand = null;
@@ -2361,7 +2362,7 @@ function lageKnoepfe(balanciert, state = lageZustand) {
   lageZustand = state ?? null;
   const b = balanciert === true, l = balanciert === false;
   $('k-absetzen').hidden = l && !absetzbar(lageZustand);
-  $('k-aufstehen').hidden = b;
+  $('k-aufstehen').hidden = lageZustand != null ? lageZustand !== 254 : !l;
   $('k-aufspringen').hidden = b;
 }
 // Aktion 255 = Arm (R-1.1.6): Räder laufen an, sobald der Rider aufrecht steht
@@ -3679,7 +3680,7 @@ function sysVerarbeiten(s) {
   if (s.height != null) { beinSoll.h = s.height; if (!hoeheAusStatus) hoeheSetzen(s.height); }
   if (s.roll != null) { beinSoll.r = s.roll; reglerSetzen('roll', s.roll, s.roll + '°'); }
   beinSoll.abgesetzt = s.state === 254;
-  if (s.state != null) { zustandPille(s.state, s.state === 1); if (absetzbar(s.state) !== absetzbar(lageZustand)) lageKnoepfe(s.state === 1, s.state); }
+  if (s.state != null) { zustandPille(s.state, s.state === 1); if (s.state !== lageZustand) lageKnoepfe(s.state === 1, s.state); }
   const jetzt = Date.now();
   // Auslastung auf den Höchsttakt bezogen: 100 % bei halbem Takt zählt als 50 %.
   // Mitteltakt der Sekunde aus time_in_state; der Momentwert schwebt mit ondemand (Sinus im Verlauf).
