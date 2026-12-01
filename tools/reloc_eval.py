@@ -35,18 +35,20 @@ from xgonav.config import Config  # noqa: E402
 
 def suche_fahrt(d: str, cfg, fenster: float, abstand: float, sperre_ab: float | None = None, netz: str = "",
                 mit_stueck: bool = False) -> dict:
-    from map_replay import _fahre, lade
+    from map_replay import _fahre, lade, setze_hoehe
     from xgonav.gridmap import GridMap
     f = lade(d, cfg, netz=netz)
     t, bahn, views, pitch = f["t"], f["bahn"], f["views"], f["pitch"]
     rc = cfg.reloc
-    dt = float(np.median(np.diff(t)))
     rate = f["rate_rad"] if f["rate_rad"] is not None else bahn.rate_dps(t)
     sperre = cfg.grid.max_turn_dps if sperre_ab is None else sperre_ab
     idx = [i for i in sorted(views) if rate[min(i + 2, len(t) - 1)] <= sperre]
     gm0 = GridMap(cfg.grid, f["geo"], f["fw"], f["fh"])
-    pose = {i: tuple(float(v) for v in bahn.at(t[i] - dt)) for i in idx}
-    pkt = {i: reloc.scan_punkte(gm0, views[i], float(pitch[i]), rc) for i in idx}
+    pose = {i: tuple(float(v) for v in bahn.at(t[i])) for i in idx}      # Pose zur Bildzeit wie App._bildpose
+    pkt = {}
+    for i in idx:
+        setze_hoehe(f["geo"], f["hoehe"], i)                                  # Kamerahöhe des Bildes
+        pkt[i] = reloc.scan_punkte(gm0, views[i], float(pitch[i]), rc)
     zahl = {"richtig": 0, "falsch": 0, "unsicher": 0}
     gruende: dict = {}
     zeilen = []
@@ -60,6 +62,7 @@ def suche_fahrt(d: str, cfg, fenster: float, abstand: float, sperre_ab: float | 
                 letzte = i
             if mit_stueck or not (ende - fenster - 2.0 < t[i] <= ende + 2.0):       # Nachbarn sehen dasselbe
                 _fahre(gm, *pose[i])
+                setze_hoehe(f["geo"], f["hoehe"], i)
                 gm.add_freespace(views[i], float(pitch[i]), pose[i])
         if letzte is None or len(puffer) < 20:
             continue

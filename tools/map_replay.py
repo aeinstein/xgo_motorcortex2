@@ -29,6 +29,8 @@ verwendet. Eine Variante ist "name:schlüssel=wert,..." und ändert die Basis:
   abgleich=1       laufender Kartenabgleich (xgonav/reloc.py): Pose alle paar Sekunden auf die Karte legen;
                    reloc.X=WERT stellt ihn ein, z. B. reloc.gain=1.0
 
+Kamerahöhe je Bild aus der Körperhöhe der Aufnahme (meta height_mm), wie live; fehlt sie, die Reisehöhe.
+
 Grenzen: Die aufgezeichnete Pose ist die der Raumkarte nach dem Regelschritt des Bildes, also selbst
 eine Treppe mit etwa 12 Stufen je Sekunde. Wie alt sie gegenüber dem Bild ist, steht nicht in der
 Aufnahme; versatz verschiebt nur relativ dazu. Mit --bahn drv wird die Bahn wie in label.py aus dem
@@ -190,13 +192,20 @@ def _fahre(gm: GridMap, x: float, y: float, th: float) -> None:
         gm._clear_disk(x, y, gm.cfg.driven_free_r_m)
 
 
+def setze_hoehe(geo, hoehe, i: int) -> None:
+    """Körperhöhe des Bildes i in die Geometrie, wie die App live (geo.body_height_mm = robot.height_mm): die
+    Bilder wurden aus dieser Kamerahöhe aufgenommen. hoehe None oder NaN = Reisehöhe der Konfiguration bleibt."""
+    if hoehe is not None and np.isfinite(hoehe[i]):
+        geo.body_height_mm = float(hoehe[i])
+
+
 def rechne(t, bahn: Bahn, views: dict, pitch, cfg, geo, fw: int, fh: int, varianten, rate_rad=None,
-           roll_imu=None, kurs_imu=None, beobachter=None) -> list[tuple[str, GridMap, dict]]:
+           roll_imu=None, kurs_imu=None, beobachter=None, hoehe=None) -> list[tuple[str, GridMap, dict]]:
     """Je Variante eine Karte. views: Bildindex -> FreeSpace (schon ohne bewegliche Objekte),
     pitch je Bild (rad). rate_rad: Drehrate des Radkurses je Bild (°/s), None = aus der Pose.
     roll_imu je Bild (Grad) und kurs_imu (Funktion Zeit -> rad) nur bei Aufnahmen mit IMU-Proben.
     beobachter(name, gm, t, pose): nach jedem Bild mit der Karte, wie sie bis dahin steht (z. B. die Zielwahl
-    des Erkundens an dieser Stelle nachrechnen)."""
+    des Erkundens an dieser Stelle nachrechnen). hoehe: Körperhöhe je Bild (mm, aus lade()), None = Reisehöhe."""
     t = np.asarray(t, float)
     rate_pose = bahn.rate_dps(t)
     if rate_rad is None:
@@ -258,6 +267,7 @@ def rechne(t, bahn: Bahn, views: dict, pitch, cfg, geo, fw: int, fh: int, varian
             view = views[i]
             if roll:
                 view = roll_spalten(view, geo, fw, fh, float(roll_imu[i]) if roll == "imu" else float(roll))
+            setze_hoehe(geo, hoehe, i)
             if ab and not ab.schritt(gm, float(t[i]), (px, py, pth), view, float(pitch[i])):
                 continue                    # Rest der Korrektur noch zu groß: nichts eintragen
             gm.add_freespace(view, float(pitch[i]), reloc.anwenden(ab.k, (px, py, pth)) if ab else (px, py, pth))
@@ -386,7 +396,9 @@ def lade(d: str, cfg, bahn_quelle: str = "pose", roll_ref: float = 0.0, imu_vers
         tracks = m.get("tracks", [])
         views[i] = mask_movable(fs, [(tr.get("cls"), tr["box"]) for tr in tracks], geo.W, geo.H)
     pitch = np.array([NB.pitch_dev(fahrt, m) for m in ms], float)
-    return {"t": t, "bahn": bahn, "views": views, "pitch": pitch, "geo": geo, "fw": fse.W, "fh": fse.H,
+    # Körperhöhe je Bild wie live (meta height_mm = geo.body_height_mm der App); fehlt sie, gilt die Reisehöhe
+    hoehe = np.array([m["height_mm"] if m.get("height_mm") is not None else np.nan for m in ms], float)
+    return {"hoehe": hoehe, "t": t, "bahn": bahn, "views": views, "pitch": pitch, "geo": geo, "fw": fse.W, "fh": fse.H,
             "rate_rad": rate_rad, "roll_imu": roll_imu, "kurs_imu": kurs_imu, "imu": imu is not None, "bilder": len(ms)}
 
 
@@ -397,7 +409,7 @@ def fahrt(d: str, cfg, varianten, out: str, bahn_quelle: str = "pose", roll_ref:
     t, bahn = f["t"], f["bahn"]
     x, y, th = bahn.x, bahn.y, bahn.th
     erg = rechne(t, bahn, f["views"], f["pitch"], cfg, f["geo"], f["fw"], f["fh"], varianten, f["rate_rad"],
-                 f["roll_imu"], f["kurs_imu"])
+                 f["roll_imu"], f["kurs_imu"], hoehe=f["hoehe"])
     os.makedirs(out, exist_ok=True)
     cv2.imwrite(os.path.join(out, run + "_karten.png"), bild(erg, bahn, px, 4 if px <= 480 else 2))
     res = {"Fahrt": run, "Bilder": f["bilder"], "Sekunden": round(float(t[-1] - t[0]), 1),

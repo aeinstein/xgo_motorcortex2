@@ -150,3 +150,22 @@ def test_imu_proben():
     ms = [{"imu": [[0.0, 1.0, 0.0, 350.0], [0.01, 1.2, 0.0, 359.0]]}, {"imu": [[0.02, 1.4, 0.0, 8.0]]}]
     ti, ro, ya = M.imu_proben(ms)
     assert ti.tolist() == [0.0, 0.01, 0.02] and ro[-1] == 1.4 and ya.tolist() == [0.0, 9.0, 18.0]
+
+
+def test_hoehe_je_bild():
+    """Kamerahöhe je Bild aus der Aufnahme (height_mm): Bilder aus 100 mm Körperhöhe, mit dieser Höhe nachgerechnet
+    liegt die Wand bei x = 1,0 m; mit der Reisehöhe (85 mm, Kamera tiefer) näher."""
+    cfg = _cfg()
+    geo = make_geo(cfg)
+    t, th = _schwenk()
+    geo.body_height_mm = 100.0
+    views = {i: _wand_view(geo, th[i]) for i in range(0, len(t), 2)}
+    bahn = M.Bahn(t, np.zeros_like(t), np.zeros_like(t), th)
+    spec = [M.parse_variante("a:versatz=0,sperre=1000,grid.hit_band_quad=0")]
+    x = {}
+    for name, hoehe in (("aufnahme", np.full(len(t), 100.0)), ("reise", None)):
+        geo.body_height_mm = cfg.behavior.height_cruise_mm
+        (_, gm, _), = M.rechne(t, bahn, views, np.zeros(len(t)), cfg, geo, FW, FH, spec, hoehe=hoehe)
+        x[name] = float(np.median(_belegt(gm)[:, 0]))
+    assert abs(x["aufnahme"] - 1.0) < 0.05, x
+    assert x["reise"] < x["aufnahme"] - 0.02, x
