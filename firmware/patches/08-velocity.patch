@@ -86,7 +86,7 @@ index a69366e..e4f1bd0 100644
      uint8_t pi_ip[4] = {};
      uint8_t policy_mode=0,policy_action_space=0;
 diff --git a/firmware/src/control/rider_motion.cpp b/firmware/src/control/rider_motion.cpp
-index fa7a21b..af8af42 100644
+index fa7a21b..352ed3c 100644
 --- a/firmware/src/control/rider_motion.cpp
 +++ b/firmware/src/control/rider_motion.cpp
 @@ -25,8 +25,11 @@ float decode(std::uint8_t x,float range) {
@@ -146,7 +146,7 @@ index fa7a21b..af8af42 100644
      else {s.position=position;s.correction=0;}
      if(protection && (static_cast<double>(std::fabs(s.position-position))>.2 || std::fabs(pitch)>20) && s.mode==2)
          s.mode=0; // correction is intentionally retained until next call
-@@ -73,17 +96,45 @@ float wheelDistance(std::int32_t first,std::int32_t second) {
+@@ -73,17 +96,51 @@ float wheelDistance(std::int32_t first,std::int32_t second) {
  
  float updateBalance(BalanceState &s,float target,float speed11,float speed21,
                      float pitch,float bias,float pitch_rate,float height,
@@ -172,7 +172,13 @@ index fa7a21b..af8af42 100644
 +            s.vel_goal_on=true;s.vel_goal=vc->goal;
 +            s.vel_aseg=std::max(1e-3f,std::fabs(vc->goal-s.vel_ref)/kVelMinRampS);
 +        }
-+        const float amax=s.vel_goal_on?std::min(s.vel_amax,s.vel_aseg):s.vel_amax;
++        float amax=s.vel_goal_on?std::min(s.vel_amax,s.vel_aseg):s.vel_amax;
++        // Auslauf (kVelTaperS): zum Zieltempo hin höchstens die Beschleunigung, die sich mit j = amax/T bis dorthin auf 0
++        // abbauen lässt; im Takt wie velocity_cmd.h approach (Stufen j·dt), damit v_ref ohne Rest-a ankommt
++        if(s.vel_goal_on&&vc->taper_s>0&&amax>0&&vel_dt>0) {
++            const float j=amax/vc->taper_s,h=.5f*j*vel_dt;
++            amax=std::min(amax,std::sqrt(h*h+2.0f*j*std::fabs(s.vel_goal-s.vel_ref))-h);
++        }
 +        if(holding||s.vel_amax<=0)s.vel_ref=target;
 +        else {
 +            const float dv=target-s.vel_ref;
@@ -193,7 +199,7 @@ index fa7a21b..af8af42 100644
      else {
          const float dir=target>0?1.0f:-1.0f;
          // only towards the command, only up to kDriveMinFrac of it; a leftover against the command decays
-@@ -94,6 +145,35 @@ float updateBalance(BalanceState &s,float target,float speed11,float speed21,
+@@ -94,6 +151,35 @@ float updateBalance(BalanceState &s,float target,float speed11,float speed21,
      }
      s.pitch.target=s.drive_i==0?s.speed.output:
          std::max(-s.speed.output_limit,std::min(s.speed.output_limit,s.speed.output+s.drive_i));
@@ -229,7 +235,7 @@ index fa7a21b..af8af42 100644
      s.pitch.measurement=pitch+bias;
      updatePid(s.pitch);
      const float output=std::fma(pitch_rate,rate_gain,s.pitch.output);
-@@ -114,16 +194,38 @@ void addWheelSpeedCorrection(Wheels &w,float forward,float turn,float speed11,fl
+@@ -114,16 +200,38 @@ void addWheelSpeedCorrection(Wheels &w,float forward,float turn,float speed11,fl
  void addHeadingCorrection(HeadingState &s,Wheels &w,std::uint32_t now,
                            std::uint8_t mode,bool hold_heading,float forward,
                            float turn,float filtered_turn,float yaw,
@@ -275,7 +281,7 @@ index fa7a21b..af8af42 100644
      const float room=static_cast<float>(std::min(std::abs(static_cast<int>(w.id11)+offset),std::abs(static_cast<int>(w.id21)+offset)));
      const float magnitude=std::min(room,std::fabs(demand));
 diff --git a/firmware/src/control/rider_motion.h b/firmware/src/control/rider_motion.h
-index 776c330..1f63fca 100644
+index 776c330..acc7c10 100644
 --- a/firmware/src/control/rider_motion.h
 +++ b/firmware/src/control/rider_motion.h
 @@ -9,7 +9,12 @@ namespace rider { namespace control {
@@ -337,7 +343,7 @@ index 776c330..1f63fca 100644
  };
  // The stock speed PI clamps its integral at 100 (ki 0.00073 -> at most 0.07 deg), so it is effectively P only:
  // pitch target = 0.11 x (target - speed), at most ~3.5 deg at full command. A constant load (slight slope, rolling
-@@ -48,6 +78,47 @@ constexpr float kDriveKi=0.0003f;    // deg per control call (~3 ms) and unit of
+@@ -48,6 +78,54 @@ constexpr float kDriveKi=0.0003f;    // deg per control call (~3 ms) and unit of
  constexpr float kDriveIMax=3.0f;     // deg
  constexpr float kDriveMinFrac=0.3f;  // floor speed as a fraction of the command
  constexpr float kDriveDecay=0.99f;   // per call without forward command (~0.3 s)
@@ -363,6 +369,7 @@ index 776c330..1f63fca 100644
 +    float unit_mm=1.0f;     // mm/s je Firmware-Einheit, für atan(a/g) in echten mm/s²
 +    bool goal_on=false;     // Zieltempo des Rahmens gilt (nicht im Beschleunigungsbetrieb und nicht bei Strecke mit Halt)
 +    float goal=0;           // Zieltempo des Rahmens (Einheiten), für die Mindestzeit kVelMinRampS
++    float taper_s=0.2f;     // s Auslauf vor dem Zieltempo (kVelTaperS; 0 = ohne)
 +};
 +// Führungsgröße: Der Regler folgt nicht dem Generator-Tempo selbst, sondern einem Führungstempo v_ref. Es läuft mit dem
 +// zuletzt gesehenen |a| des Generators auf dessen Tempo zu, aber höchstens kVelLead vor dem Radtempo her (in beiden
@@ -378,6 +385,12 @@ index 776c330..1f63fca 100644
 +// kippte und schwang über); große Wechsel (|Δv| >= a_max · kVelMinRampS) laufen unverändert mit a_max. Der Generator
 +// und der Byte-Vertrag bleiben unverändert, die Strecke mit Halt (bit3) und der Beschleunigungsbetrieb (bit0) ausgenommen.
 +constexpr float kVelMinRampS=0.3f;
++// Auslauf vor dem Zieltempo: Anfahren sofort mit a_max (ohne Ruckgrenze, der Rider muss ohnehin erst kippen), in den
++// letzten T Sekunden fällt die Beschleunigung linear auf 0 (Ruck j = a_max/T nur beim Abbauen):
++// |a| ≤ sqrt(2·j·|Ziel − v_ref|). Das Tempo kommt ohne Sprung im Soll-Nick an; Band a_max·T/2, jeder Wechsel T/2 länger.
++// a_max ist hier schon das der Mindestzeit (kleine Wechsel laufen ebenso aus). Nur mit Zieltempo des Rahmens (goal_on),
++// T = 0 wie ohne. Laufzeitwert VelocityControl::taper_s (!velctl, RAM).
++constexpr float kVelTaperS=0.2f;
 +constexpr float kVelHoldTau=1.5f, kVelOffTau=0.3f;   // s
 +constexpr float kVelBand=40.0f;     // Firmware-Einheiten: kp über 0,11 und Integral sehen den Fehler höchstens bis ±kVelBand
 +constexpr float kVelSettleS=0.0f;   // s Soll-Beschleunigung 0, bevor das Integral läuft (0: sofort nach der Rampe; 0,6 s war vorwärts zu spät)
@@ -385,7 +398,7 @@ index 776c330..1f63fca 100644
  struct Wheels { std::int16_t id11=0, id21=0; };
  float wheelDistance(std::int32_t id11_encoder, std::int32_t second_encoder);
  // 0x400d582c numeric portion. Set forward_target from the PREVIOUS cycle's
-@@ -57,7 +128,8 @@ float updateBalance(BalanceState &, float forward_target,
+@@ -57,7 +135,8 @@ float updateBalance(BalanceState &, float forward_target,
                      float speed11, float speed21, float pitch_deg,
                      float pitch_bias, float pitch_rate_rad_s,
                      float filtered_height, bool holding, Wheels &,
@@ -395,7 +408,7 @@ index 776c330..1f63fca 100644
  // 0x400d4fd4; called before the command filters are advanced.
  void addWheelSpeedCorrection(Wheels &, float filtered_forward,
                               float filtered_turn, float speed11, float speed21);
-@@ -66,13 +138,35 @@ struct HeadingState {
+@@ -66,13 +145,35 @@ struct HeadingState {
      Pid pid=headingPid();
      float target=0;
      std::uint32_t last_motion_ms=0;
@@ -433,7 +446,7 @@ index 776c330..1f63fca 100644
  void addWheelFriction(Wheels &);
  
 diff --git a/firmware/src/main.cpp b/firmware/src/main.cpp
-index 46e6741..257fdd5 100644
+index 46e6741..b03ca43 100644
 --- a/firmware/src/main.cpp
 +++ b/firmware/src/main.cpp
 @@ -28,6 +28,7 @@ extern "C" {extern const volatile uint32_t rider_rl_only_build=0x524c4f31;}
@@ -448,8 +461,8 @@ index 46e6741..257fdd5 100644
  volatile uint32_t wheel_smooth_ms=0;
  volatile float yaw_slew_per_second=20000.0f;
  bool battery_low_seen=false;   // Akku-Warnung war aktiv (nur Robot-Task)
-+// Geschwindigkeitsregler des Rahmenwegs, Konsole !velctl KI FF IMAX [KP [KF]] (nur RAM)
-+volatile float vel_ki=0.06f,vel_ff=1.0f,vel_i_max=8.0f,vel_kp=0.15f,vel_kf=0.05f;
++// Geschwindigkeitsregler des Rahmenwegs, Konsole !velctl KI FF IMAX [KP [KF [TAPER]]] (nur RAM)
++volatile float vel_ki=0.06f,vel_ff=1.0f,vel_i_max=8.0f,vel_kp=0.15f,vel_kf=0.05f,vel_taper=rider::control::kVelTaperS;
 +// Drehratenregler des Rahmenwegs, Konsole !turnctl KP KD FF (nur RAM)
 +volatile float turn_kp=3.0f,turn_kd=0.5f,turn_ff=0.5f,turn_ki=0.04f;
  // In schnellen Kurven einlegen (Aktion 232 an / 231 aus, !lean on|off): Roll halten regelt auf
@@ -573,7 +586,7 @@ index 46e6741..257fdd5 100644
 +        }
 +        {   // Regler des Rahmenwegs; Takt aus dem Regeltakt, Integral steht, solange der Hebeschutz greift
 +            auto& vc=request.velocity_control;
-+            vc.on=vel.active&&a.action_id==0;vc.accel=vel.fwd.a;vc.kp=vel_kp;vc.kf=vel_kf;vc.ki=vel_ki;vc.ff_gain=vel_ff;vc.i_max=vel_i_max;
++            vc.on=vel.active&&a.action_id==0;vc.accel=vel.fwd.a;vc.kp=vel_kp;vc.kf=vel_kf;vc.ki=vel_ki;vc.ff_gain=vel_ff;vc.i_max=vel_i_max;vc.taper_s=vel_taper;
 +            vc.unit_mm=vel_limits.unit_mm;   // Einheit aus 0x1b (xgonav), Reglerwerte aus der Firmware
 +            vc.goal_on=vc.on&&!vel.accel_mode&&!vel.dist_on;vc.goal=vel.frame.v;   // Mindestzeit (rider_motion.h kVelMinRampS)
 +            vc.dt=float(uint32_t(us-vel_ctrl_us))*1e-6f;vel_ctrl_us=us;vc.freeze=lift_acting;
@@ -610,10 +623,10 @@ index 46e6741..257fdd5 100644
 +            if(x<0||x>65535||y<0||y>6553||ms<0||ms>65535){out.println("ERR !vel limits VMAX_mm_s WMAX_deg_s TIMEOUT_ms");return;}
 +            uint8_t d[V::kLimitsLen]={};V::put16(d,uint16_t(x));V::put16(d+2,uint16_t(std::lround(y*10)));V::put16(d+4,uint16_t(ms));   // Rest 0 = Standard
 +            protocolCommand(CommandKind::VelocityLimits,d,sizeof d,out);return;}
-+        float kp=vel_kp,kf=vel_kf;
-+        if(sscanf(line,"!velctl %f %f %f %f %f",&x,&y,&vk,&kp,&kf)>=3){
-+            if(x<0||x>1||y<0||y>2||vk<0||vk>10||kp<0||kp>1||kf<0||kf>0.2f){out.println("ERR !velctl KI(0..1 deg per unit*s) FF(0..2) IMAX(0..10 deg) [KP(0..1 deg per unit) [KF(0..0.2 deg per unit)]]");return;}
-+            vel_ki=x;vel_ff=y;vel_i_max=vk;vel_kp=kp;vel_kf=kf;out.printf("velocity control ki %.4f ff %.2f imax %.1f kp %.3f kf %.3f\n",double(x),double(y),double(vk),double(kp),double(kf));return;}
++        float kp=vel_kp,kf=vel_kf,tp=vel_taper;
++        if(sscanf(line,"!velctl %f %f %f %f %f %f",&x,&y,&vk,&kp,&kf,&tp)>=3){
++            if(x<0||x>1||y<0||y>2||vk<0||vk>10||kp<0||kp>1||kf<0||kf>0.2f||tp<0||tp>2){out.println("ERR !velctl KI(0..1 deg per unit*s) FF(0..2) IMAX(0..10 deg) [KP(0..1 deg per unit) [KF(0..0.2 deg per unit) [TAPER(0..2 s)]]]");return;}
++            vel_ki=x;vel_ff=y;vel_i_max=vk;vel_kp=kp;vel_kf=kf;vel_taper=tp;out.printf("velocity control ki %.4f ff %.2f imax %.1f kp %.3f kf %.3f taper %.2f s\n",double(x),double(y),double(vk),double(kp),double(kf),double(tp));return;}
 +        float tki=turn_ki;
 +        if(sscanf(line,"!turnctl %f %f %f %f",&x,&y,&vk,&tki)>=3){
 +            if(x<0||x>20||y<0||y>5||vk<0||vk>5||tki<0||tki>1){out.println("ERR !turnctl KP(0..20) KD(0..5) FF(0..5 wheel units per deg/s) [KI_HOLD(0..1 per call)]");return;}
@@ -657,7 +670,7 @@ index 46e6741..257fdd5 100644
      out.print(" | !standup | !restart");
      out.print(" | !led BYTE | !shutdown on/off/pi");
      out.print(" | !lean on/off");
-+    out.print(" | !vel limits VMAX_mm_s WMAX_deg_s TIMEOUT_ms | !vel V_mm_s W_deg_s | !vel accel A_mm_s2 W_deg_s | !vel kappa V_mm_s K_1_per_m | !vel turn DEG | !vel dist V_mm_s S_mm | !vel status | !velctl KI FF IMAX [KP [KF]] | !turnctl KP KD FF [KI_HOLD]");
++    out.print(" | !vel limits VMAX_mm_s WMAX_deg_s TIMEOUT_ms | !vel V_mm_s W_deg_s | !vel accel A_mm_s2 W_deg_s | !vel kappa V_mm_s K_1_per_m | !vel turn DEG | !vel dist V_mm_s S_mm | !vel status | !velctl KI FF IMAX [KP [KF [TAPER]]] | !turnctl KP KD FF [KI_HOLD]");
      out.println();
  }
  }

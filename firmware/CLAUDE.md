@@ -32,7 +32,7 @@ firmware/tests/run.sh [filter]        # Host-Tests (g++, nach build.sh); am PC k
 | 05-actions | Not-Aus, Aufstehen, Neustart, Aktionstabelle, Akku-Warnung hebt sich auf, kein Selbststart nach Sturz | 254, 253, 237 |
 | 06-leds | Helligkeit, Lauflicht beim Kalibrieren, LEDs Sache des Clients, Blau beim Herunterfahren, Pi aus (absetzen, IMU-Strom aus, blinken, dann dunkel) | 0x12, 234/233, 235 |
 | 07-balance | Positionshalten beim Drehen, Roll-Trimm, Roll halten, Fahr-Integral, Einlegen in Kurven (aus, Schräglage vor Höhe) | 232/231 |
-| 08-velocity | Fahrrahmen in mm/s und °/s, Sollwertgenerator, Krümmungsbetrieb, Kursziel, absolutes Kursziel (bit5, 5 Byte; geflasht 2026-11-26, nicht gefahren), Geschwindigkeits- und Drehratenregler, Kleinfahrt (Halten mit wanderndem Haltepunkt unter 20 E, Ausblenden nach Radtempo, Kursziel ohne Sprung), Mindestzeit 0,3 s je Tempowechsel | 0x1a, 0x1b |
+| 08-velocity | Fahrrahmen in mm/s und °/s, Sollwertgenerator, Krümmungsbetrieb, Kursziel, absolutes Kursziel (bit5, 5 Byte; geflasht 2026-11-26, nicht gefahren), Geschwindigkeits- und Drehratenregler, Kleinfahrt (Halten mit wanderndem Haltepunkt unter 20 E, Ausblenden nach Radtempo, Kursziel ohne Sprung), Mindestzeit 0,3 s je Tempowechsel, Auslauf 0,2 s vor dem Zieltempo (a fällt linear auf 0; gebaut 2026-12-01, nicht geflasht) | 0x1a, 0x1b |
 
 ## Stand am Rider
 

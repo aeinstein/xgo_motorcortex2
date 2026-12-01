@@ -291,32 +291,53 @@ int main() {
     // --- Mindestzeit je Tempowechsel (kVelMinRampS): Generator springt mit a_max, v_ref braucht >= kVelMinRampS
     {
         // Zeit, bis v_ref von v0 auf v1 ist; Räder folgen v_ref (Vorlauf kVelLead greift nicht), Generator mit a = 450 E/s²
-        auto ramp = [](float v0, float v1, bool goal_on, float& a_peak) {
+        // a_end: |a| von v_ref im letzten Takt vor dem Ziel; mono: |a| fällt im Auslauf nicht wieder an; over: über v1 hinaus
+        struct Lauf { float a_peak = 0, a_end = 0; bool mono = true, over = false; };
+        auto ramp = [](float v0, float v1, bool goal_on, float taper, Lauf& r) {
             BalanceState b; Wheels w; VelocityControl vc; vc.on = true; vc.dt = 0.004f; vc.unit_mm = 3.97f;
-            vc.goal_on = goal_on; vc.goal = v0;
+            vc.goal_on = goal_on; vc.goal = v0; vc.taper_s = taper; r = Lauf();
             float gen = v0;
             for (int i = 0; i < 100; ++i) { vc.accel = 0; updateBalance(b, gen, b.vel_ref, b.vel_ref, 0, 0, 0, 18, false, w, true, &vc); }
-            vc.goal = v1; a_peak = 0;
+            vc.goal = v1;
+            float a_prev = 0; bool falling = false;
             for (int i = 0; i < 1000; ++i) {
                 const float step = 450.0f * vc.dt, dv = v1 - gen;
                 vc.accel = std::fabs(dv) > 1e-6f ? std::copysign(450.0f, dv) : 0.0f;
                 gen = std::fabs(dv) <= step ? v1 : gen + std::copysign(step, dv);
                 const float before = b.vel_ref;
                 updateBalance(b, gen, b.vel_ref, b.vel_ref, 0, 0, 0, 18, false, w, true, &vc);
-                a_peak = std::max(a_peak, std::fabs(b.vel_ref - before) / vc.dt);
+                const float a = std::fabs(b.vel_ref - before) / vc.dt;
+                r.a_peak = std::max(r.a_peak, a);
+                if (a < a_prev - 1e-3f) falling = true; else if (falling && a > a_prev + 1.0f) r.mono = false;
+                if ((v1 - b.vel_ref) * (v1 - v0) < 0) r.over = true;
+                if (b.vel_ref != v1) r.a_end = a;
+                a_prev = a;
                 if (b.vel_ref == v1 && gen == v1) return (i + 1) * vc.dt;
             }
             return -1.0f;
         };
-        float a_off, a_on, a_big, a_big_off;
-        const float t_off = ramp(27, 0, false, a_off), t_on = ramp(27, 0, true, a_on);
-        const float t_big = ramp(0, 227, true, a_big), t_big_off = ramp(0, 227, false, a_big_off);
-        std::printf("       27 -> 0 E: ohne Mindestzeit %.3f s (a %.0f E/s²), mit %.3f s (a %.0f E/s²); 0 -> 227 E: mit %.3f s, ohne %.3f s\n",
-                    double(t_off), double(a_off), double(t_on), double(a_on), double(t_big), double(t_big_off));
+        Lauf off, on, big, big_off;
+        const float t_off = ramp(27, 0, false, 0, off), t_on = ramp(27, 0, true, 0, on);
+        const float t_big = ramp(0, 227, true, 0, big), t_big_off = ramp(0, 227, false, 0, big_off);
+        std::printf("       ohne Auslauf: 27 -> 0 E: ohne Mindestzeit %.3f s (a %.0f E/s²), mit %.3f s (a %.0f E/s²); 0 -> 227 E: mit %.3f s, ohne %.3f s\n",
+                    double(t_off), double(off.a_peak), double(t_on), double(on.a_peak), double(t_big), double(t_big_off));
         check(t_off > 0 && t_off < 0.08f, "ohne Zieltempo (goal_on aus): v_ref folgt dem Generator wie bisher (~60 ms)");
-        check(t_on >= kVelMinRampS - 0.01f && t_on <= kVelMinRampS + 0.02f && a_on <= 27.0f / kVelMinRampS + 0.5f,
+        check(t_on >= kVelMinRampS - 0.01f && t_on <= kVelMinRampS + 0.02f && on.a_peak <= 27.0f / kVelMinRampS + 0.5f,
               "27 -> 0 E: Bremsen dauert kVelMinRampS, a = 27 E / 0,3 s");
         check(std::fabs(t_big - t_big_off) < 0.005f, "0 -> 227 E: großer Wechsel unverändert mit a_max");
+        // --- Auslauf (kVelTaperS): Anfang mit a_max, in den letzten T fällt a linear auf 0, jeder Wechsel T/2 länger
+        Lauf tb, ts, toff;
+        const float T = kVelTaperS;
+        const float t_tb = ramp(0, 227, true, T, tb), t_ts = ramp(27, 0, true, T, ts), t_toff = ramp(27, 0, false, T, toff);
+        std::printf("       Auslauf %.2f s: 0 -> 227 E %.3f s (a %.0f, zuletzt %.1f E/s²); 27 -> 0 E %.3f s (a %.0f, zuletzt %.1f E/s²)\n",
+                    double(T), double(t_tb), double(tb.a_peak), double(tb.a_end), double(t_ts), double(ts.a_peak), double(ts.a_end));
+        check(std::fabs(tb.a_peak - 450.0f) < 1.0f, "Auslauf: Anfahren sofort mit a_max");
+        check(std::fabs(t_tb - (t_big + 0.5f * T)) < 0.02f, "Auslauf: 0 -> 227 E dauert T/2 länger");
+        check(std::fabs(t_ts - (kVelMinRampS + 0.5f * T)) < 0.02f, "Auslauf: Stopp aus 27 E dauert Mindestzeit + T/2");
+        check(tb.mono && ts.mono, "Auslauf: a fällt zum Ziel hin, ohne wieder anzusteigen");
+        check(tb.a_end < 0.05f * 450.0f && ts.a_end < 0.05f * 90.0f, "Auslauf: Ankunft mit a nahe 0 (kein Sprung im Soll-Nick)");
+        check(!tb.over && !ts.over, "Auslauf: v_ref schießt nicht über das Ziel");
+        check(std::fabs(t_toff - t_off) < 1e-6f, "Auslauf: ohne Zieltempo (goal_on aus) unverändert");
     }
     std::printf(fail ? "\nFEHLER\n" : "\nalle ok\n");
     return fail;
