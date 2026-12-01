@@ -17,11 +17,19 @@ bestätigt ein (Tor, Sittich-Filter, Merkmale wie gelernte); „fertig“: 48 kH
 (bestaetigt/fest.json, Nutzer 2026-11-23): nie ersetzt, nur von Hand gelöscht; sind alle Plätze fest, wird nichts
 mehr bestätigt.
 
+Sprachbefehle (Nutzer 2026-12-01, Stufe 1): je Befehl aus BEFEHLE befehl_n Aufnahmen des Sprechers als Vorlagen
+(befehl_anlernen, Web: die nächsten befehl_n Äußerungen am Rider). In pet hört es dauernd mit, sobald es Vorlagen gibt
+(befehle_an, auch ohne Person in Sicht); jede Äußerung wird zuerst gegen die Vorlagen geprüft (kleinster DTW-Abstand je
+Befehl <= befehl_dist, der nächste andere Befehl mindestens befehl_abstand weiter), ein Treffer geht an pet
+(drain_befehl) und nicht ins Nachplappern. Sprecherabhängig, wenige Wörter, die verschieden klingen.
+
 Dateien unter [stimme] dir: kandidaten/<Zeit>.wav (16 kHz roh, nach kandidat_max_min gelöscht), bestaetigt/NN_roh.wav und NN.wav (gefiltert, 48 kHz,
-spielt emotion.Emotions.sound("stimme:NN")). Löschen = Verzeichnis leeren.
+spielt emotion.Emotions.sound("stimme:NN")), befehle/<Befehl>_<k>.wav (Vorlagen, 16 kHz roh). Löschen = Verzeichnis leeren.
 
 Kosten am Pi: je Audioblock (21 ms) nur bei `aufnahme` ein paar Vergleiche und das Merken des Blocks; je Äußerung
 Merkmale und DTW im C++-Kern (native/stimmfast.cpp, GIL frei) im eigenen Thread, je Bestätigung einmal der Filter.
+Befehle: in pet läuft die Sprecherkennung dauernd (je Block ein paar Vergleiche), je Äußerung zusätzlich DTW gegen
+höchstens len(BEFEHLE) x befehl_n Vorlagen (C++: unter 1 ms je Vorlage).
 Ohne Kern dasselbe in numpy (gleich bis auf Rundung, deutlich langsamer). Nichts in der Bildschleife.
 """
 from __future__ import annotations
@@ -54,6 +62,10 @@ FLAT_LO, FLAT_HI = 300.0, 3000.0
 LAG_LO, LAG_HI = 40, 228             # Grundton 400..70 Hz in Abtastwerten bei 16 kHz
 WS_N, WS_HOP, WS_TOL = 480, 240, 160  # WSOLA: 30-ms-Stücke, Ausgabe-Takt 15 ms, Suche +-10 ms
 VERFALL_TAKT_S = 5.0                 # so oft prüft der Thread stimme, ob Kandidaten verfallen sind
+# Sprachbefehle (pet.PetBrain._befehl führt sie aus); feste Liste, die Wörter dazu spricht der Nutzer beim Anlernen
+BEFEHLE = ("komm", "stopp", "platz", "auf", "heim")
+BEFEHL_ALTER_S = 3.0                 # erkannte Befehle, die pet so lange nicht abholt, verfallen
+ANLERN_TAKT_S = 0.5                  # so oft prüft der Thread stimme beim Anlernen die Frist
 _lib_cache: list = []
 
 
@@ -426,6 +438,16 @@ class Stimmen:
         self.blk_s = block / float(rate)
         self.d_kand = os.path.join(cfg.dir, "kandidaten")
         self.d_best = os.path.join(cfg.dir, "bestaetigt")
+        self.d_bef = os.path.join(cfg.dir, "befehle")
+        self._bef_n: dict[str, int] = self._befehle_auf_platte()   # Befehl -> Vorlagen auf der Platte
+        self._vorlagen: dict[str, list[np.ndarray]] = {}           # Befehl -> Merkmale (nach laden)
+        self._befehle_an = False
+        self._anlern: dict | None = None     # {"name", "bis", "x": [16 kHz], "feat": [...]} während des Anlernens
+        self._anlern_ende: dict | None = None   # Ergebnis des letzten Anlernens (Web)
+        self._bef_neu: deque = deque()       # (Befehl, Zeit) für pet
+        self.letzter_befehl: dict | None = None   # zuletzt erkannt oder knapp verfehlt (Web, zum Einstellen)
+        self.n_befehle = 0
+        self._horcht = False
         self._ids: tuple[str, ...] = tuple(self._ids_auf_platte())
         self._fest: set[str] = self._fest_lesen() & set(self._ids)    # hochgeladene: fallen nie raus
         self.kandidaten: list[Probe] = []
@@ -458,10 +480,29 @@ class Stimmen:
 
     @aufnahme.setter
     def aufnahme(self, on: bool) -> None:
-        on = bool(on and self.ok and self.cfg.enabled)
-        if on != self._aufnahme:
+        self._aufnahme = bool(on and self.ok and self.cfg.enabled)
+        self._horcht_pruefen()
+
+    @property
+    def befehle_an(self) -> bool:
+        """Befehle erkennen (App: Modus pet); wirkt nur, wenn es Vorlagen gibt."""
+        return self._befehle_an
+
+    @befehle_an.setter
+    def befehle_an(self, on: bool) -> None:
+        self._befehle_an = bool(on and self.ok and self.cfg.enabled and self.cfg.befehle)
+        self._horcht_pruefen()
+
+    @property
+    def horcht(self) -> bool:
+        """Mitschnitt läuft (Ortung reicht Blöcke durch): Nachplappern, Befehle mit Vorlagen oder Anlernen."""
+        return self._horcht
+
+    def _horcht_pruefen(self) -> None:
+        on = self._aufnahme or (self._befehle_an and bool(self._bef_n)) or self._anlern is not None
+        if on != self._horcht:
             self._reset_tor()
-            self._aufnahme = on
+            self._horcht = on
 
     def drain_neu(self) -> list[str]:
         out = []
@@ -476,7 +517,9 @@ class Stimmen:
         return {"aufnahme": self._aufnahme, "kern": self.kern.name, "bestaetigt": len(self._ids),
                 "kandidaten": len(self.kandidaten) if self._geladen else None, "voll": self.voll,
                 "fest": len(self._fest), "segmente": self.n_segmente, "verworfen": self.n_verworfen,
-                "wieder": self.n_wieder, "fehler": self.fehler}
+                "wieder": self.n_wieder, "fehler": self.fehler, "horcht": self._horcht,
+                "befehle": {n: k for n, k in self._bef_n.items()}, "befehle_an": self._befehle_an,
+                "befehle_erkannt": self.n_befehle}
 
     def close(self) -> None:
         self._ende = True
@@ -521,7 +564,7 @@ class Stimmen:
 
     def block(self, pcm: np.ndarray, lvl: float, noise: float, now: float, stumm: bool) -> None:
         """Ein Audioblock (int16 (n, 2)) mit Pegel und Ruhepegel aus der Ortung."""
-        if not self._aufnahme:
+        if not self._horcht:
             return
         c = self.cfg
         on = lvl > noise * 10.0 ** (c.vad_on_db / 10.0)
@@ -557,33 +600,42 @@ class Stimmen:
 
     def _submit(self, pcm: np.ndarray) -> None:
         self.n_segmente += 1
-        self._slot = pcm                                # nur die neueste zählt
+        # nur die neueste zählt; wofür sie mitgeschnitten wurde, gilt zur Zeit des Mitschnitts (nur für Befehle
+        # mitgeschnitten, ohne Person in Sicht: nicht nachplappern)
+        self._slot = (pcm, self._aufnahme or not self._befehle_an, self._befehle_an)
+        self._thread_an()
+        self._ev.set()
+
+    def _thread_an(self) -> None:
         if self._thread is None:
             self._thread = threading.Thread(target=self._run, name="stimme", daemon=True)
             self._thread.start()
-        self._ev.set()
 
     def _run(self) -> None:
         while not self._ende:
-            # Kandidaten verfallen auch ohne neue Äußerung; ohne Kandidaten schläft der Thread durch
-            self._ev.wait(VERFALL_TAKT_S if self.kandidaten else None)
+            # Kandidaten verfallen auch ohne neue Äußerung, das Anlernen hat eine Frist; sonst schläft der Thread durch
+            self._ev.wait(ANLERN_TAKT_S if self._anlern is not None
+                          else VERFALL_TAKT_S if self.kandidaten else None)
             self._ev.clear()
             seg, self._slot = self._slot, None
             if self._ende:
                 break
             try:
                 with self._lock:
+                    if self._anlern is not None and self.clock() > self._anlern["bis"]:
+                        self._anlern_fertig("Zeit um")
                     if seg is None:
                         self._verfall()
                         continue
-                    self.lerne(seg)
+                    self.lerne(seg[0], nachplappern=seg[1], befehle=seg[2])
             except Exception as e:                      # darf nie etwas anderes stören
                 self.fehler = str(e)
                 log.warning("Stimmen: %s", e)
 
     # ------------------------------------------------------------------ Lernen (Thread stimme, Tests direkt)
-    def lerne(self, pcm: np.ndarray) -> str:
-        """Eine Äußerung (int16 (n, 2), 48 kHz). Rückgabe: "verworfen" | "wieder" | "kandidat" | "bestaetigt"."""
+    def lerne(self, pcm: np.ndarray, nachplappern: bool = True, befehle: bool = False) -> str:
+        """Eine Äußerung (int16 (n, 2), 48 kHz). Rückgabe: "verworfen" | "wieder" | "kandidat" | "bestaetigt" |
+        "befehl" | "vorlage" (beim Anlernen) | "kein" (nur Befehle gesucht, keiner getroffen)."""
         c = self.cfg
         self.laden()
         self._verfall()
@@ -593,6 +645,13 @@ class Stimmen:
             self.n_verworfen += 1
             log.debug("Stimmen: verworfen (%.2f s, stimmhaft %.2f)", len(feat) * HOP / RATE, voiced)
             return "verworfen"
+        if self._anlern is not None:
+            return self._vorlage(x, feat)
+        if befehle and self._vorlagen:
+            if self._befehl_suchen(feat):
+                return "befehl"
+        if not nachplappern:
+            return "kein"
         art, probe, d = self._naechste(feat)
         if art == "bestaetigt":                         # wiedererkannt: jedes Mal nachplappern (Nutzer 2026-11-19)
             self.n_wieder += 1
@@ -617,6 +676,116 @@ class Stimmen:
         log.info("Stimmen: neue Probe %s (%.1f s, %d Proben, Abstand %.1f)", name, len(x) / RATE,
                  len(self.kandidaten), d)
         return "kandidat"
+
+    # ------------------------------------------------------------------ Sprachbefehle
+    def _befehl_suchen(self, feat: np.ndarray) -> bool:
+        """Kleinster Abstand je Befehl; erkannt nur mit Vorsprung vor dem nächsten anderen Befehl."""
+        c, d = self.cfg, {}
+        for name, vl in self._vorlagen.items():
+            for v in vl:
+                q = len(feat) / max(1, len(v))
+                if 1.0 / c.len_ratio <= q <= c.len_ratio:
+                    d[name] = min(d.get(name, math.inf), self.kern.dtw(feat, v, c.dtw_band))
+        if not d:
+            return False
+        rang = sorted(d.items(), key=lambda kv: kv[1])
+        name, best = rang[0]
+        zweit = rang[1][1] if len(rang) > 1 else math.inf
+        ok = best <= c.befehl_dist and zweit - best >= c.befehl_abstand
+        self.letzter_befehl = {"name": name, "dist": round(best, 2),
+                               "zweit": round(zweit, 2) if zweit < math.inf else None, "erkannt": ok,
+                               "t": self.clock()}
+        if ok:
+            self.n_befehle += 1
+            self._bef_neu.append((name, self.clock()))
+            log.info("Stimmen: Befehl %s (Abstand %.1f, nächster %.1f)", name, best, zweit)
+        else:
+            log.info("Stimmen: kein Befehl (nächster %s %.1f, danach %.1f)", name, best, zweit)
+        return ok
+
+    def drain_befehl(self) -> str | None:
+        """Neuester erkannter Befehl, höchstens BEFEHL_ALTER_S alt (pet, je Regelschritt); ältere verfallen."""
+        out = None
+        while self._bef_neu:
+            name, t = self._bef_neu.popleft()
+            if self.clock() - t <= BEFEHL_ALTER_S:
+                out = name
+        return out
+
+    def befehl_anlernen(self, name: str) -> None:
+        """Die nächsten befehl_n Äußerungen (binnen befehl_anlern_s) werden die Vorlagen für name (Web). Die alten
+        gelten bis dahin; kommt keine, bleibt alles, wie es war. ValueError: unbekannter Befehl."""
+        if name not in BEFEHLE:
+            raise ValueError(f"Befehl {name!r} unbekannt")
+        if not self.ok or not self.cfg.enabled:
+            raise ValueError("Stimmen aus")
+        with self._lock:
+            self._anlern = {"name": name, "bis": self.clock() + self.cfg.befehl_anlern_s, "x": [], "feat": []}
+            self._anlern_ende = None
+            self._horcht_pruefen()
+        log.info("Stimmen: lerne Befehl %s an (%d Aufnahmen, %.0f s)", name, self.cfg.befehl_n,
+                 self.cfg.befehl_anlern_s)
+        self._thread_an()
+        self._ev.set()
+
+    def _vorlage(self, x: np.ndarray, feat: np.ndarray) -> str:
+        a = self._anlern
+        a["x"].append(x)
+        a["feat"].append(feat)
+        log.info("Stimmen: Befehl %s, Aufnahme %d von %d (%.1f s)", a["name"], len(a["x"]), self.cfg.befehl_n,
+                 len(x) / RATE)
+        if len(a["x"]) >= self.cfg.befehl_n:
+            self._anlern_fertig("fertig")
+        return "vorlage"
+
+    def _anlern_fertig(self, grund: str) -> None:
+        a, self._anlern = self._anlern, None
+        n = len(a["x"])
+        if n:
+            self._befehl_weg(a["name"])
+            os.makedirs(self.d_bef, exist_ok=True)
+            for k, x in enumerate(a["x"], 1):
+                write_wav(os.path.join(self.d_bef, "%s_%d.wav" % (a["name"], k)), x, RATE)
+            self._vorlagen[a["name"]] = list(a["feat"])
+            self._bef_n[a["name"]] = n
+        self._anlern_ende = {"name": a["name"], "n": n, "grund": grund, "t": self.clock()}
+        self._horcht_pruefen()
+        log.info("Stimmen: Befehl %s angelernt: %d Aufnahmen (%s)%s", a["name"], n, grund,
+                 "" if n else ", alte Vorlagen bleiben")
+
+    def befehl_loeschen(self, name: str) -> bool:
+        """Vorlagen eines Befehls löschen (Web). False = keine da."""
+        if name not in BEFEHLE:
+            raise ValueError(f"Befehl {name!r} unbekannt")
+        with self._lock:
+            da = name in self._bef_n
+            self._befehl_weg(name)
+            self._horcht_pruefen()
+        if da:
+            log.info("Stimmen: Befehl %s im Web gelöscht", name)
+        return da
+
+    def _befehl_weg(self, name: str) -> None:
+        for f in glob.glob(os.path.join(self.d_bef, name + "_*.wav")):
+            _rm(f)
+        self._vorlagen.pop(name, None)
+        self._bef_n.pop(name, None)
+
+    def befehle_status(self) -> dict:
+        a = self._anlern
+        return {"befehle": {n: self._bef_n.get(n, 0) for n in BEFEHLE}, "an": self._befehle_an,
+                "n_soll": self.cfg.befehl_n,
+                "anlernen": None if a is None else {"name": a["name"], "n": len(a["x"]),
+                                                    "rest_s": round(max(0.0, a["bis"] - self.clock()), 1)},
+                "ende": self._anlern_ende, "letzter": self.letzter_befehl, "erkannt": self.n_befehle}
+
+    def _befehle_auf_platte(self) -> dict[str, int]:
+        out: dict[str, int] = {}
+        for f in glob.glob(os.path.join(self.d_bef, "*_[0-9]*.wav")):
+            name = os.path.basename(f).rsplit("_", 1)[0]
+            if name in BEFEHLE:
+                out[name] = out.get(name, 0) + 1
+        return out
 
     def _naechste(self, feat: np.ndarray) -> tuple[str | None, Probe | None, float]:
         c, best = self.cfg, (None, None, math.inf)
@@ -757,8 +926,8 @@ class Stimmen:
         grenze = self.clock() - self.cfg.kandidat_max_min * 60.0
         alt = [p for p in self.kandidaten if p.t < grenze]
         for p in alt:
+            _rm(os.path.join(self.d_kand, p.name + ".wav"))      # erst die Datei: wer die Liste leer sieht, sieht auch die Platte leer
             self.kandidaten.remove(p)
-            _rm(os.path.join(self.d_kand, p.name + ".wav"))
         if alt:
             log.info("Stimmen: %d unbestätigte Proben verfallen", len(alt))
 
@@ -807,8 +976,18 @@ class Stimmen:
                 _rm(f)
         while len(self.kandidaten) > self.cfg.pool_n:
             _rm(os.path.join(self.d_kand, self.kandidaten.pop(0).name + ".wav"))
-        log.info("Stimmen: %d bestätigt, %d Proben (Kern %s)", len(self.bestaetigt), len(self.kandidaten),
-                 self.kern.name)
+        for f in sorted(glob.glob(os.path.join(self.d_bef, "*_[0-9]*.wav"))):
+            name = os.path.basename(f).rsplit("_", 1)[0]
+            if name not in BEFEHLE:
+                continue
+            try:
+                x, rate = read_wav(f)
+                feat, _ = self.kern.mfcc(x)
+                self._vorlagen.setdefault(name, []).append(feat)
+            except Exception as e:
+                log.warning("Stimmen: Vorlage %s nicht lesbar: %s", f, e)
+        log.info("Stimmen: %d bestätigt, %d Proben, Befehle %s (Kern %s)", len(self.bestaetigt), len(self.kandidaten),
+                 ", ".join("%s %d" % (n, len(v)) for n, v in self._vorlagen.items()) or "keine", self.kern.name)
 
 
 def _rm(path: str) -> None:

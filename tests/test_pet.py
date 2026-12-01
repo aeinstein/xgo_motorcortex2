@@ -1624,3 +1624,84 @@ def test_lange_allein_wenig_akku_ruhe():
     b2 = brain(doze_s=5.0, timeout_s=8.0, gestures=False)
     run(b2, 0.0, 9.0)
     assert b2.want_idle and b2.want_set_down and b2.want_ruhe is None
+
+
+# ---- Sprachbefehle -------------------------------------------------------------
+def befehl_lauf(b, t0, t1, befehl_t=None, befehl=None, pos=None, d0=2.5, **sense):
+    """Wach mit Person in d0 m; befehl kommt einmal bei befehl_t. Rückgabe: (Zeit, gefahren m, Ereignisse)."""
+    pos = pos if pos is not None else {"x": 0.0}
+    t, ds, evs, gab = t0, 0.0, [], False
+    while t < t1:
+        bf = None
+        if befehl is not None and not gab and t >= befehl_t:
+            bf, gab = befehl, True
+        a = b.update(Sense(t=t, seen=[seen("person", max(0.05, d0 - pos["x"]), t, vs=0)] if d0 else [], ds=ds,
+                           befehl=bf, **sense))
+        evs += b.drain()
+        ds = a.v * b.rcfg.vx_limit * 0.05
+        pos["x"] += ds
+        t += 0.05
+    return t, pos["x"], evs
+
+
+def test_befehl_komm_faehrt_hin_stopp_haelt_an():
+    fahrbar = dict(floor_ok=True, free_center=1.5)
+    b = brain(come_m=-1.0, hear=False)
+    t, weg, _ = befehl_lauf(b, 0.0, 3.0, 1.0, "komm", **fahrbar)
+    assert b.task == "kommen" and b.n_befehl == 1 and weg > 0.0
+    pos = {"x": weg}
+    t, weg, evs = befehl_lauf(b, t, t + 0.5, t, "stopp", pos=pos, **fahrbar)
+    assert b.task is None and b.befehl_letzt == "stopp: ausgeführt"
+    vorher = pos["x"]
+    befehl_lauf(b, t, t + 3.0, pos=pos, **fahrbar)
+    assert pos["x"] == vorher                                  # bleibt stehen
+
+
+def test_befehl_komm_ohne_bodenmodell_faehrt_nicht():
+    b = brain(come_m=-1.0, hear=False)
+    _, weg, evs = befehl_lauf(b, 0.0, 3.0, 1.0, "komm")
+    assert weg == 0.0 and b.task is None and b.befehl_letzt.startswith("komm: Bodenmodell")
+    assert ("emotion", "doubt", False) in evs
+
+
+def test_befehl_platz_bleibt_liegen_bis_auf():
+    b = brain(hear=False)
+    t, _, _ = befehl_lauf(b, 0.0, 1.0, 0.5, "platz", d0=0)
+    assert b.state == "ab"
+    while not b.want_set_down and t < 3.0:
+        b.update(Sense(t=t))
+        t += 0.05
+    b.want_set_down = False
+    t, _ = lauf(b, t, t + 30.0)                                # liegt; ohne „platz“ stünde er nach ~15 s auf
+    assert b.state == "nap" and not b.want_stand_up and b.info()["platz"]
+    b.update(Sense(t=t, balancing=False, fw_mode=254, tilt=(0.0, 60.0), befehl="auf"))
+    assert b.want_stand_up and b.state == "hoch" and not b._platz
+
+
+def test_befehl_auf_nicht_nach_sturz_und_nicht_bewegt():
+    b = brain(hear=False)
+    b.update(Sense(t=0.0))
+    b.update(Sense(t=0.05, balancing=False, fw_mode=254))           # von außen abgesetzt
+    assert b.state == "liegt"
+    b.update(Sense(t=0.1, balancing=False, fw_mode=254, befehl="auf"))
+    assert not b.want_stand_up and b.state == "liegt"
+    # nach „platz“ hochgehoben: kein Aufstehen mehr
+    b = brain(hear=False)
+    t, _, _ = befehl_lauf(b, 0.0, 1.0, 0.5, "platz", d0=0)
+    while not b.want_set_down and t < 3.0:
+        b.update(Sense(t=t))
+        t += 0.05
+    t, _ = lauf(b, t, t + 5.0)
+    t, _ = lauf(b, t, t + 0.2, tilt=(0.0, 20.0))                 # Lage geändert
+    assert b.state == "liegt"
+    b.update(Sense(t=t, balancing=False, fw_mode=254, tilt=(0.0, 20.0), befehl="auf"))
+    assert not b.want_stand_up
+
+
+def test_befehl_ueberhoert_die_eigene_stimme():
+    """Nach einem Befehl dreht er sich nicht zum Sprecher (das Geräusch war der Befehl)."""
+    b = brain()
+    b.update(Sense(t=0.0))
+    b.update(Sense(t=0.05, befehl="stopp"))
+    b.update(Sense(t=0.1, heard=Heard(key=0.1, bearing=1.2, db=20.0)))
+    assert b.task is None and b.n_heard == 0

@@ -505,6 +505,7 @@ class App:
                 b = self.behavior
                 self.stimmen.aufnahme = (an and b.name == "pet" and self.cfg.pet.parrot
                                          and getattr(getattr(b, "brain", None), "hoert_zu", False))
+                self.stimmen.befehle_an = an and b.name == "pet"   # Sprachbefehle: in pet immer (mit Vorlagen)
 
     def _gain_tick(self, f, hell: float) -> None:
         """Verstärkung umschalten (verstaerkung.py); Fehler nur ins Log, die Bildschleife läuft weiter."""
@@ -1702,6 +1703,7 @@ class App:
             w.sound = (sch, time.monotonic() - sch.t)
         if self.stimmen is not None:
             w.stimmen = (self.stimmen.ids, self.stimmen.drain_neu())
+            w.befehl = self.stimmen.drain_befehl()
         fr = self._imu_frame                  # Roll/Nick roh zur Bildzeit; ungültig (zu alt) = kein Wert
         if fr is not None and fr.frisch:
             w.tilt = (fr.roll_raw_deg, fr.pitch_raw_deg)

@@ -628,6 +628,8 @@ input.vertrauen{width:4.5em}
     </div>
     <div class="unter">Kandidaten (einmal gehört, verfallen nach 1 min)</div>
     <table class="samples" id="samples-kand"></table>
+    <div class="unter">Sprachbefehle (Modus Haustier) <span class="leise" id="befehle-zustand"></span></div>
+    <table class="samples" id="befehle-tab"></table>
     <audio id="samples-audio" preload="none"></audio>
     <details class="hilfe" data-i18n-html="hilfe-samples"><summary>▶ hier anhören · 🔊 am Rider · ✕ löschen</summary>
       <p>Stimmproben des Modus Haustier (<code>[stimme]</code>, Ablage <code>/opt/xgonav/stimmen</code>): zweimal binnen
@@ -637,6 +639,12 @@ input.vertrauen{width:4.5em}
         16 kHz mono (höchstens 3 s), der Rider filtert sie wie eine gelernte und reiht sie ohne Prüfung ein („fertig bearbeitet“: 48 kHz, höchstens
         8 s, unverändert ohne Filter). 📌 schützt eine Stimme: sie fällt nie raus (nur ✕ löscht sie), noch einmal
         klicken löst den Schutz; hochgeladene sind von Anfang an geschützt. Liste nur beim Aufklappen und nach „Neu laden“, kein Nachladen.</p>
+      <p>Sprachbefehle: „Anlernen“ und dann das Wort für den Befehl dreimal deutlich zum Rider sprechen, mit kurzer
+        Pause dazwischen (30 s Zeit; nur in den Modi der Schallortung, Ton- und Ruhepausen abwarten). Im Modus Haustier
+        hört er dann dauernd auf diese Wörter: komm (zur Person, sonst suchen), stopp (Aufgabe abbrechen), platz
+        (absetzen, liegen bleiben), auf (nur nach „platz“ oder eigener Ohnmacht, wenn ihn niemand bewegt hat), heim
+        (zum Start). Erkennt nur die Stimme, die angelernt hat; Wörter sollten verschieden klingen. „zuletzt“ zeigt
+        den Abstand des letzten Versuchs (erkannt bis <code>[stimme] befehl_dist</code>).</p>
     </details>
   </details>
   <details class="karte extras" id="gesichtkarte" ontoggle="gesichterUmschalten()">
@@ -1009,6 +1017,13 @@ const EN = {
   'Sittich-Fassung hier anhören': 'Play the parrot version here', 'Aufnahme roh hier anhören': 'Play the raw recording here',
   'Am Rider abspielen': 'Play on the Rider', 'Löschen': 'Delete', 'Probe {n} löschen?': 'Delete sample {n}?',
   'nicht lesbar': 'not readable', 'Hier anhören': 'Play here',
+  'Sprachbefehle (Modus Haustier)': 'Voice commands (pet mode)', 'Anlernen': 'Learn',
+  'Die nächsten Äußerungen am Rider werden die Vorlagen dieses Befehls': 'The next utterances at the Rider become the templates of this command',
+  'Vorlagen löschen': 'Delete templates', 'Vorlagen von {n} löschen?': 'Delete templates of {n}?',
+  '{n} von {m} Vorlagen': '{n} of {m} templates', 'sprechen: {n} ({k} von {m}, noch {s} s)': 'speak: {n} ({k} of {m}, {s} s left)',
+  '{n}: {k} Aufnahmen ({g})': '{n}: {k} recordings ({g})', 'zuletzt {n} {d} (nächster {z})': 'last {n} {d} (next {z})',
+  'erkannt': 'recognised', 'nicht erkannt': 'not recognised', 'Ortung aus (Modus {m})': 'sound location off (mode {m})',
+  'Befehle nicht lesbar': 'commands not readable',
   'Hochladen': 'Upload', 'erst eine Datei wählen': 'choose a file first', 'wandle …': 'converting …', 'lade hoch …': 'uploading …',
   'Datei nicht lesbar: {e}': 'file not readable: {e}', 'als {n} eingereiht': 'queued as {n}', ' (ersetzt die am seltensten gehörte)': ' (replaces the least heard one)',
   ', auf {s} s gekürzt': ', cut to {s} s', 'fertig bearbeitet': 'already edited',
@@ -1077,7 +1092,13 @@ const EN_HTML = {
         filters it like a learned one and queues it without checks (“already edited”: 48 kHz, at most 8 s, unchanged,
         no filter). 📌 protects a voice: it is never replaced (only ✕ deletes it), click again to release;
         uploaded ones start protected.
-        The list is read only when opened and on “Reload”, no polling.</p>`,
+        The list is read only when opened and on “Reload”, no polling.</p>
+      <p>Voice commands: press “Learn”, then say the word for the command three times clearly towards the Rider,
+        with a short pause in between (30 s; only in the sound location modes). In pet mode it then listens for these
+        words all the time: komm (come to the person, otherwise search), stopp (abort the task), platz (sit down and
+        stay down), auf (only after “platz” or its own faint, if nobody moved it), heim (go to the start). Only
+        recognises the voice that trained it; words should sound different. “last” shows the distance of the last
+        attempt (recognised up to <code>[stimme] befehl_dist</code>).</p>`,
   'hilfe-gesichter': `<summary>Learning and limits</summary>
       <p>Pet mode recognises learned faces (<code>[gesicht]</code>, stored in <code>/opt/xgonav/gesichter</code>) and
         greets them, each person with their own emotion and sound (choice below the name; default:
@@ -3365,6 +3386,39 @@ async function samplesLaden() {
       knopf('▶', 'Hier anhören', `sampleHoeren('${n}', 0)`) + knopf('✕', 'Löschen', `sampleLoeschen('${n}')`) + '</td></tr>';
   }).join('') : '<tr><td class="leise">' + tr('keine') + '</td></tr>';
   $('samples-zustand').textContent = tr('{a} von {b} gelernt · {k} Kandidaten', {a: d.bestaetigt.length, b: samplesMax, k: d.kandidaten.length});
+  befehleLaden();
+}
+// Sprachbefehle: Stand von xgonav; nur beim Aufklappen/Neu laden, während des Anlernens jede Sekunde
+let befehleTimer = null;
+async function befehleLaden() {
+  clearTimeout(befehleTimer); befehleTimer = null;
+  let d = null;
+  try { const r = await fetch('api.php?a=befehle', {cache: 'no-store'}); if (r.ok) d = await r.json(); } catch (e) {}
+  if (!d) { $('befehle-zustand').textContent = tr('Befehle nicht lesbar'); $('befehle-tab').innerHTML = ''; return; }
+  const knopf = (txt, tip, f) => '<button title="' + esc(tr(tip)) + '" onclick="' + f + '">' + txt + '</button>';
+  const zahl = x => x == null ? '-' : x.toFixed(1).replace('.', LANG === 'en' ? '.' : ',');
+  $('befehle-tab').innerHTML = Object.entries(d.befehle).map(([n, k]) =>
+    '<tr><td><b>' + esc(n) + '</b></td><td class="leise">' + esc(tr('{n} von {m} Vorlagen', {n: k, m: d.n_soll})) +
+    '</td><td class="knoepfe">' + knopf(tr('Anlernen'), 'Die nächsten Äußerungen am Rider werden die Vorlagen dieses Befehls', `befehlAnlernen('${esc(n)}')`) +
+    (k ? knopf('✕', 'Vorlagen löschen', `befehlLoeschen('${esc(n)}')`) : '') + '</td></tr>').join('');
+  const a = d.anlernen, e = d.ende, l = d.letzter;
+  let z = '';
+  if (a) z = tr('sprechen: {n} ({k} von {m}, noch {s} s)', {n: a.name, k: a.n, m: d.n_soll, s: Math.round(a.rest_s)});
+  else if (!d.ortung) z = tr('Ortung aus (Modus {m})', {m: d.modus});
+  else if (e) z = tr('{n}: {k} Aufnahmen ({g})', {n: e.name, k: e.n, g: e.grund});
+  if (!a && l) z += (z ? ' · ' : '') + tr('zuletzt {n} {d} (nächster {z})', {n: l.name, d: zahl(l.dist), z: zahl(l.zweit)}) +
+    ' ' + tr(l.erkannt ? 'erkannt' : 'nicht erkannt');
+  $('befehle-zustand').textContent = z;
+  if (a && $('samplekarte').open) befehleTimer = setTimeout(befehleLaden, 1000);
+}
+async function befehlAnlernen(name) {
+  await befehl('befehl_anlernen', {name}, true);
+  befehleLaden();
+}
+async function befehlLoeschen(name) {
+  if (!confirm(tr('Vorlagen von {n} löschen?', {n: name}))) return;
+  await befehl('befehl_loeschen', {name}, true);
+  befehleLaden();
 }
 function sampleHoeren(name, roh) {
   const a = $('samples-audio');

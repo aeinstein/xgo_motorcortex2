@@ -21,6 +21,11 @@ Stimmen; liegend nach einer Ohnmacht ist die Luft nicht rein, solange jemand spr
 der macht eine Sprechpause, antwortet er (Mitreden). Während er selbst dreht oder fährt, zählt keine Richtung.
 Nachplappern (Sense.stimmen, stimme.Stimmen): eine neu bestätigte Stimmprobe spielt er einmal gleich nach, beim
 Mitreden mit parrot_p eine gelernte statt des Brabbelns. hoert_zu sagt der App, wann sie mitschneiden darf.
+Sprachbefehle (Sense.befehl, stimme.BEFEHLE, Nutzer 2026-12-01): komm (zur Person in Sicht wie „kommen“, sonst wie
+gerufen suchen), stopp (Aufgabe abbrechen, stehen bleiben), platz (absetzen und liegen bleiben, bis „auf“), auf (nur
+nach „platz“ oder einer eigenen Ohnmacht und nur, wenn seitdem nichts an ihm geändert wurde: dieselben Prüfungen wie
+beim Aufstehen von selbst), heim (zum Start wie nach dem Suchen). Danach hört er BEFEHL_TAUB_S lang nicht auf Geräusche,
+sonst drehte er sich zur eigenen Befehlsstimme.
 
 Sicherheit: Fahren nur innerhalb der Budgets retreat_m / creep_m (Standard 0), seek_m / roam_m (RiderPi: ohne Grenze)
 und nur mit Rädern.
@@ -67,6 +72,7 @@ GAZE_RANGE = math.radians(45.0)      # Peilung bei voll ausgelenktem Blick
 GAZE_LIDS = 5                        # Lidstufen von PetBrain.gaze, 0 = offen .. 4 = zu
 AUGEN_RATE, AUGEN_RATE_MUEDE = 15.0, 6.0   # Lidschläge je Minute im Augengenerator: wach, dösend/liegend
 LID_OPEN, LID_HALF, LID_SHUT = 0, 2, 4
+BEFEHL_TAUB_S = 3.0                  # nach einem Sprachbefehl Geräusche so lange überhören (es war der Befehl)
 # Firmware-Zustände, aus denen er nie von selbst aufsteht (docs/LED.md)
 BAD_FW_MODES = {0, 250, 251, 252}
 
@@ -121,6 +127,7 @@ class Sense:
     path_blocked: bool = False       # geradeaus mit drive_v laut Merkkarte blockiert (nur während einer Fahrt)
     heard: Heard | None = None       # letzte Schallmeldung (bleibt stehen, bis die nächste kommt)
     stimmen: tuple | None = None     # (bestätigte Stimmproben NN, neu bestätigte NN) aus stimme.Stimmen
+    befehl: str | None = None        # eben erkannter Sprachbefehl (stimme.BEFEHLE)
     # Planer über die Raumkarte (Pet.step, nur mit Raumkarte): nächster Punkt auf dem Weg zum Fahrziel in
     # eigenen Koordinaten; None = ohne Planer geradeaus. nav_pending: Weg wird noch gerechnet, nav_fail: keiner.
     nav: tuple | None = None
@@ -310,6 +317,11 @@ class PetBrain:
         self.augen: str | None = None        # Augenfarbe der zuletzt erkannten Person (tools/eyes.py PALETTE)
         self._augen_t = -1e9
         self.n_parrot = 0
+        # Sprachbefehle
+        self.n_befehl = 0
+        self.befehl_letzt: str | None = None   # zuletzt erhalten und was daraus wurde (info)
+        self._befehl_t = -1e9
+        self._platz = False                  # auf „platz“ abgesetzt: bleibt liegen bis „auf“
         self._parrot_ids: tuple = ()
         self._parrot_due: list[tuple[float, str]] = []
         self._parrot_n: dict[str, int] = {}
@@ -483,6 +495,7 @@ class PetBrain:
         self._vertrauen_wechsel()
         self._ev = self._hear_new(s)
         self._parrot_new(s)
+        self._befehl(s)
         if self.state in ("wach", "liegt"):
             self._akku_tick(s)
         self._ausbruch(s)
@@ -746,6 +759,93 @@ class PetBrain:
         log.info("pet: plappere Probe %s", nn)
         return "stimme:" + nn
 
+    # ---- Sprachbefehle (stimme.Stimmen) -----------------------------------------
+    def _befehl(self, s: Sense) -> None:
+        b = s.befehl
+        if b is None:
+            return
+        t = s.t
+        self.n_befehl += 1
+        self._befehl_t = t
+        erg = {"komm": self._bef_komm, "stopp": self._bef_stopp, "platz": self._bef_platz, "auf": self._bef_auf,
+               "heim": self._bef_heim}.get(b, lambda s: "unbekannt")(s)
+        log.info("pet: Befehl %s im Zustand %s: %s", b, self.state, erg or "ausgeführt")
+        self.befehl_letzt = "%s: %s" % (b, erg or "ausgeführt")
+        if erg:
+            self._react(t, "doubt", None)            # verstanden, aber geht gerade nicht
+
+    def _bef_wach(self, s: Sense) -> str | None:
+        if self.state != "wach":
+            return "nicht wach (%s)" % self.state
+        return None if s.balancing else "liegt"
+
+    def _bef_komm(self, s: Sense) -> str | None:
+        why = self._bef_wach(s)
+        if why:
+            return why
+        tg = self.target
+        if tg is not None and tg.cls == "person":
+            if tg.dist is None or tg.dist <= self.cfg.come_stop_m + 0.1:
+                self._react(s.t, "cute", None)
+                return None                          # schon da
+            why = self._no_drive(s, self.come_m)
+            if why:
+                return why
+            self._task_reset(s.t)
+            self._come_start(s, tg, "Befehl, %.1f m" % tg.dist)
+            return None
+        self._hear_call(s)                           # niemand zu sehen: wie gerufen suchen
+        return None
+
+    def _bef_stopp(self, s: Sense) -> str | None:
+        if self.state != "wach":
+            return "nicht wach (%s)" % self.state
+        if self.task is not None:
+            self._task_reset(s.t)
+        self._akku_heim = False
+        self._gesture = None
+        self._react(s.t, "surprised", None, urgent=True)
+        return None
+
+    def _bef_platz(self, s: Sense) -> str | None:
+        why = self._bef_wach(s)
+        if why:
+            return why
+        self._platz = True
+        self._gesture = None
+        self.roll_deg = 0.0
+        self._down_sent = False
+        self._react(s.t, "sleep", None, urgent=True)
+        self._set_state("ab", s.t)                   # Aufgabe endet dort
+        return None
+
+    def _bef_auf(self, s: Sense) -> str | None:
+        """Nur aus dem eigenen Liegen (platz/Ohnmacht), mit denselben Prüfungen wie das Aufstehen von selbst."""
+        if self.state not in ("nap", "lugen", "warnen"):
+            return "liegt nicht von selbst (%s)" % self.state
+        if self._nap_ref is None:
+            return "liegt noch nicht ruhig"
+        if s.fw_mode in BAD_FW_MODES or s.tilt is None or not s.ds_measured:
+            return "IMU, Räder oder Zustand unbekannt"
+        if s.battery is None or s.battery <= self.cfg.battery_low or self.akku.stufe in ("erschoepft", "leer"):
+            return "Akku"
+        self._platz = False
+        self._react(s.t, None, "aufwachen", urgent=True)
+        self.want_stand_up = True
+        self._set_state("hoch", s.t)
+        return None
+
+    def _bef_heim(self, s: Sense) -> str | None:
+        why = self._bef_wach(s)
+        if why:
+            return why
+        if self.task is not None:
+            self._task_reset(s.t)
+        if not self._go_home(s):
+            return "fährt nicht heim (schon da, kein Startbild oder darf nicht fahren)"
+        self._react(s.t, "cute", None)
+        return None
+
     # ---- Hören --------------------------------------------------------------
     def _hear_new(self, s: Sense) -> tuple[Heard, bool] | None:
         """Neue Schallmeldung dieses Schritts oder None. Zweiter Wert: Richtung brauchbar (balancierend und das
@@ -754,7 +854,7 @@ class PetBrain:
         if not c.hear or h is None or h.key == self._ear_key:
             return None
         self._ear_key = h.key
-        if h.age > 1.5 or h.db < c.hear_min_db:
+        if h.age > 1.5 or h.db < c.hear_min_db or s.t - self._befehl_t < BEFEHL_TAUB_S:
             return None
         self._ear_gap = s.t - self._ear_last_t
         self._ear_last_t = s.t
@@ -1819,6 +1919,7 @@ class PetBrain:
             self._set_state("nap", t)
         elif t - self._state_t > 4.0:
             log.warning("pet: Absetzen kam nicht an")
+            self._platz = False
             self._set_state("wach", t)
         return Act()
 
@@ -1854,11 +1955,13 @@ class PetBrain:
     def _nap_check(self, s: Sense) -> bool:
         """Gemeinsam für nap und warnen. False: Zustand ist schon gewechselt."""
         if s.balancing:                                      # von außen aufgestellt
+            self._platz = False
             self._set_state("settle", s.t)
             self._blind_until = s.t + self.cfg.settle_s
             return False
         why = self._nap_disturbed(s)
         if why:
+            self._platz = False
             log.warning("pet: stehe nicht von selbst auf: %s", why)
             self.why_down = why
             self._set_state("liegt", s.t)
@@ -1870,7 +1973,7 @@ class PetBrain:
         c, t = self.cfg, s.t
         if not self._nap_check(s):
             return Act()
-        if t - self._nap_t0 >= c.nap_s:
+        if t - self._nap_t0 >= c.nap_s and not self._platz:          # auf „platz“: liegen bis „auf“
             self._peek_t, self._clear_t = t, None
             self._set_state("lugen", t)
         return Act()
@@ -2054,7 +2157,8 @@ class PetBrain:
                 "aufgabe": "%s/%s" % (self.task, self.phase) if self.task else None, "suchen": self.n_seek, "folgen": self.n_follow,
                 "gefunden": self.n_found, "gefahren_m": round(self.task_m, 2),
                 "gehoert": self.n_heard, "gerufen": self.n_called, "mitgeredet": self.n_talk, "gekommen": self.n_come,
-                "nachgeplappert": self.n_parrot, "proben": len(self._parrot_ids)}
+                "nachgeplappert": self.n_parrot, "proben": len(self._parrot_ids),
+                "befehle": self.n_befehl, "befehl": self.befehl_letzt, "platz": self._platz}
 
 
 def _wide(tr) -> bool:
@@ -2382,7 +2486,7 @@ class Pet(Behavior):
                   ds=w.ds, ds_measured=w.ds_measured, tilt=w.tilt, fw_mode=w.fw_mode,
                   floor_ok=w.map_ok and w.free is not None and bool(w.free.valid), height_mm=w.height_mm,
                   yaw=w.yaw, free_center=w.free.center if w.free is not None and w.free.valid else None,
-                  path_blocked=w.path_blocked, heard=heard, stimmen=w.stimmen,
+                  path_blocked=w.path_blocked, heard=heard, stimmen=w.stimmen, befehl=w.befehl,
                   anker=w.anker and w.pose is not None and w.goal is not None,
                   karte=w.pose is not None and w.pose_ok,
                   heim_m=math.hypot(w.goal[0] - w.pose[0], w.goal[1] - w.pose[1])

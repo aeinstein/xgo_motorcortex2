@@ -369,6 +369,10 @@ if ($a === 'detector' && !$post) {
 if ($a === 'floornet' && !$post) {
     xgonav('GET', '/floornet');
 }
+if ($a === 'befehle' && !$post) {
+    // Sprachbefehle (Kachel „Samples“): Vorlagen je Befehl, Anlernen läuft, zuletzt erkannt
+    xgonav('GET', '/befehle');
+}
 if ($a === 'stimmen' && !$post) {
     // Kachel „Samples“: direkt von der Platte, auch ohne xgonav (kostet nur beim Aufklappen)
     $zaehler = json_decode((string)@file_get_contents(STIMMEN . '/bestaetigt/zaehler.json'), true) ?: [];
@@ -530,6 +534,14 @@ switch ($a) {
             antwort(400, json_encode(['error' => 'Modellname ungültig']));
         }
         xgonav('POST', '/floornet?name=' . rawurlencode($name), 20);   // Laden + Selbstprüfung am CM4
+    case 'befehl_anlernen':
+    case 'befehl_loeschen':
+        // Sprachbefehle: die nächsten Äußerungen am Rider werden die Vorlagen bzw. Vorlagen löschen
+        $name = $_GET['name'] ?? '';
+        if (!preg_match('/^[a-z]{1,16}$/', $name)) {
+            antwort(400, json_encode(['error' => 'Befehl ungültig']));
+        }
+        xgonav('POST', '/befehl/' . ($a === 'befehl_anlernen' ? 'anlernen' : 'loeschen') . '?name=' . $name);
     case 'stimme_spielen':
     case 'stimme_loeschen':
         $name = $_GET['name'] ?? '';

@@ -230,7 +230,7 @@ class Ortung:
         offen = lvl > self.noise * (self._off if self._n else self._on) and lvl > c.min_level
         self.noise += (c.noise_up if lvl > self.noise else c.noise_down) * (lvl - self.noise)
         h = self.horcher
-        if h is not None and h.aufnahme:                     # Stimmproben (pet): Pegel ist schon gerechnet
+        if h is not None and h.horcht:                       # Stimmproben/Befehle (pet): Pegel ist schon gerechnet
             h.block(pcm, lvl, self.noise, now, self._ist_stumm(now))
         if offen and self._n == 0 and (now < self._next_t or self._ist_stumm(now)):
             return None

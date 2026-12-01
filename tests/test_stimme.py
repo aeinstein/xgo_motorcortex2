@@ -404,3 +404,126 @@ def test_schuetzen_und_loesen(tmp_path):
     assert st.festsetzen("05", True) is False
     with pytest.raises(ValueError):
         st.festsetzen("../01", True)
+
+
+# ---- Sprachbefehle -------------------------------------------------------------
+WORT_C = [300, 300, 110, 110]
+
+
+def angelernt(tmp_path, **kw):
+    st = stimmen(tmp_path, **kw)
+    for name, wort in (("komm", WORT_A), ("stopp", WORT_B)):
+        st.befehl_anlernen(name)
+        assert st.horcht
+        for k in range(st.cfg.befehl_n):
+            assert st.lerne(aeusserung(wort, stretch=1.0 + 0.05 * k, seed=10 + k)) == "vorlage"
+        assert st._anlern is None
+    return st
+
+
+def test_befehl_anlernen_und_erkennen(tmp_path):
+    st = angelernt(tmp_path)
+    assert not st.horcht                                       # weder pet noch Anlernen
+    assert sorted(os.listdir(tmp_path / "befehle")) == ["komm_1.wav", "komm_2.wav", "komm_3.wav",
+                                                        "stopp_1.wav", "stopp_2.wav", "stopp_3.wav"]
+    st.befehle_an = True
+    assert st.horcht
+    assert st.lerne(aeusserung(WORT_A, stretch=1.1, seed=30), nachplappern=False, befehle=True) == "befehl"
+    assert st.drain_befehl() == "komm" and st.drain_befehl() is None
+    assert st.lerne(aeusserung(WORT_B, seed=31), nachplappern=False, befehle=True) == "befehl"
+    assert st.drain_befehl() == "stopp"
+    assert st.lerne(aeusserung(WORT_C, seed=32), nachplappern=False, befehle=True) == "kein"
+    assert st.letzter_befehl["erkannt"] is False and st.drain_befehl() is None
+    assert st.kandidaten == []                                 # ohne Nachplappern nichts gelernt
+    # ein Befehl landet nie im Nachplappern
+    assert st.lerne(aeusserung(WORT_A, seed=33), nachplappern=True, befehle=True) == "befehl"
+    assert st.kandidaten == [] and st.ids == ()
+
+
+def test_befehle_nach_neustart_und_loeschen(tmp_path):
+    angelernt(tmp_path)
+    st = stimmen(tmp_path)
+    st.befehle_an = True
+    assert st.horcht and st.befehle_status()["befehle"]["komm"] == 3
+    assert st.lerne(aeusserung(WORT_B, seed=40), nachplappern=False, befehle=True) == "befehl"
+    assert st.drain_befehl() == "stopp"
+    assert st.befehl_loeschen("stopp") and not st.befehl_loeschen("stopp")
+    assert not os.path.exists(tmp_path / "befehle" / "stopp_1.wav")
+    assert st.befehle_status()["befehle"]["stopp"] == 0
+    with pytest.raises(ValueError):
+        st.befehl_anlernen("tanz")
+
+
+def test_befehl_braucht_vorsprung(tmp_path):
+    """Liegen zwei Befehle fast gleich nah, gilt keiner."""
+    st = angelernt(tmp_path, befehl_abstand=1e9)
+    assert st.lerne(aeusserung(WORT_A, seed=50), nachplappern=False, befehle=True) == "kein"
+
+
+def test_befehl_veraltet(tmp_path):
+    uhr = [1000.0]
+    st = stimme.Stimmen(cfg(tmp_path), native=False, clock=lambda: uhr[0])
+    st._bef_neu.append(("komm", 1000.0))
+    uhr[0] += stimme.BEFEHL_ALTER_S + 0.1
+    assert st.drain_befehl() is None
+
+
+def test_anlernen_ohne_aufnahme_behaelt_alte(tmp_path):
+    uhr = [1000.0]
+    st = stimme.Stimmen(cfg(tmp_path), native=False, clock=lambda: uhr[0])
+    st.befehl_anlernen("komm")
+    for k in range(3):
+        st.lerne(aeusserung(WORT_A, seed=60 + k))
+    st.befehl_anlernen("komm")                                 # neu anlernen, es kommt aber nichts
+    uhr[0] += st.cfg.befehl_anlern_s + 1
+    with st._lock:
+        st._anlern_fertig("Zeit um")
+    assert st.befehle_status()["befehle"]["komm"] == 3 and len(st._vorlagen["komm"]) == 3
+    assert st.befehle_status()["ende"]["n"] == 0 and not st.horcht
+
+
+def test_befehle_mitschnitt_ohne_nachplappern(tmp_path):
+    """Nur Befehle an (keine Person in Sicht): die Ortung reicht Blöcke durch, das Segment trägt die Flags."""
+    st = angelernt(tmp_path)
+    slots = []
+    st._submit = lambda pcm: slots.append((pcm, st.aufnahme, st.befehle_an))
+    st.befehle_an = True
+    o = Ortung(Config.neutral().ortung, native=False)
+    o.horcher = st
+    pcm = np.concatenate([stille(2.0), aeusserung(WORT_A, 1.5), stille(1.0)])
+    blk = o.cfg.block
+    for i in range(len(pcm) // blk):
+        o.feed(pcm[i * blk:(i + 1) * blk], (i + 1) * blk / R)
+    assert len(slots) == 1 and slots[0][1:] == (False, True)
+
+
+def test_befehle_web(tmp_path):
+    import threading
+    import types
+    import urllib.error
+    import urllib.request
+    from xgonav.web import serve
+    st = stimmen(tmp_path)
+    o = types.SimpleNamespace(_want=threading.Event())
+    app = types.SimpleNamespace(cfg=Config.neutral(), stimmen=st, ortung=o, behavior=types.SimpleNamespace(name="idle"))
+    srv = serve(app, "127.0.0.1", 0, 5)
+    basis = "http://127.0.0.1:%d" % srv.server_address[1]
+
+    def req(pfad, post=True):
+        try:
+            r = urllib.request.Request(basis + pfad, data=b"" if post else None, method="POST" if post else "GET")
+            with urllib.request.urlopen(r, timeout=5) as a:
+                return a.status, json.loads(a.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+    try:
+        assert req("/befehl/anlernen?name=komm")[0] == 409          # Ortung aus
+        o._want.set()
+        assert req("/befehl/anlernen?name=tanz")[0] == 400
+        assert req("/befehl/anlernen?name=komm") == (200, {"ok": True})
+        code, d = req("/befehle", post=False)
+        assert code == 200 and d["anlernen"]["name"] == "komm" and d["ortung"] and d["befehle"]["komm"] == 0
+        assert req("/befehl/loeschen?name=komm")[0] == 404
+    finally:
+        srv.shutdown()
+        st.close()

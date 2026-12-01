@@ -246,6 +246,16 @@ def serve(app: App, host: str, port: int, fps: int, render_cpus=None) -> Threadi
                 return self._send(200, json.dumps(body).encode())
             if u.path == "/floornet":
                 return self._send(200, json.dumps(app.floornet_info()).encode())
+            if u.path == "/befehle":
+                # Sprachbefehle (Kachel „Samples“): Vorlagen je Befehl, Anlernen, zuletzt erkannt
+                st = getattr(app, "stimmen", None)
+                if st is None:
+                    return self._send(404, b'{"error":"keine Stimmproben (Ortung/Stimme aus)"}')
+                o = getattr(app, "ortung", None)
+                body = {**st.befehle_status(),
+                        "ortung": bool(o is not None and o._want.is_set()),
+                        "modus": app.behavior.name}
+                return self._send(200, json.dumps(body).encode())
             if u.path == "/gesicht":
                 g = getattr(app, "gesichter", None)
                 body = g.status() if g is not None else {"on": False}
@@ -385,6 +395,24 @@ def serve(app: App, host: str, port: int, fps: int, render_cpus=None) -> Threadi
                 except ValueError as e:
                     return self._send(400, json.dumps({"error": str(e)}).encode())
                 return self._send(200, json.dumps({"ok": True, "name": nn, "ersetzt": ersetzt}).encode())
+            if u.path in ("/befehl/anlernen", "/befehl/loeschen"):
+                st = getattr(app, "stimmen", None)
+                if st is None:
+                    return self._send(404, b'{"error":"keine Stimmproben (Ortung/Stimme aus)"}')
+                name = q.get("name", [""])[0]
+                try:
+                    if u.path == "/befehl/loeschen":
+                        if not st.befehl_loeschen(name):
+                            return self._send(404, b'{"error":"keine Vorlagen"}')
+                    else:
+                        o = getattr(app, "ortung", None)
+                        if o is None or not o._want.is_set():
+                            return self._send(409, json.dumps(
+                                {"error": "Ortung aus: nur in den Modi %s" % ", ".join(app.cfg.ortung.modes)}).encode())
+                        st.befehl_anlernen(name)
+                except ValueError as e:
+                    return self._send(400, json.dumps({"error": str(e)}).encode())
+                return self._send(200, b'{"ok":true}')
             if u.path in ("/stimme/spielen", "/stimme/loeschen", "/stimme/fest"):
                 # Stimmproben aus der Kachel „Samples“: Abspielen über Emotions.sound (die Ortung hört dann weg)
                 st = getattr(app, "stimmen", None)

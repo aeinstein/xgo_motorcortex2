@@ -64,6 +64,21 @@ The pet learns phrases it hears repeatedly and parrots them back, filtered to so
 | Cost | per 21 ms block only while capturing: a few comparisons and keeping the block; per utterance C++ core `native/stimmfast.cpp` in thread `stimme` (CM4: 3 s features ≈ 21 ms before the pitch check, DTW ≈ 2 ms per sample); filter once per confirmation (≈ 6 ms per s). numpy fallback equal to rounding (1e-13). Nothing in the frame loop |
 | Tools | `python tools/stimme.py sittich in.wav out.wav [--set speed=1.8]`, `vergleich a.wav b.wav …` (distance table), `lernen *.wav` (whole flow in a temp dir), `strom long.wav [--aus dir]` (cut a long 48 kHz stereo recording like on the Rider, distance table; record in mode `manual`: `arecord -D hw:CARD=wm8960soundcard,DEV=0 -f S16_LE -r 48000 -c 2 -d 120 x.wav`) |
 
+## Voice commands (`xgonav/stimme.py`, mode `pet`)
+
+Stage 1 (2026-12-01): speaker-dependent keyword matching against own templates, same features and DTW as the voice samples. Unit tests only, not tried on the Rider; `befehl_dist` is an estimate.
+
+| Item | Value |
+|---|---|
+| Commands | fixed list `stimme.BEFEHLE`: `komm`, `stopp`, `platz`, `auf`, `heim`; the spoken word is whatever was trained |
+| Training | card **Samples** → *Learn* (`POST a=befehl_anlernen&name=…` → xgonav `POST /befehl/anlernen`, only while sound location runs: modes `[ortung] modes`): the next `befehl_n` 3 utterances that pass the voiced check within `befehl_anlern_s` 30 s become the templates; none → old templates stay. ✕ deletes them (`a=befehl_loeschen`) |
+| Listening | in `pet` always once templates exist (`Stimmen.befehle_an`, also without a person in view); utterances captured only for commands are never parroted or learned |
+| Match | per command the smallest DTW distance over its templates; recognised if ≤ `befehl_dist` 7.0 and the next other command ≥ `befehl_abstand` 1.0 further; recognised utterances do not go into parroting. Pet takes it within `BEFEHL_ALTER_S` 3 s |
+| Actions (`PetBrain._befehl`) | `komm`: person in view → task `kommen` (same budget/floor checks), none → search like being called (`_hear_call`); `stopp`: end task, stand; `platz`: set down (state `ab` → `nap`), stays down until `auf`; `auf`: only from its own lying (`nap`/`lugen`/`warnen`, i.e. after `platz` or a faint) and only if the nap checks pass (nobody moved or lifted it, IMU/wheels/state known, battery); never after a fall or being set down from outside; `heim`: to the start like after a search (needs start image). Not possible → `doubt`. For `BEFEHL_TAUB_S` 3 s after a command sound reports are ignored (otherwise it turns towards the speaker) |
+| Files | `[stimme] dir`/`befehle/<command>_<k>.wav` (16 kHz raw) |
+| Web | `GET /befehle` (templates per command, training state, last attempt with distance and runner-up); pet info `befehle`, `befehl`, `platz`; status `ortung.stimme.befehle` |
+| Cost | in `pet` the VAD runs on every block (a few comparisons, as while parroting); per utterance features + DTW against ≤ 5 × 3 templates in thread `stimme` (CM4 ≈ 2 ms each, ~30 ms total). Nothing in the frame loop |
+
 ## Mixer state (as found, not changed)
 
 | Control | Value |

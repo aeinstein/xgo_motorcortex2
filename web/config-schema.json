@@ -4296,6 +4296,36 @@
        "typ": "float",
        "default": -3.0,
        "hilfe": ""
+      },
+      {
+       "key": "befehle",
+       "typ": "bool",
+       "default": true,
+       "hilfe": "Sprachbefehle im Modus pet (Nutzer 2026-12-01, Stufe 1: eigene Vorlagen, MFCC + DTW wie oben): je Befehl (stimme.BEFEHLE) befehl_n Aufnahmen des Sprechers, im Web angelernt (befehle/<Befehl>_<k>.wav, 16 kHz roh). Hört in pet dauernd mit, sobald es Vorlagen gibt (auch ohne Person in Sicht). Erkannt: kleinster DTW-Abstand über die Vorlagen <= befehl_dist und der nächste andere Befehl mindestens befehl_abstand weiter weg. Geschätzt aus den Messungen zu match_dist (derselbe Satz 5,1-8,2, andere ab 8,8), am Rider nicht gemessen."
+      },
+      {
+       "key": "befehl_dist",
+       "typ": "float",
+       "default": 7.0,
+       "hilfe": ""
+      },
+      {
+       "key": "befehl_abstand",
+       "typ": "float",
+       "default": 1.0,
+       "hilfe": ""
+      },
+      {
+       "key": "befehl_n",
+       "typ": "int",
+       "default": 3,
+       "hilfe": "Aufnahmen je Befehl beim Anlernen"
+      },
+      {
+       "key": "befehl_anlern_s",
+       "typ": "float",
+       "default": 30.0,
+       "hilfe": "so lange wartet das Anlernen auf die Aufnahmen"
       }
      ]
     }

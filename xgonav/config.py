@@ -1268,6 +1268,16 @@ class StimmeCfg:
     vibrato_ms: float = 0.3
     drive: float = 2.0
     peak_db: float = -3.0
+    # Sprachbefehle im Modus pet (Nutzer 2026-12-01, Stufe 1: eigene Vorlagen, MFCC + DTW wie oben): je Befehl
+    # (stimme.BEFEHLE) befehl_n Aufnahmen des Sprechers, im Web angelernt (befehle/<Befehl>_<k>.wav, 16 kHz roh).
+    # Hört in pet dauernd mit, sobald es Vorlagen gibt (auch ohne Person in Sicht). Erkannt: kleinster DTW-Abstand
+    # über die Vorlagen <= befehl_dist und der nächste andere Befehl mindestens befehl_abstand weiter weg.
+    # Geschätzt aus den Messungen zu match_dist (derselbe Satz 5,1-8,2, andere ab 8,8), am Rider nicht gemessen.
+    befehle: bool = True
+    befehl_dist: float = 7.0
+    befehl_abstand: float = 1.0
+    befehl_n: int = 3                  # Aufnahmen je Befehl beim Anlernen
+    befehl_anlern_s: float = 30.0      # so lange wartet das Anlernen auf die Aufnahmen
 
 
 @dataclass

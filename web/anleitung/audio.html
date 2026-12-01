@@ -1095,6 +1095,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#voice-commands-xgonavstimmepy-mode-pet" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Voice commands (xgonav/stimme.py, mode pet)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#mixer-state-as-found-not-changed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1366,6 +1377,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#voice-commands-xgonavstimmepy-mode-pet" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Voice commands (xgonav/stimme.py, mode pet)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#mixer-state-as-found-not-changed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1580,6 +1602,50 @@ Intercom with the browser (mode manual, 8 kHz mono both ways, <code>plughw:CARD=
 <tr>
 <td>Tools</td>
 <td><code>python tools/stimme.py sittich in.wav out.wav [--set speed=1.8]</code>, <code>vergleich a.wav b.wav …</code> (distance table), <code>lernen *.wav</code> (whole flow in a temp dir), <code>strom long.wav [--aus dir]</code> (cut a long 48 kHz stereo recording like on the Rider, distance table; record in mode <code>manual</code>: <code>arecord -D hw:CARD=wm8960soundcard,DEV=0 -f S16_LE -r 48000 -c 2 -d 120 x.wav</code>)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="voice-commands-xgonavstimmepy-mode-pet">Voice commands (<code>xgonav/stimme.py</code>, mode <code>pet</code>)<a class="headerlink" href="#voice-commands-xgonavstimmepy-mode-pet" title="Permanent link">&para;</a></h2>
+<p>Stage 1 (2026-12-01): speaker-dependent keyword matching against own templates, same features and DTW as the voice samples. Unit tests only, not tried on the Rider; <code>befehl_dist</code> is an estimate.</p>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Commands</td>
+<td>fixed list <code>stimme.BEFEHLE</code>: <code>komm</code>, <code>stopp</code>, <code>platz</code>, <code>auf</code>, <code>heim</code>; the spoken word is whatever was trained</td>
+</tr>
+<tr>
+<td>Training</td>
+<td>card <strong>Samples</strong> → <em>Learn</em> (<code>POST a=befehl_anlernen&amp;name=…</code> → xgonav <code>POST /befehl/anlernen</code>, only while sound location runs: modes <code>[ortung] modes</code>): the next <code>befehl_n</code> 3 utterances that pass the voiced check within <code>befehl_anlern_s</code> 30 s become the templates; none → old templates stay. ✕ deletes them (<code>a=befehl_loeschen</code>)</td>
+</tr>
+<tr>
+<td>Listening</td>
+<td>in <code>pet</code> always once templates exist (<code>Stimmen.befehle_an</code>, also without a person in view); utterances captured only for commands are never parroted or learned</td>
+</tr>
+<tr>
+<td>Match</td>
+<td>per command the smallest DTW distance over its templates; recognised if ≤ <code>befehl_dist</code> 7.0 and the next other command ≥ <code>befehl_abstand</code> 1.0 further; recognised utterances do not go into parroting. Pet takes it within <code>BEFEHL_ALTER_S</code> 3 s</td>
+</tr>
+<tr>
+<td>Actions (<code>PetBrain._befehl</code>)</td>
+<td><code>komm</code>: person in view → task <code>kommen</code> (same budget/floor checks), none → search like being called (<code>_hear_call</code>); <code>stopp</code>: end task, stand; <code>platz</code>: set down (state <code>ab</code> → <code>nap</code>), stays down until <code>auf</code>; <code>auf</code>: only from its own lying (<code>nap</code>/<code>lugen</code>/<code>warnen</code>, i.e. after <code>platz</code> or a faint) and only if the nap checks pass (nobody moved or lifted it, IMU/wheels/state known, battery); never after a fall or being set down from outside; <code>heim</code>: to the start like after a search (needs start image). Not possible → <code>doubt</code>. For <code>BEFEHL_TAUB_S</code> 3 s after a command sound reports are ignored (otherwise it turns towards the speaker)</td>
+</tr>
+<tr>
+<td>Files</td>
+<td><code>[stimme] dir</code>/<code>befehle/&lt;command&gt;_&lt;k&gt;.wav</code> (16 kHz raw)</td>
+</tr>
+<tr>
+<td>Web</td>
+<td><code>GET /befehle</code> (templates per command, training state, last attempt with distance and runner-up); pet info <code>befehle</code>, <code>befehl</code>, <code>platz</code>; status <code>ortung.stimme.befehle</code></td>
+</tr>
+<tr>
+<td>Cost</td>
+<td>in <code>pet</code> the VAD runs on every block (a few comparisons, as while parroting); per utterance features + DTW against ≤ 5 × 3 templates in thread <code>stimme</code> (CM4 ≈ 2 ms each, ~30 ms total). Nothing in the frame loop</td>
 </tr>
 </tbody>
 </table>
