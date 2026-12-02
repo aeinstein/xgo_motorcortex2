@@ -1077,12 +1077,15 @@ class PetCfg:
     parrot_delay_s: float = 0.2        # Nutzer 2026-11-19: 0,8 dauerte zu lang (mit Nachlauf 0,6 s ~1,5 s)
     parrot_listen_s: float = 3.0
     # Folgen (Nutzer 2026-11-22): Sieht er eine Person, folgt er ihr mit genau der Routine des Modus follow
-    # (behaviors.Follow: behavior.follow_dist_m, Tempo, rückwärts bis backup_v, Höhen, verloren zur letzten Stelle
+    # (behaviors.Follow: behavior.follow_dist_m, Tempo, Höhen, verloren zur letzten Stelle
     # und umschauen), ohne Vertrauensschwelle; follow_m je Mal (0 = aus, -1 = ohne Grenze), sonst Bedingungen wie
     # jede pet-Fahrt. Meldet follow „warte“, ist er wieder pet; neu folgen frühestens nach follow_repeat_s.
+    # Nutzer 2026-12-02: in pet nie rückwärts (er weicht nicht, wenn man ihn streichelt); zu einem erkannten
+    # Gesicht (Name am Track) kommt er bis follow_bekannt_m heran statt behavior.follow_dist_m.
     # Liegt oder sitzt sie (Box breiter als hoch): nicht folgen, hinschauen, Vertrauen, alle wide_babble_s brabbeln.
     follow: bool = True
     follow_m: float = -1.0
+    follow_bekannt_m: float = 0.5      # Abstand zu einem erkannten Gesicht (geschätzt, nicht gefahren)
     follow_repeat_s: float = 3.0
     wide_babble_s: float = 6.0
     # Suche nach einer verschwundenen Person ohne Erfolg: zum Start (true) oder dort bleiben und horchen (false,

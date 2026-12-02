@@ -315,6 +315,7 @@ class Servo:
 
     def __init__(self, cfg: BehaviorCfg, rcfg: RobotCfg, want_dist: float):
         self.cfg, self.rcfg, self.want = cfg, rcfg, want_dist
+        self.rueck = True             # zu nah: zurücksetzen (pet schaltet das ab: er weicht nicht, wenn man ihn streichelt)
         self._prev_err: float | None = None
         self._derr = 0.0
         self._dist: float | None = None
@@ -388,7 +389,7 @@ class Servo:
             # Vorsteuerung: mit der Geschwindigkeit des Ziels mitfahren (nur wenn nicht zu nah)
             if e > -self.cfg.dist_deadband:
                 v += self.cfg.ff_dist * max(0.0, self._ddot) / self.rcfg.vx_limit
-        v = clamp(v, -self.rcfg.v_of(self.cfg.backup_v), self.rcfg.max_v)
+        v = clamp(v, -self.rcfg.v_of(self.cfg.backup_v) if self.rueck else 0.0, self.rcfg.max_v)
         # erst ausrichten, dann fahren
         if v > 0:
             v *= clamp(1.0 - abs(err) / math.radians(25), 0.0, 1.0)

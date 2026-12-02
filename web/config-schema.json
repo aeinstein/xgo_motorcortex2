@@ -3465,13 +3465,19 @@
        "key": "follow",
        "typ": "bool",
        "default": true,
-       "hilfe": "Folgen (Nutzer 2026-11-22): Sieht er eine Person, folgt er ihr mit genau der Routine des Modus follow (behaviors.Follow: behavior.follow_dist_m, Tempo, rückwärts bis backup_v, Höhen, verloren zur letzten Stelle und umschauen), ohne Vertrauensschwelle; follow_m je Mal (0 = aus, -1 = ohne Grenze), sonst Bedingungen wie jede pet-Fahrt. Meldet follow „warte“, ist er wieder pet; neu folgen frühestens nach follow_repeat_s. Liegt oder sitzt sie (Box breiter als hoch): nicht folgen, hinschauen, Vertrauen, alle wide_babble_s brabbeln."
+       "hilfe": "Folgen (Nutzer 2026-11-22): Sieht er eine Person, folgt er ihr mit genau der Routine des Modus follow (behaviors.Follow: behavior.follow_dist_m, Tempo, Höhen, verloren zur letzten Stelle und umschauen), ohne Vertrauensschwelle; follow_m je Mal (0 = aus, -1 = ohne Grenze), sonst Bedingungen wie jede pet-Fahrt. Meldet follow „warte“, ist er wieder pet; neu folgen frühestens nach follow_repeat_s. Nutzer 2026-12-02: in pet nie rückwärts (er weicht nicht, wenn man ihn streichelt); zu einem erkannten Gesicht (Name am Track) kommt er bis follow_bekannt_m heran statt behavior.follow_dist_m. Liegt oder sitzt sie (Box breiter als hoch): nicht folgen, hinschauen, Vertrauen, alle wide_babble_s brabbeln."
       },
       {
        "key": "follow_m",
        "typ": "float",
        "default": -1.0,
        "hilfe": ""
+      },
+      {
+       "key": "follow_bekannt_m",
+       "typ": "float",
+       "default": 0.5,
+       "hilfe": "Abstand zu einem erkannten Gesicht (geschätzt, nicht gefahren)"
       },
       {
        "key": "follow_repeat_s",

@@ -2875,9 +2875,14 @@ Sounds: <code>sound</code> true, <code>sound_dir</code> <code>/opt/xgonav/sounds
 <td>the same after the search for a vanished person; false: stays there and listens</td>
 </tr>
 <tr>
+<td><code>follow_bekannt_m</code></td>
+<td>0.5</td>
+<td>distance to a recognised face (name on the track) instead of <code>behavior.follow_dist_m</code>; estimated, not driven</td>
+</tr>
+<tr>
 <td><code>follow</code>, <code>follow_m</code>, <code>follow_repeat_s</code></td>
 <td>true, −1 = no limit, 3</td>
-<td>any person in view (not lying/sitting) → exactly the routine of mode <code>follow</code> (<code>behaviors.Follow</code>: <code>behavior.follow_dist_m</code>, speed, backwards up to <code>backup_v</code>, heights, search at the last place); follow waits → pet again; lockout from the end (2026-11-22; <code>follow_trust</code>, <code>follow_dist_m</code>, <code>follow_start_m</code>, <code>follow_hold_s</code>, <code>follow_settle_s</code>, <code>follow_block_s</code>, <code>follow_lost_s</code> removed, warning)</td>
+<td>any person in view (not lying/sitting) → the routine of mode <code>follow</code> (<code>behaviors.Follow</code>: <code>behavior.follow_dist_m</code>, speed, heights, search at the last place) but never backwards (2026-12-02: does not back off when stroked); follow waits → pet again; lockout from the end (2026-11-22; <code>follow_trust</code>, <code>follow_dist_m</code>, <code>follow_start_m</code>, <code>follow_hold_s</code>, <code>follow_settle_s</code>, <code>follow_block_s</code>, <code>follow_lost_s</code> removed, warning)</td>
 </tr>
 <tr>
 <td><code>wide_babble_s</code></td>

@@ -1283,9 +1283,10 @@ def test_breite_person_kein_folgen_vertrauen_brabbeln():
     assert b.task == "folgen"
 
 
-def test_pet_folgt_mit_follow_routine_auch_rueckwaerts():
-    """Pet fährt die Aufgabe folgen mit behaviors.Follow: Abstand behavior.follow_dist_m, rückwärts bei zu nah;
-    breite Personen sieht follow nicht; follow wartet -> Aufgabe endet."""
+def test_pet_folgt_mit_follow_routine_nie_rueckwaerts():
+    """Pet fährt die Aufgabe folgen mit behaviors.Follow: Abstand behavior.follow_dist_m, zu nah bleibt er stehen
+    (Nutzer 2026-12-02: nicht zurückweichen, wenn man ihn streichelt); breite Personen sieht follow nicht;
+    follow wartet -> Aufgabe endet."""
     from xgonav.behaviors import Follow
     cfg = Config.neutral()
     p = Pet(cfg.behavior, cfg.robot, dataclasses.replace(cfg.pet, follow_m=-1.0), seed=1, hcfg=cfg.home)
@@ -1302,7 +1303,9 @@ def test_pet_folgt_mit_follow_routine_auch_rueckwaerts():
         c = p._folgen(w)
         vs.append(c.v)
     assert isinstance(p.follow_drive, Follow) and c.status.startswith("verfolge")
-    assert min(vs) == pytest.approx(-cfg.robot.v_of(cfg.behavior.backup_v))   # zu nah: setzt zurück wie follow
+    assert min(vs) == 0.0 and max(vs) == 0.0                   # zu nah: bleibt stehen, setzt nicht zurück
+    assert p.follow_drive.servo.want == cfg.behavior.follow_dist_m
+    assert Follow(cfg.behavior, cfg.robot, "person").servo.rueck   # Modus follow setzt weiter zurück
     breit = Track("person", 320, 400, 300, 120, 0.9, 1.0)
     w = World(t=1.0, dt=0.05, W=640, H=480, hfov=1.6, ego=None, tracks=[breit], free=None, balancing=True,
               yaw=0.0, cmd_v=0.0, geo=geo)
@@ -1731,3 +1734,30 @@ def test_befehl_schlaf_gaehnt_dann_ruhemodus():
     assert b.state == "aus" and not b._platz
     lauf(b, t + 0.05, t + SCHLAF_GAEHN_S + 0.2)
     assert b.want_ruhe == SCHLAF_GRUND
+
+
+def test_pet_kommt_zu_erkanntem_gesicht_naeher():
+    """Erkanntes Gesicht (Name am Track): Abstand [pet] follow_bekannt_m statt behavior.follow_dist_m; in 0,7 m
+    fährt er zu ihr hin, zu einer Unbekannten in 0,7 m bleibt er stehen."""
+    cfg = Config.neutral()
+    geo = CamGeometry(640, 480, 91.8)
+    y2 = next(y for y in range(479, 240, -1) if geo.ground_dist(float(y), 0.0) >= 0.7)
+    assert cfg.pet.follow_bekannt_m + cfg.behavior.dist_deadband < 0.7 < cfg.behavior.follow_dist_m
+
+    def lauf(who):
+        p = Pet(cfg.behavior, cfg.robot, dataclasses.replace(cfg.pet, follow_m=-1.0), seed=1, hcfg=cfg.home)
+        tr = Track("person", 320, y2 - 150, 100, 300, 0.9, 0.0)
+        tr.who = who
+        p.brain.task = "folgen"
+        vs = []
+        for i in range(20):
+            tr.t_seen = 0.05 * i
+            w = World(t=0.05 * i, dt=0.05, W=640, H=480, hfov=1.6, ego=None, tracks=[tr], free=None,
+                      balancing=True, yaw=0.0, cmd_v=0.0, geo=geo)
+            vs.append(p._folgen(w).v)
+        return p, vs
+
+    p, vs = lauf("kerk")
+    assert p.follow_drive.servo.want == cfg.pet.follow_bekannt_m and max(vs) > 0.0 and min(vs) >= 0.0
+    p, vs = lauf(None)
+    assert p.follow_drive.servo.want == cfg.behavior.follow_dist_m and max(vs) == 0.0 and min(vs) == 0.0

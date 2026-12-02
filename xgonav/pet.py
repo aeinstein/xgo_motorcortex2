@@ -2447,10 +2447,12 @@ class Pet(Behavior):
         self.f.set_path(res.path)
 
     def _folgen(self, w: World) -> Command | None:
-        """Aufgabe folgen des Gehirns mit behaviors.Follow fahren, genau wie im Modus follow: Abstand
-        behavior.follow_dist_m, Tempo, Rückwärts bis backup_v, Höhen, verloren zur letzten Stelle und umschauen
-        (Nutzer 2026-11-22). Liegende/sitzende Personen sieht follow nicht (die übernimmt das Gehirn). Meldet
-        follow „warte“ (oder sucht ohne Karte länger als search_timeout_s), endet die Aufgabe."""
+        """Aufgabe folgen des Gehirns mit behaviors.Follow fahren wie im Modus follow: Abstand
+        behavior.follow_dist_m, Tempo, Höhen, verloren zur letzten Stelle und umschauen (Nutzer 2026-11-22).
+        Anders als follow (Nutzer 2026-12-02): nie rückwärts (kommt sie näher, um ihn zu streicheln, bleibt er
+        stehen), und zu einem erkannten Gesicht kommt er bis [pet] follow_bekannt_m heran. Liegende/sitzende
+        Personen sieht follow nicht (die übernimmt das Gehirn). Meldet follow „warte“ (oder sucht ohne Karte
+        länger als search_timeout_s), endet die Aufgabe."""
         b = self.brain
         if b.task != "folgen":
             if self.follow_drive is not None:
@@ -2460,8 +2462,12 @@ class Pet(Behavior):
             return None
         if self.follow_drive is None:
             self.follow_drive = Follow(self.cfg, self.rcfg, "person", hcfg=self.h, seek=True)
+            self.follow_drive.servo.rueck = False
             self.f.clear()
         fd = self.follow_drive
+        ziel = next((t for t in w.tracks if t.id == fd.target), None)
+        bekannt = ziel is not None and getattr(ziel, "who", None)
+        fd.servo.want = min(self.pcfg.follow_bekannt_m, self.cfg.follow_dist_m) if bekannt else self.cfg.follow_dist_m
         tracks = [t for t in w.tracks if not (t.cls == "person" and _wide(t))]
         c = fd.step(replace(w, tracks=tracks) if len(tracks) != len(w.tracks) else w)
         if fd.phase == "warten" or (fd.phase == "" and fd.search_start is not None
