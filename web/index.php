@@ -3130,7 +3130,8 @@ function suche(pkt, x) {
 // Liniendiagramm. serien: [{name, farbe, pkt: [[t, y], …]}]; o: von, bis, ymin, ymax, minSpanne,
 // einheit, luecke (ms, größere Abstände unterbrechen die Linie), xText(t), xs (Abstand der Zeitstriche,
 // ms; ab bis rückwärts, wenn anker gesetzt, sonst auf Vielfache), nk (Nachkommastellen),
-// rechts {serien, einheit, minSpanne, nk} (zweite y-Achse rechts, Bereich aus den sichtbaren Werten)
+// symmetrisch (0 in der Mitte, Bereich ±größter Betrag), rechts {serien, einheit, minSpanne, nk} (zweite y-Achse
+// rechts, Bereich aus den sichtbaren Werten)
 function linien(cv, serien, o) {
   const dpr = window.devicePixelRatio || 1, B = cv.clientWidth, H = Number(cv.dataset.h);
   if (!B) return;
@@ -3143,7 +3144,7 @@ function linien(cv, serien, o) {
   // o.rechts = {serien, einheit, minSpanne, nk}: zweite y-Achse rechts mit eigenem Bereich
   const ra = o.rechts, L = 38, R = ra ? 42 : 8, O = 6, U = 18, w = B - L - R, h = H - O - U;
   // y-Bereich: fest oder aus den sichtbaren Werten, mindestens minSpanne
-  const bereich = (ss, ymin, ymax, minSpanne) => {
+  const bereich = (ss, ymin, ymax, minSpanne, sym) => {
     let lo = ymin ?? Infinity, hi = ymax ?? -Infinity;
     if (ymin == null || ymax == null)
       for (const s of ss) for (let i = suche(s.pkt, o.von); i < s.pkt.length; i++) {
@@ -3152,6 +3153,7 @@ function linien(cv, serien, o) {
         if (ymax == null && y > hi) hi = y;
       }
     if (!isFinite(lo) || !isFinite(hi)) { lo = 0; hi = 1; }
+    if (sym) { const m = Math.max(Math.abs(lo), Math.abs(hi)); lo = -m; hi = m; }   // 0 in der Mitte
     const fehlt = (minSpanne || 0) - (hi - lo);
     if (fehlt > 0) { if (ymin == null) lo -= fehlt / 2; if (ymax == null) hi += fehlt / 2; }
     const st = schritt(hi - lo || 1, h < 80 ? 2 : 3);
@@ -3159,7 +3161,7 @@ function linien(cv, serien, o) {
     if (ymax == null) hi = Math.ceil(hi / st) * st;
     return [lo, hi, st];
   };
-  const [lo, hi, st] = bereich(serien, o.ymin, o.ymax, o.minSpanne);
+  const [lo, hi, st] = bereich(serien, o.ymin, o.ymax, o.minSpanne, o.symmetrisch);
   const X = t => L + (t - o.von) / (o.bis - o.von) * w, Y = y => O + (hi - y) / (hi - lo || 1) * h;
   const [rlo, rhi, rst] = ra ? bereich(ra.serien, null, null, ra.minSpanne) : [0, 1, 1];
   const YR = y => O + (rhi - y) / (rhi - rlo || 1) * h;
@@ -3248,7 +3250,7 @@ function lageVerlaufZeichnen() {
   const links = [{name: tr('Roll'), farbe: FARBEN[0], pkt: reihe(1)}, {name: tr('Nick'), farbe: FARBEN[1], pkt: reihe(2)}];
   const rechts = [{name: tr('Gier (rechts)'), farbe: FARBEN[2], pkt: reihe(3)}];
   legende('l-lagev', links.concat(rechts), '°', 1);
-  linien($('d-lagev'), links, {von: bis - LAGE_VERLAUF_MS, bis, einheit: '°', minSpanne: 4, luecke: 1500, nk: 1,
+  linien($('d-lagev'), links, {von: bis - LAGE_VERLAUF_MS, bis, einheit: '°', minSpanne: 4, symmetrisch: true, luecke: 1500, nk: 1,
                                xs: 2000, anker: true, xText: t => Math.round((t - bis) / 1000) + ' s',
                                rechts: {serien: rechts, einheit: '°', minSpanne: 20, nk: 1}});
 }
