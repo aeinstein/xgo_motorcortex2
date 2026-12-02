@@ -1739,14 +1739,14 @@
       {
        "key": "fest_n",
        "typ": "int",
-       "default": 5,
-       "hilfe": "fest nach so vielen Sichtungen"
+       "default": 8,
+       "hilfe": "fest nach so vielen Sichtungen von verschiedenen Standorten (5 cm / 5° Abstand)"
       },
       {
-       "key": "fest_weg_m",
+       "key": "fest_basis_m",
        "typ": "float",
-       "default": 0.2,
-       "hilfe": "und so viel Weg seit der ersten"
+       "default": 0.5,
+       "hilfe": "und so viel Abstand zwischen diesen Standorten (bis dahin mittelt die Lage)"
       },
       {
        "key": "durch_m",

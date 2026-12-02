@@ -1410,8 +1410,8 @@ class LinienCfg:
     tor_deg: float = 8.0               # Zuordnung Stück -> Linie: Winkel höchstens
     tor_m: float = 0.25                # Abstand quer höchstens
     overlap_m: float = 0.2             # Überlappung längs mindestens
-    fest_n: int = 5                    # fest nach so vielen Sichtungen
-    fest_weg_m: float = 0.2            # und so viel Weg seit der ersten
+    fest_n: int = 8                    # fest nach so vielen Sichtungen von verschiedenen Standorten (5 cm / 5° Abstand)
+    fest_basis_m: float = 0.5          # und so viel Abstand zwischen diesen Standorten (bis dahin mittelt die Lage)
     durch_m: float = 0.4               # Freistrahl so weit hinter einem Fach: Fach wird abgebaut (Tür, Möbel)
     max_linien: int = 400
 

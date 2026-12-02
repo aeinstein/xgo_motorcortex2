@@ -6,8 +6,10 @@ Je Beobachtung (im Thread der Raumkarte, nie in der Bildschleife):
      Bild starr, gemischte Bilder ergäben ein dickes Band.
   B. Zuordnen: Jedes Stück sucht seine feste Linie (Winkel, Abstand quer, Überlappung längs, gleiche Sichtseite).
      Stufe 1 ([linien] enabled) protokolliert nur Restwinkel und Restabstand je Paar; die Pose bleibt.
-  C. Pflegen: Ungematchte Stücke sammeln sich in Kandidaten; fest wird eine Linie ab min_len_m, fest_n Sichtungen
-     und fest_weg_m Weg. Feste Linien bewegen sich nicht mehr (sonst wandert der Anker mit der Drift), sie wachsen
+  C. Pflegen: Ungematchte Stücke sammeln sich in Kandidaten. Ein Kandidat mittelt seine Lage aus allen Sichtungen
+     von verschiedenen Standorten (SICHT_M / SICHT_DEG weiter als die letzte); fest wird er ab min_len_m, fest_n
+     solchen Sichtungen und fest_basis_m Abstand zwischen den Standorten (eine Linie aus wenigen Bildern von einer
+     Stelle lag bis 4° schief: 15 cm nach 2 m, Fahrt 20261202-171146). Feste Linien bewegen sich nicht mehr (sonst wandert der Anker mit der Drift), sie wachsen
      nur längs. Belegt ist eine Linie nur dort, wo Wand gesehen wurde (Fächer von 5 cm): Türen bleiben offen;
      schaut ein Freistrahl durch ein Fach oder fährt der Rider hindurch, wird es geräumt.
 
@@ -29,7 +31,9 @@ from .mathe import to_world
 FACH = 0.05            # Länge eines Belegungsfachs längs der Linie (m)
 BEL_MAX = 8            # Sättigung der Belegung je Fach
 KAND_ALT_S = 30.0      # Kandidaten ohne Sichtung verfallen
-KAND_STUECKE = 40      # so viele Stücke merkt sich ein Kandidat
+KAND_STUECKE = 200     # so viele Stücke merkt sich ein Kandidat (nur für die Belegung beim Festmachen)
+SICHT_M = 0.05         # eine Sichtung zählt und geht in die Lage ein, wenn der Standort so weit von der letzten liegt
+SICHT_DEG = 5.0        # oder der Kurs so weit gedreht ist (sonst bestimmt langes Stehen die Lage)
 NAH_M = 0.5            # Überlappung: so weit über das belegte Ende hinaus gilt ein Stück noch als dieselbe Linie
 WACHS_M = 4.0          # eine Sichtung verlängert eine Linie höchstens so weit
 DURCH_FAHR_M = 0.2     # Durchfahren räumt die Fächer so weit um die Stelle
@@ -135,33 +139,43 @@ def _abw(x, y, pre, a: int, b: int) -> float:
 
 class Linie:
     """Eine Wandlinie im Karten-KS. Ursprung (ox, oy), Richtung (tx, ty), Normale (nx, ny) zur Sichtseite.
-    Kandidat: Stücke gesammelt, Lage aus ihnen neu gerechnet. Fest: Lage eingefroren, bel = Belegung je Fach ab
-    s0 (m längs ab Ursprung)."""
-    __slots__ = ("ox", "oy", "tx", "ty", "nx", "ny", "s0", "bel", "fest", "sicht", "weg0", "t_zuletzt", "teile",
-                 "smin", "smax")
+    Kandidat: Lage aus den Momenten aller gezählten Sichtungen (nach Länge gewichtet), teile nur für die Belegung
+    beim Festmachen. Fest: Lage eingefroren, bel = Belegung je Fach ab s0 (m längs ab Ursprung)."""
+    __slots__ = ("ox", "oy", "tx", "ty", "nx", "ny", "s0", "bel", "fest", "sicht", "t_zuletzt", "teile",
+                 "smin", "smax", "mom", "ea", "eb", "ort", "box", "t_sicht")
 
-    def __init__(self, st: Stueck, rx: float, ry: float, weg: float, t: float):
+    def __init__(self, st: Stueck, rx: float, ry: float, th: float, t: float):
         self.teile = [(st.ax, st.ay, st.bx, st.by)]
         self.fest = False
         self.sicht = 1
-        self.weg0 = weg
-        self.t_zuletzt = t
+        self.t_zuletzt = self.t_sicht = t
         self.bel = None
         self.s0 = 0.0
         self.nx = self.ny = 0.0
+        self.mom = [0.0] * 6                       # Summen w, w·x, w·y, w·x², w·x·y, w·y²
+        self.ea, self.eb = (st.ax, st.ay), (st.bx, st.by)      # äußerste Punkte längs
+        self.ort = (rx, ry, th)                    # Standort der letzten gezählten Sichtung
+        self.box = [rx, ry, rx, ry]                # Rahmen um die Standorte der gezählten Sichtungen
+        self._summe(st)
         self._lage(rx, ry)
+        self._spanne(st)
+
+    def _summe(self, st: Stueck) -> None:
+        w = math.hypot(st.bx - st.ax, st.by - st.ay)
+        m = self.mom
+        for x, y in ((st.ax, st.ay), (st.bx, st.by), (0.5 * (st.ax + st.bx), 0.5 * (st.ay + st.by))):
+            m[0] += w
+            m[1] += w * x
+            m[2] += w * y
+            m[3] += w * x * x
+            m[4] += w * x * y
+            m[5] += w * y * y
 
     def _lage(self, rx: float | None = None, ry: float | None = None) -> None:
-        """Lage aus den gesammelten Stücken (Endpunkte und Mitte, nach Länge gewichtet)."""
-        p = np.asarray(self.teile, float)
-        ln = np.hypot(p[:, 2] - p[:, 0], p[:, 3] - p[:, 1])
-        w = np.concatenate((ln, ln, ln))
-        px = np.concatenate((p[:, 0], p[:, 2], 0.5 * (p[:, 0] + p[:, 2])))
-        py = np.concatenate((p[:, 1], p[:, 3], 0.5 * (p[:, 1] + p[:, 3])))
-        sw = float(w.sum())
-        mx, my = float((w * px).sum() / sw), float((w * py).sum() / sw)
-        dx, dy = px - mx, py - my
-        th = 0.5 * math.atan2(2.0 * float((w * dx * dy).sum()), float((w * (dx * dx - dy * dy)).sum()))
+        """Lage aus den Momenten (Endpunkte und Mitte jedes gezählten Stücks, nach Länge gewichtet)."""
+        sw, swx, swy, sxx, sxy, syy = self.mom
+        mx, my = swx / sw, swy / sw
+        th = 0.5 * math.atan2(2.0 * (sxy / sw - mx * my), (sxx / sw - mx * mx) - (syy / sw - my * my))
         tx, ty = math.cos(th), math.sin(th)
         nx, ny = -ty, tx
         if rx is not None:                         # Normale zeigt zur Seite, von der die Wand gesehen wird
@@ -170,19 +184,39 @@ class Linie:
         elif nx * self.nx + ny * self.ny < 0:
             nx, ny = -nx, -ny
         self.ox, self.oy, self.tx, self.ty, self.nx, self.ny = mx, my, tx, ty, nx, ny
-        s = np.concatenate(((p[:, 0] - mx) * tx + (p[:, 1] - my) * ty, (p[:, 2] - mx) * tx + (p[:, 3] - my) * ty))
-        self.smin, self.smax = float(s.min()), float(s.max())
 
-    def dazu(self, st: Stueck, t: float) -> None:
-        self.sicht += 1
+    def _spanne(self, st: Stueck) -> None:
+        """Spanne längs aus den bisherigen äußersten Punkten und dem neuen Stück (in der aktuellen Lage)."""
+        pk = (self.ea, self.eb, (st.ax, st.ay), (st.bx, st.by))
+        s = [(x - self.ox) * self.tx + (y - self.oy) * self.ty for x, y in pk]
+        i, j = s.index(min(s)), s.index(max(s))
+        self.ea, self.eb, self.smin, self.smax = pk[i], pk[j], s[i], s[j]
+
+    def basis(self) -> float:
+        """Abstand der Standorte, von denen die Linie gezählt gesehen wurde (Diagonale ihres Rahmens, m)."""
+        return math.hypot(self.box[2] - self.box[0], self.box[3] - self.box[1])
+
+    def dazu(self, st: Stueck, t: float, rx: float = 0.0, ry: float = 0.0, th: float = 0.0) -> None:
         self.t_zuletzt = t
         if self.fest:
+            self.sicht += 1
             self.belegen(st)
             return
         self.teile.append((st.ax, st.ay, st.bx, st.by))
         if len(self.teile) > KAND_STUECKE:
             del self.teile[0]
-        self._lage()
+        ox, oy, oth = self.ort
+        neu = (math.hypot(rx - ox, ry - oy) >= SICHT_M
+               or abs((th - oth + math.pi) % (2.0 * math.pi) - math.pi) >= math.radians(SICHT_DEG))
+        if neu or t == self.t_sicht:               # zweites Stück desselben Bildes gehört zur selben Sichtung
+            if neu:
+                self.sicht += 1
+                self.ort, self.t_sicht = (rx, ry, th), t
+                b = self.box
+                b[0], b[1], b[2], b[3] = min(b[0], rx), min(b[1], ry), max(b[2], rx), max(b[3], ry)
+            self._summe(st)
+            self._lage()
+        self._spanne(st)
 
     def festmachen(self) -> None:
         """Lage einfrieren, Belegung aus den gesammelten Stücken."""
@@ -351,13 +385,13 @@ class Wandlinien:
                 k, _, _ = self._zuordnen(w, fx, fy, kand, Pk)
                 if k >= 0:
                     l = kand[k]
-                    l.dazu(w, t)
+                    l.dazu(w, t, fx, fy, th)
                     if (l.smax - l.smin >= cfg.min_len_m and l.sicht >= cfg.fest_n
-                            and self.weg - l.weg0 >= cfg.fest_weg_m):
+                            and l.basis() >= cfg.fest_basis_m):
                         l.festmachen()
                         self._par = None
                 elif k == -1 and len(self.linien) < cfg.max_linien:
-                    self.linien.append(Linie(w, fx, fy, self.weg, t))
+                    self.linien.append(Linie(w, fx, fy, th, t))
                 self._bild_alt = True
             if pflegen:
                 self._durchsicht(fx, fy, th, bear, free_len, ok)
@@ -488,7 +522,7 @@ class Wandlinien:
             for k, p in enumerate(par):
                 l = Linie.__new__(Linie)
                 l.ox, l.oy, l.tx, l.ty, l.nx, l.ny, l.s0 = (float(v) for v in p[:7])
-                l.sicht, l.fest, l.weg0, l.t_zuletzt, l.teile = int(p[7]), True, 0.0, 0.0, []
+                l.sicht, l.fest, l.t_zuletzt, l.teile = int(p[7]), True, 0.0, []
                 l.bel = bel[int(off[k]):int(off[k + 1])].copy()
                 l._enden()
                 self.linien.append(l)

@@ -363,7 +363,7 @@ All keys with comments: `PetCfg` in `xgonav/config.py`.
 | `seg_min_m` / `seg_min_pts` | 0.30 / 8 | piece of a single image: minimum length, rays |
 | `gap_m` | 0.15 | larger step between neighbouring points splits a piece |
 | `tor_deg` / `tor_m` / `overlap_m` | 8 / 0.25 / 0.2 | matching piece → line: angle, offset, overlap |
-| `fest_n` / `fest_weg_m` | 5 / 0.2 | fixed after this many sightings and this much travel |
+| `fest_n` / `fest_basis_m` | 8 / 0.5 | fixed after this many sightings from different standpoints (5 cm / 5° apart) spanning this distance |
 | `durch_m` | 0.4 | free ray this far behind a bin removes it |
 | `max_linien` | 400 | upper limit |
 

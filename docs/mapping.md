@@ -194,7 +194,7 @@ room-map thread, per observation, before the observation is entered.
 |---|---|
 | pieces | hits of one image up to `range_m`, ordered by bearing; split at non-hits, gaps > `gap_m` and at the point of largest deviation (`tol_m`); piece ≥ `seg_min_m`, ≥ `seg_min_pts` rays; no pooling over images |
 | match | fixed line with angle ≤ `tor_deg`, offset ≤ `tor_m`, overlap ≥ `overlap_m`, seen from the same side; two lines nearly equally close: piece unused (`mehrdeutig`) |
-| candidate → fixed | length ≥ `min_len_m`, `fest_n` sightings, `fest_weg_m` travelled since the first; a fixed line never moves, it only grows along itself |
+| candidate → fixed | length ≥ `min_len_m`, `fest_n` sightings from different standpoints (≥ 5 cm or 5° apart) spanning `fest_basis_m`; until then its position is the mean of all counted sightings. A fixed line never moves, it only grows along itself. Before 2026-12-02 (5 sightings, 0.2 m travelled): one line of drive 20261202-171146 was fixed ~4° off, 15 cm after 2 m |
 | occupancy | 5 cm bins along the line, set only where wall was seen (doors stay open) |
 | clearing | free ray reaching > `durch_m` behind a bin, or the rider driving through: bin removed |
 | candidates | dropped after 30 s without sighting, not saved |
@@ -203,7 +203,11 @@ room-map thread, per observation, before the observation is entered.
   `paare`, `mehrdeutig`, `rest_deg` / `rest_cm` (mean, rms of piece vs. line), `ms`, `ms_max`.
 - Saved in the map file (`lin_par`, `lin_bel`, `lin_off`, `lin_v`); maps without these keys load with no lines.
 - Simulator 2026-12-02 (`explore 60 --scene zwei`): 10 fixed lines, 20 m, residual −0.5° mean / 2.8° rms,
-  −0.3 cm / 6 cm; 0.74 ms per observation on the PC (Python). Cost on the CM4 not measured.
+  −0.3 cm / 6 cm; 0.74 ms per observation on the PC (Python). CM4: 7.9 ms per observation in Python (too slow, C++ needed).
+- Recorded drive 20261202-171146 (explore, `lens_roll_deg` 0.85), replayed on the PC: 15 fixed lines, 28 m, residual
+  +0.7° mean / 4.0° rms, +3.5 cm / 8.5 cm; frontal −1 cm, sideways and oblique +5 cm (pieces closer than the line;
+  cause open). Stable against shifting the pose time by ±40 ms (+3.8…+4.4 cm); with the earlier rule the same shift
+  changed the mean from +4.8 to +1.4 cm.
 - Gate before stage 2: the line angle depends on roll and pitch (camera 0.128 m high: frontal wall at 1 m ≈ 7.8° per
   1° roll error); the mean residual angle on recorded drives decides.
 
