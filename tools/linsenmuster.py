@@ -3,7 +3,7 @@
 SVG und HP-GL.
 
   python tools/linsenmuster.py muster/                 # linsenmuster_A0.{pdf,svg,plt}, linsenmuster_A1.{…}
-  python tools/linsenmuster.py muster/ --stift 0.5 --linie 2 --vorschau
+  python tools/linsenmuster.py muster/ --stift 0.35 --linie 2 --vorschau
 
 Aufbau (mm, Ursprung = Blattmitte): Raster 50 mm über das ganze Blatt, außen Zwischenlinien 25 mm, in den vier
 Ecken 12,5 mm (dort verzeichnet die Linse am meisten). Alle Kreuzungen liegen auf einem 12,5-mm-Gitter. Jede
@@ -130,7 +130,7 @@ def rasterlinien(g: dict) -> list[tuple[bool, float, float, float, int]]:
     return out
 
 
-def muster(fmt: str, rand: float = 15.0, stift: float = 0.35, linie: float = 3.0, datum: str = "") -> tuple[list, dict]:
+def muster(fmt: str, rand: float = 15.0, stift: float = 0.5, linie: float = 3.0, datum: str = "") -> tuple[list, dict]:
     """Polylinien (mm, Ursprung Blattmitte, y nach oben) und die Maße."""
     g = geometrie(fmt, rand, linie)
     faktor = {0: 5.0 / 3.0, 4: 1.0, 2: 2.0 / 3.0, 1: 0.5}
@@ -156,24 +156,24 @@ def muster(fmt: str, rand: float = 15.0, stift: float = 0.35, linie: float = 3.0
             p = k * 100.0
             if k == 0 or abs(p) >= gp:
                 continue
-            h = 2.5 if abs(p) >= b25 else 4.0
+            h = 3.0 if abs(p) >= b25 else 5.0
             s = "%d mm" % p
             z += text(s, p + 5.0, 6.0, h) if j == 0 else text(s, 6.0, p + 5.0, h)
     # Raster-Einheiten, Rahmenmaß, Titel
-    z += text("RASTER 50 mm", -97.0, -30.0, 3.0)
+    z += text("RASTER 50 mm", -97.0, -30.0, 4.0)
     for sx, sy in ((1, 1), (-1, -1)):
         x0 = g["b25"][0] if sx > 0 else -g["b25"][0] - 25.0
         y0 = 25.0 if sy > 0 else -50.0
         if g["b25"][0] < g["gx"]:
-            z += text("25 mm", x0 + 4.0, y0 + 10.0, 2.5)
-        x1 = g["b12"][0] if sx > 0 else -g["b12"][0] - FEIN
-        y1 = g["b12"][1] if sy > 0 else -g["b12"][1] - FEIN
+            z += text("25 mm", x0 + 4.0, y0 + 10.0, 3.5)
+        x1 = g["b12"][0] - 25.0 if sx > 0 else -g["b12"][0]          # im 25-mm-Feld neben der Eckzone
+        y1 = g["b12"][1] if sy > 0 else -g["b12"][1] - 25.0
         if g["b12"][0] < g["gx"] and g["b12"][1] < g["gy"]:
-            z += text("12,5 mm", x1 + 2.2, y1 + 5.0, 1.3)
-    z += text("LINSE " + fmt, -97.0, -75.0, 4.0)
-    z += text(datum or datetime.date.today().isoformat(), -97.0, -88.0, 3.0)
-    z += text("RAHMEN", 53.0, -72.0, 3.0)
-    z += text("%d x %d mm" % (2 * g["gx"], 2 * g["gy"]), 53.0, -82.0, 3.0)
+            z += text("12,5 mm", x1 + 3.5, y1 + 10.0, 2.5)
+    z += text("LINSE " + fmt, -97.0, -75.0, 5.0)
+    z += text(datum or datetime.date.today().isoformat(), -97.0, -88.0, 4.0)
+    z += text("RAHMEN", 53.0, -72.0, 4.0)
+    z += text("%d x %d mm" % (2 * g["gx"], 2 * g["gy"]), 53.0, -84.0, 3.5)
     return ordnen(z), g
 
 
@@ -265,7 +265,7 @@ def main() -> int:
     ap.add_argument("ordner")
     ap.add_argument("--format", action="append", choices=sorted(FORMATE), help="Standard: A0 und A1")
     ap.add_argument("--rand", type=float, default=15.0, help="unbedruckter Blattrand (mm)")
-    ap.add_argument("--stift", type=float, default=0.35, help="Strichbreite des Stifts (mm)")
+    ap.add_argument("--stift", type=float, default=0.5, help="Strichbreite des Stifts (mm)")
     ap.add_argument("--linie", type=float, default=3.0, help="Bandbreite der 50-mm-Linien (mm)")
     ap.add_argument("--hpgl-mitte", action="store_true", help="HP-GL-Ursprung in der Blattmitte")
     ap.add_argument("--vorschau", action="store_true", help="zusätzlich PNG (braucht OpenCV)")
