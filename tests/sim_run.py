@@ -9,7 +9,7 @@ Raumkarte zeichnet Wände dicker: eine 25-cm-Lücke blieb so in 4 von 5 Läufen 
 Die Bodengrenze kommt aus der Ground Truth (sim.SimFloorNet statt FloorNet); --phantoms n täuscht Fehlalarme vor.
 --view: 3D-Ansicht in eine Datei (Replay: python tools/sim3d.py lauf.jsonl); --live: 3D-Ansicht im Browser während
 des Laufs (http://localhost:8765/, tools/sim3d.py), bleibt danach offen bis Strg+C."""
-import logging, math, sys, threading, time
+import logging, math, os, sys, threading, time
 sys.path.insert(0, ".")
 import numpy as np
 from xgonav.app import App, render
@@ -236,6 +236,12 @@ def run(mode="follow", secs=25.0, video=None, shake=1.0, quiet=True, imu=False, 
                 **map_quality(gm.lo, gm.res, gm.cfg.l_show, world.scene, (x0, y0, th0), path),
                 "pose_fehler_m": round(math.hypot(ex - world.x, ey - world.y), 3),
                 "kurs_fehler_deg": round(math.degrees((th0 + gm.th - world.th + math.pi) % (2 * math.pi) - math.pi), 1)}
+        if gm.linien is not None:
+            grid["linien"] = gm.linien.info()
+        if os.environ.get("XGONAV_SIM_KARTE"):           # Kartenbild am Ende (mit Wandlinien), nur zum Ansehen
+            import cv2
+            gm.linien is not None and gm.linien._bild_bauen(0.0)
+            cv2.imwrite(os.environ["XGONAV_SIM_KARTE"], gm.render(720, 10.0, (gm.x, gm.y))[0])
     out = {"imu_sync": (app.imu_sync.reliable, app.imu_sync.sign, round(app.imu_sync.offset * 1000), round(app.imu_sync.corr, 2)) if imu else None,
            "collisions": world.collisions, "coll_frames": world.coll_frames,
            "dunkel": {"angst": app.dunkel.n_angst, "licht": app.dunkel.n_licht, "aufgeben": app.dunkel.n_aufgeben, "zonen": app.dunkel.n_zonen,

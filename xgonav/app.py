@@ -185,6 +185,18 @@ class App:
         self.grid_worker = GridWorker(self.gridmap, cfg.cpu.freespace_cpus, save_path=cfg.grid.file,
                                       save_every_s=cfg.grid.save_every_s) \
             if self.gridmap is not None and cfg.grid.threaded else None
+        # Wandlinien ([linien] enabled): rechnen dort, wo die Karte beschrieben wird (wandlinien.py)
+        if self.gridmap is not None and cfg.linien.enabled:
+            from .wandlinien import Wandlinien
+            self.gridmap.linien = Wandlinien(cfg.linien)
+            if cfg.grid.file and os.path.exists(cfg.grid.file):
+                try:
+                    with np.load(cfg.grid.file) as d:
+                        self.gridmap.linien.laden(d)
+                except (OSError, KeyError, ValueError) as e:
+                    log.warning("Wandlinien aus %s nicht geladen: %s", cfg.grid.file, e)
+            log.info("Wandlinien: an (Stufe 1, nur bilden und anzeigen), %d aus der Karte",
+                     self.gridmap.linien.info()["fest"])
         # Laufender Kartenabgleich ([reloc] track): rechnet dort, wo die Karte beschrieben wird
         self.reloc_track = None
         if self.gridmap is not None and cfg.reloc.track:
@@ -1380,6 +1392,9 @@ class App:
                                 if not ok:
                                     vp = False
                             if vp is not False:
+                                if self.gridmap.linien is not None:
+                                    self.gridmap.linien.schritt(self.gridmap, now,
+                                                                vp if vp is not None else self.gridmap.pose(), view, pd)
                                 self.gridmap.add_freespace(view, pd, vp)
             if self.gridmap is not None:
                 if self.grid_worker is None:
@@ -1469,6 +1484,7 @@ class App:
                                    "reloc": self.cfg.reloc.enabled, "pose_grund": self.pose_grund,
                                    "ms": round(self.grid_worker.ms, 1) if self.grid_worker else None,
                                    "verworfen": self.grid_worker.dropped if self.grid_worker else 0,
+                                   "linien": None if self.gridmap.linien is None else self.gridmap.linien.info(),
                                    "abgleich": None if self.reloc_track is None else {
                                        **self.reloc_track.info(),
                                        "ms_max": round(self.grid_worker.track_ms, 1) if self.grid_worker else None}},

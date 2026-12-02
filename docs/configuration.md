@@ -352,6 +352,21 @@ All keys with comments: `PetCfg` in `xgonav/config.py`.
 | `ref_age_s` / `ref_every_s` | 12 / 10 | while mapping: match against a map state at least this old; new state this often |
 | the rest | | windows, weights, quality limits, global search (`xgonav/config.py`, `RelocCfg`) |
 
+### `[linien]` (wall lines, `xgonav/wandlinien.py`)
+
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled` | `false` | stage 1: form wall lines, draw and log them; changes neither pose nor grid (`docs/mapping.md`) |
+| `range_m` | 1.5 | only hits up to here form lines |
+| `tol_m` | 0.05 | points of a piece lie this close to its line |
+| `min_len_m` | 0.5 | a line can become fixed from this length |
+| `seg_min_m` / `seg_min_pts` | 0.30 / 8 | piece of a single image: minimum length, rays |
+| `gap_m` | 0.15 | larger step between neighbouring points splits a piece |
+| `tor_deg` / `tor_m` / `overlap_m` | 8 / 0.25 / 0.2 | matching piece → line: angle, offset, overlap |
+| `fest_n` / `fest_weg_m` | 5 / 0.2 | fixed after this many sightings and this much travel |
+| `durch_m` | 0.4 | free ray this far behind a bin removes it |
+| `max_linien` | 400 | upper limit |
+
 ### `[startbild]` (start image check, `xgonav/startbild.py`)
 
 | Key | Default | Meaning |

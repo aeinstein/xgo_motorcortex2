@@ -1097,6 +1097,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#linien-wall-lines-xgonavwandlinienpy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        [linien] (wall lines, xgonav/wandlinien.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#startbild-start-image-check-xgonavstartbildpy" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1838,6 +1849,17 @@
     <span class="md-ellipsis">
       
         [reloc] (pose state, map matching)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#linien-wall-lines-xgonavwandlinienpy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        [linien] (wall lines, xgonav/wandlinien.py)
       
     </span>
   </a>
@@ -3359,6 +3381,68 @@ Sounds: <code>sound</code> true, <code>sound_dir</code> <code>/opt/xgonav/sounds
 <td>the rest</td>
 <td></td>
 <td>windows, weights, quality limits, global search (<code>xgonav/config.py</code>, <code>RelocCfg</code>)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="linien-wall-lines-xgonavwandlinienpy"><code>[linien]</code> (wall lines, <code>xgonav/wandlinien.py</code>)<a class="headerlink" href="#linien-wall-lines-xgonavwandlinienpy" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>enabled</code></td>
+<td><code>false</code></td>
+<td>stage 1: form wall lines, draw and log them; changes neither pose nor grid (<code>docs/mapping.md</code>)</td>
+</tr>
+<tr>
+<td><code>range_m</code></td>
+<td>1.5</td>
+<td>only hits up to here form lines</td>
+</tr>
+<tr>
+<td><code>tol_m</code></td>
+<td>0.05</td>
+<td>points of a piece lie this close to its line</td>
+</tr>
+<tr>
+<td><code>min_len_m</code></td>
+<td>0.5</td>
+<td>a line can become fixed from this length</td>
+</tr>
+<tr>
+<td><code>seg_min_m</code> / <code>seg_min_pts</code></td>
+<td>0.30 / 8</td>
+<td>piece of a single image: minimum length, rays</td>
+</tr>
+<tr>
+<td><code>gap_m</code></td>
+<td>0.15</td>
+<td>larger step between neighbouring points splits a piece</td>
+</tr>
+<tr>
+<td><code>tor_deg</code> / <code>tor_m</code> / <code>overlap_m</code></td>
+<td>8 / 0.25 / 0.2</td>
+<td>matching piece → line: angle, offset, overlap</td>
+</tr>
+<tr>
+<td><code>fest_n</code> / <code>fest_weg_m</code></td>
+<td>5 / 0.2</td>
+<td>fixed after this many sightings and this much travel</td>
+</tr>
+<tr>
+<td><code>durch_m</code></td>
+<td>0.4</td>
+<td>free ray this far behind a bin removes it</td>
+</tr>
+<tr>
+<td><code>max_linien</code></td>
+<td>400</td>
+<td>upper limit</td>
 </tr>
 </tbody>
 </table>

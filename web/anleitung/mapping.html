@@ -1088,6 +1088,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#wall-lines-xgonavwandlinienpy-linien-default-off" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Wall lines (xgonav/wandlinien.py, [linien], default off)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#pose-state-reloc-enabled-default-off" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1527,6 +1538,17 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#wall-lines-xgonavwandlinienpy-linien-default-off" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Wall lines (xgonav/wandlinien.py, [linien], default off)
+      
+    </span>
+  </a>
   
 </li>
       
@@ -2123,6 +2145,83 @@ Also <code>waende_10cm</code> (all walls), <code>boden_bekannt</code> (true floo
 With 8 phantom spots (<code>--phantoms 8</code>, two rooms): 0 collisions in 4 runs, 3 complete, 1 ended early and reported an unreached spot.</p>
 <p>2026-11-06, <code>free_range_m</code> 1.1, driven ground passable, <code>avoid_r_m</code> 0.3 (one room, two rooms, with and without 8 phantoms): 12 of 12 to „Karte fertig“, 0 collisions, 142–204 s, 24–36 m, floor known 0.78–0.88, walls 0.77–0.94, occupied precision 0.86–0.94, free outside 0.01–0.07 m².</p>
 <p>Tried and dropped 2026-11-06: weak hits beyond <code>max_range_m</code> (up to 1.75–2.25 m, +0.1–0.2 per image). RiderPi recordings: obstacles in the map 3–13 s earlier (median), little added. Simulator (18 runs): occupied precision 0.64–0.84, and in the two-room scene 7 of 9 runs saw at most 0.69 of the floor, 5 of them about 0.40; 0 collisions.</p>
+<h2 id="wall-lines-xgonavwandlinienpy-linien-default-off">Wall lines (<code>xgonav/wandlinien.py</code>, <code>[linien]</code>, default off)<a class="headerlink" href="#wall-lines-xgonavwandlinienpy-linien-default-off" title="Permanent link">&para;</a></h2>
+<p>Long straight lines from the wall hits, meant as anchors for the pose (user decision 2026-12-02: lines are the truth
+for walls, no right-angle assumption, a correction moves only the pose, tolerance ±5 cm, length ≥ 50 cm). Runs in the
+room-map thread, per observation, before the observation is entered.</p>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Key</th>
+<th>What</th>
+<th>State</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>enabled</code></td>
+<td>form lines, draw them in <code>/map.png</code>, log residuals; pose and grid untouched</td>
+<td>simulator + unit tests, not on the RiderPi</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>pose</code></td>
+<td>track the pose on the lines (point-to-line, no sliding along a wall)</td>
+<td>not built</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>raster</code></td>
+<td>grid cells of walls drawn from the lines</td>
+<td>not built</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>pieces</td>
+<td>hits of one image up to <code>range_m</code>, ordered by bearing; split at non-hits, gaps &gt; <code>gap_m</code> and at the point of largest deviation (<code>tol_m</code>); piece ≥ <code>seg_min_m</code>, ≥ <code>seg_min_pts</code> rays; no pooling over images</td>
+</tr>
+<tr>
+<td>match</td>
+<td>fixed line with angle ≤ <code>tor_deg</code>, offset ≤ <code>tor_m</code>, overlap ≥ <code>overlap_m</code>, seen from the same side; two lines nearly equally close: piece unused (<code>mehrdeutig</code>)</td>
+</tr>
+<tr>
+<td>candidate → fixed</td>
+<td>length ≥ <code>min_len_m</code>, <code>fest_n</code> sightings, <code>fest_weg_m</code> travelled since the first; a fixed line never moves, it only grows along itself</td>
+</tr>
+<tr>
+<td>occupancy</td>
+<td>5 cm bins along the line, set only where wall was seen (doors stay open)</td>
+</tr>
+<tr>
+<td>clearing</td>
+<td>free ray reaching &gt; <code>durch_m</code> behind a bin, or the rider driving through: bin removed</td>
+</tr>
+<tr>
+<td>candidates</td>
+<td>dropped after 30 s without sighting, not saved</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Display: fixed lines magenta, candidates thin violet. <code>/status</code> → <code>grid.linien</code>: <code>fest</code>, <code>kandidaten</code>, <code>laenge_m</code>,
+  <code>paare</code>, <code>mehrdeutig</code>, <code>rest_deg</code> / <code>rest_cm</code> (mean, rms of piece vs. line), <code>ms</code>, <code>ms_max</code>.</li>
+<li>Saved in the map file (<code>lin_par</code>, <code>lin_bel</code>, <code>lin_off</code>, <code>lin_v</code>); maps without these keys load with no lines.</li>
+<li>Simulator 2026-12-02 (<code>explore 60 --scene zwei</code>): 10 fixed lines, 20 m, residual −0.5° mean / 2.8° rms,
+  −0.3 cm / 6 cm; 0.74 ms per observation on the PC (Python). Cost on the CM4 not measured.</li>
+<li>Gate before stage 2: the line angle depends on roll and pitch (camera 0.128 m high: frontal wall at 1 m ≈ 7.8° per
+  1° roll error); the mean residual angle on recorded drives decides.</li>
+</ul>
 <h2 id="pose-state-reloc-enabled-default-off">Pose state (<code>[reloc] enabled</code>, default off)<a class="headerlink" href="#pose-state-reloc-enabled-default-off" title="Permanent link">&para;</a></h2>
 <p>Built 2026-11-11, simulator and unit tests only; not installed on the Rider.</p>
 <table>

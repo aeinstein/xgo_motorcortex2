@@ -1673,6 +1673,96 @@
      ]
     },
     {
+     "name": "linien",
+     "doc": "",
+     "felder": [
+      {
+       "key": "enabled",
+       "typ": "bool",
+       "default": false,
+       "hilfe": "Wandlinien (wandlinien.py): lange Geraden aus den Wandtreffern als Anker der Pose in der Raumkarte. Rechnet im Thread der Raumkarte, nichts in der Bildschleife. Stufen einzeln schaltbar; aus = alles wie bisher. Stufe 1: Linien bilden, anzeigen, Restwinkel protokollieren (ändert nichts)"
+      },
+      {
+       "key": "range_m",
+       "typ": "float",
+       "default": 1.5,
+       "hilfe": "nur Treffer bis hierhin (entlang des Strahls) bilden Linien"
+      },
+      {
+       "key": "tol_m",
+       "typ": "float",
+       "default": 0.05,
+       "hilfe": "Punkte eines Stücks liegen so nah an seiner Geraden"
+      },
+      {
+       "key": "min_len_m",
+       "typ": "float",
+       "default": 0.5,
+       "hilfe": "ab dieser Länge kann eine Linie fest werden"
+      },
+      {
+       "key": "seg_min_m",
+       "typ": "float",
+       "default": 0.3,
+       "hilfe": "Stück eines einzelnen Bildes: mindestens so lang"
+      },
+      {
+       "key": "seg_min_pts",
+       "typ": "int",
+       "default": 8,
+       "hilfe": "und aus so vielen Strahlen"
+      },
+      {
+       "key": "gap_m",
+       "typ": "float",
+       "default": 0.15,
+       "hilfe": "größerer Abstand zwischen Nachbarpunkten trennt ein Stück"
+      },
+      {
+       "key": "tor_deg",
+       "typ": "float",
+       "default": 8.0,
+       "hilfe": "Zuordnung Stück -> Linie: Winkel höchstens"
+      },
+      {
+       "key": "tor_m",
+       "typ": "float",
+       "default": 0.25,
+       "hilfe": "Abstand quer höchstens"
+      },
+      {
+       "key": "overlap_m",
+       "typ": "float",
+       "default": 0.2,
+       "hilfe": "Überlappung längs mindestens"
+      },
+      {
+       "key": "fest_n",
+       "typ": "int",
+       "default": 5,
+       "hilfe": "fest nach so vielen Sichtungen"
+      },
+      {
+       "key": "fest_weg_m",
+       "typ": "float",
+       "default": 0.2,
+       "hilfe": "und so viel Weg seit der ersten"
+      },
+      {
+       "key": "durch_m",
+       "typ": "float",
+       "default": 0.4,
+       "hilfe": "Freistrahl so weit hinter einem Fach: Fach wird abgebaut (Tür, Möbel)"
+      },
+      {
+       "key": "max_linien",
+       "typ": "int",
+       "default": 400,
+       "hilfe": ""
+      }
+     ]
+    },
+    {
      "name": "startbild",
      "doc": "",
      "felder": [

@@ -1567,6 +1567,16 @@
 <td></td>
 </tr>
 <tr>
+<td><code>python -m pytest -q tests/test_wandlinien.py</code></td>
+<td>wall lines stage 1: pieces (wall, corner, door gap, noise, round object), line becomes fixed and stays, viewing side, clearing, save/load</td>
+<td>&lt;1 s</td>
+</tr>
+<tr>
+<td><code>XGONAV_SIM_KARTE=karte.png python tests/sim_run.py explore 60 --wheels --dyn --rider --scene zwei --set linien.enabled=True</code></td>
+<td>simulator with wall lines: <code>grid.linien</code> in the result, map image with lines</td>
+<td>~1 min</td>
+</tr>
+<tr>
 <td><code>python -m pytest -q tests/test_reloc.py</code></td>
 <td>map matching on synthetic maps: finds the pose, reports "unsure" for identical corners, corridor, too little wall</td>
 <td>&lt;1 s</td>

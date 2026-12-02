@@ -178,6 +178,35 @@ With 8 phantom spots (`--phantoms 8`, two rooms): 0 collisions in 4 runs, 3 comp
 
 Tried and dropped 2026-11-06: weak hits beyond `max_range_m` (up to 1.75–2.25 m, +0.1–0.2 per image). RiderPi recordings: obstacles in the map 3–13 s earlier (median), little added. Simulator (18 runs): occupied precision 0.64–0.84, and in the two-room scene 7 of 9 runs saw at most 0.69 of the floor, 5 of them about 0.40; 0 collisions.
 
+## Wall lines (`xgonav/wandlinien.py`, `[linien]`, default off)
+
+Long straight lines from the wall hits, meant as anchors for the pose (user decision 2026-12-02: lines are the truth
+for walls, no right-angle assumption, a correction moves only the pose, tolerance ±5 cm, length ≥ 50 cm). Runs in the
+room-map thread, per observation, before the observation is entered.
+
+| Stage | Key | What | State |
+|---|---|---|---|
+| 1 | `enabled` | form lines, draw them in `/map.png`, log residuals; pose and grid untouched | simulator + unit tests, not on the RiderPi |
+| 2 | `pose` | track the pose on the lines (point-to-line, no sliding along a wall) | not built |
+| 3 | `raster` | grid cells of walls drawn from the lines | not built |
+
+| Step | Rule |
+|---|---|
+| pieces | hits of one image up to `range_m`, ordered by bearing; split at non-hits, gaps > `gap_m` and at the point of largest deviation (`tol_m`); piece ≥ `seg_min_m`, ≥ `seg_min_pts` rays; no pooling over images |
+| match | fixed line with angle ≤ `tor_deg`, offset ≤ `tor_m`, overlap ≥ `overlap_m`, seen from the same side; two lines nearly equally close: piece unused (`mehrdeutig`) |
+| candidate → fixed | length ≥ `min_len_m`, `fest_n` sightings, `fest_weg_m` travelled since the first; a fixed line never moves, it only grows along itself |
+| occupancy | 5 cm bins along the line, set only where wall was seen (doors stay open) |
+| clearing | free ray reaching > `durch_m` behind a bin, or the rider driving through: bin removed |
+| candidates | dropped after 30 s without sighting, not saved |
+
+- Display: fixed lines magenta, candidates thin violet. `/status` → `grid.linien`: `fest`, `kandidaten`, `laenge_m`,
+  `paare`, `mehrdeutig`, `rest_deg` / `rest_cm` (mean, rms of piece vs. line), `ms`, `ms_max`.
+- Saved in the map file (`lin_par`, `lin_bel`, `lin_off`, `lin_v`); maps without these keys load with no lines.
+- Simulator 2026-12-02 (`explore 60 --scene zwei`): 10 fixed lines, 20 m, residual −0.5° mean / 2.8° rms,
+  −0.3 cm / 6 cm; 0.74 ms per observation on the PC (Python). Cost on the CM4 not measured.
+- Gate before stage 2: the line angle depends on roll and pitch (camera 0.128 m high: frontal wall at 1 m ≈ 7.8° per
+  1° roll error); the mean residual angle on recorded drives decides.
+
 ## Pose state (`[reloc] enabled`, default off)
 
 Built 2026-11-11, simulator and unit tests only; not installed on the Rider.

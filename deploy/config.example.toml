@@ -126,6 +126,11 @@ freespace_cpus = [2, 3]     # Bodenmodell-Thread: neben YOLO ist dort Luft
 scale_left = 1.0080     # 2026-11-19 beide gleich: Räder gegen IMU-Kurs in 66 Rohfahrten ohne Unterschied (Maßband 2026-11-04: 1,0073/1,0087)
 scale_right = 1.0080
 
+[linien]
+# enabled = true         # Stufe 1 der Wandlinien (wandlinien.py): Linien aus den Wandtreffern bilden, in der Karte
+                         # zeichnen, Restwinkel in /status (grid.linien). Ändert weder Pose noch Raster.
+                         # Am RiderPi noch nicht gelaufen.
+
 [reloc]
 # enabled = true         # Pose in der Raumkarte gilt nach Absetzen, Sturz und Neustart als unbekannt: Die Karte wird
                          # dann nicht beschrieben, home/patrol/explore starten nicht, bis der Standort im Web

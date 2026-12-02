@@ -1394,6 +1394,26 @@ class RelocCfg:
     blind_s: float = 2.0               # balancierend so lange ohne frische Raddaten: Pose unbekannt
 
 
+@dataclass
+class LinienCfg:
+    # Wandlinien (wandlinien.py): lange Geraden aus den Wandtreffern als Anker der Pose in der Raumkarte.
+    # Rechnet im Thread der Raumkarte, nichts in der Bildschleife. Stufen einzeln schaltbar; aus = alles wie bisher.
+    enabled: bool = False              # Stufe 1: Linien bilden, anzeigen, Restwinkel protokollieren (ändert nichts)
+    range_m: float = 1.5               # nur Treffer bis hierhin (entlang des Strahls) bilden Linien
+    tol_m: float = 0.05                # Punkte eines Stücks liegen so nah an seiner Geraden
+    min_len_m: float = 0.5             # ab dieser Länge kann eine Linie fest werden
+    seg_min_m: float = 0.30            # Stück eines einzelnen Bildes: mindestens so lang
+    seg_min_pts: int = 8               # und aus so vielen Strahlen
+    gap_m: float = 0.15                # größerer Abstand zwischen Nachbarpunkten trennt ein Stück
+    tor_deg: float = 8.0               # Zuordnung Stück -> Linie: Winkel höchstens
+    tor_m: float = 0.25                # Abstand quer höchstens
+    overlap_m: float = 0.2             # Überlappung längs mindestens
+    fest_n: int = 5                    # fest nach so vielen Sichtungen
+    fest_weg_m: float = 0.2            # und so viel Weg seit der ersten
+    durch_m: float = 0.4               # Freistrahl so weit hinter einem Fach: Fach wird abgebaut (Tür, Möbel)
+    max_linien: int = 400
+
+
 _log = logging.getLogger(__name__)
 
 # Schlüssel, die es nicht mehr gibt: in einer alten config.toml Warnung statt KeyError (der Dienst startet weiter).
@@ -1466,6 +1486,7 @@ class Config:
     odom: OdomCfg = field(default_factory=OdomCfg)
     grid: GridCfg = field(default_factory=GridCfg)
     reloc: RelocCfg = field(default_factory=RelocCfg)
+    linien: LinienCfg = field(default_factory=LinienCfg)
     home: HomeCfg = field(default_factory=HomeCfg)
     startbild: StartbildCfg = field(default_factory=StartbildCfg)
     explore: ExploreCfg = field(default_factory=ExploreCfg)

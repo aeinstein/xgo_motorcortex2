@@ -83,6 +83,7 @@ class GridMap:
             log.info("Raumkarte: C++-Kern %s", fastlib.PATH)
         self.backend = "c++" if self._lib is not None else "python"
         self._nav = navfast.lib() if getattr(cfg, "native", False) else None   # wall_dist (native/navfast.cpp)
+        self.linien = None                  # wandlinien.Wandlinien ([linien] enabled), von App gesetzt
         self.reset()
 
     def reset(self) -> None:
@@ -112,6 +113,8 @@ class GridMap:
             self.brems = np.zeros((0, 3), np.float64)
             self._saved_key = None                               # (updates, start) beim letzten Speichern
             self._saved_t = time.monotonic()
+        if self.linien is not None:
+            self.linien.reset()
 
     def _reset_confirm(self) -> None:
         """Bestätigung aus zwei Abständen (confirm_dr_m): je Zelle kleinste/größte Entfernung, aus der sie
@@ -188,6 +191,8 @@ class GridMap:
             map_id, locked = self.map_id, self.locked
             extra = {} if self.conf is None else {"rmin": self.rmin.astype(np.float16),
                                                   "rmax": self.rmax.astype(np.float16), "conf": self.conf.copy()}
+        if self.linien is not None:
+            extra.update(self.linien.zustand())
         tmp = path + ".tmp"
         try:
             with open(tmp, "wb") as f:
@@ -240,6 +245,8 @@ class GridMap:
                         gross(d["conf"].astype(bool), False)) if "conf" in d.files else None
                 if k:
                     log.info("Raumkarte %s: %d Zellen mittig in %d übernommen", path, n, self.n)
+                if self.linien is not None:              # Karten ohne Linien (älter): leer, sie entstehen neu
+                    self.linien.laden(d)
         except (OSError, KeyError, ValueError) as e:
             log.warning("Raumkarte %s nicht geladen: %s", path, e)
             return False
@@ -668,6 +675,7 @@ class GridMap:
             route, loop, zones = list(self.route), self.route_loop, list(self.zones)
             dark = list(self.dark_zones)
             pose_ok = self.pose_ok
+        lin = self.linien.bild if self.linien is not None else None
         n_px = max(1, int(round(view_m / self.res)))                   # Zellen je Bildkante
         k = px / n_px
         mx, my = center if center is not None else (x, y)
@@ -692,6 +700,11 @@ class GridMap:
             return (int(round((n_px / 2 - (ay - my) / self.res) * k)),
                     int(round((n_px / 2 - (ax - mx) / self.res) * k)))
 
+        if lin is not None:
+            # Wandlinien: feste magenta, Kandidaten dünn violett (nur Anzeige, auf Anfrage)
+            for seg, farbe, dicke in ((lin[1], (200, 120, 160), 1), (lin[0], (200, 0, 200), 2)):
+                for x1, y1, x2, y2 in seg:
+                    cv2.line(img, to_px(x1, y1), to_px(x2, y2), farbe, dicke, cv2.LINE_AA)
         if len(path) > 1:
             cv2.polylines(img, [np.array([to_px(a, b) for a, b in path], np.int32)], False, (60, 170, 60), 2)
         if len(plan) > 1:
@@ -809,6 +822,9 @@ class GridWorker:
                 self.track_ms = max(0.98 * self.track_ms, (t1 - t0) * 1000)   # Spitze, klingt langsam ab
                 t0 = t1
             if pose is not None:
+                if self.grid.linien is not None:          # Wandlinien: misst ihre Zeit selbst (info)
+                    self.grid.linien.schritt(self.grid, t, pose, fs, pd)
+                    t0 = time.perf_counter()
                 self.grid.add_freespace(fs, pd, pose)
             ms = (time.perf_counter() - t0) * 1000
             self.ms = 0.8 * self.ms + 0.2 * ms if self.ms else ms
