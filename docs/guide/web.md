@@ -52,7 +52,7 @@
 | Item | Meaning |
 |---|---|
 | 3D model | CAD model rotated by IMU roll, pitch, yaw; wheels turn with the encoders; drag to orbit, double-click resets |
-| History | roll and pitch (left axis), yaw unwrapped (right axis), last 10 s, updated with every IMU packet |
+| History | roll and pitch (left axis, 0° centred), yaw (right axis, −180..+180°), last 10 s, updated with every IMU packet |
 | Camera height | vertical slider: body height, shown as camera height in mm |
 | Roll | roll setpoint −20..20° |
 | ⚖ Re-level | levelling pulse after standing up (icon next to the roll 0 button) |

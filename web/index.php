@@ -588,7 +588,7 @@ input.vertrauen{width:4.5em}
       <span class="w" id="roll-w">0°</span><span class="knopfpaar"><button onclick="rollNull()" title="Roll auf 0°">0</button><button class="ausrichten" onclick="ausrichten()" aria-label="Neu ausrichten" title="Neu ausrichten: Roll auf 0° und die Beine 3 s nivellieren (nur wenn er steht)">⚖</button></span>
     </div>
     <div class="legende" id="l-lage" title="Gier 0° = Kurs beim Start des ESP32; + = links. Roll + = rechts tief, Nick + = vorn tief"></div>
-    <div class="unter">Verlauf, 10 s (Gier fortlaufend, rechte Achse)</div>
+    <div class="unter">Verlauf, 10 s (Gier ±180°, rechte Achse)</div>
     <canvas class="diag" id="d-lagev" data-h="140" role="img" aria-label="Verlauf von Roll, Nick und Gier"></canvas>
     <div class="legende" id="l-lagev"></div>
     <details class="hilfe" data-i18n-html="hilfe-lage"><summary>Kamerahöhe, Roll, Aufstehen und Absetzen</summary>
@@ -979,7 +979,7 @@ const EN = {
   'Rider wirklich herunterfahren?': 'Really shut down the Rider?',
   'Kern ': 'Core ', '↓ empfangen': '↓ received', '↑ gesendet': '↑ sent', ' · Qualität ': ' · quality ', 'Pegel': 'Level',
   ' · Last ': ' · load ', 'Nick': 'Pitch', 'Gier': 'Yaw', 'keine IMU-Daten': 'no IMU data',
-  'Gier (rechts)': 'Yaw (right)', 'Verlauf, 10 s (Gier fortlaufend, rechte Achse)': 'History, 10 s (yaw unwrapped, right axis)',
+  'Gier (rechts)': 'Yaw (right)', 'Verlauf, 10 s (Gier ±180°, rechte Achse)': 'History, 10 s (yaw ±180°, right axis)',
   'Verlauf von Roll, Nick und Gier': 'History of roll, pitch and yaw',
   // Einstellungen
   'Zahl erwartet': 'number expected', 'ganze Zahl erwartet': 'integer expected', 'Typ unbekannt': 'unknown type',
@@ -3130,8 +3130,9 @@ function suche(pkt, x) {
 // Liniendiagramm. serien: [{name, farbe, pkt: [[t, y], …]}]; o: von, bis, ymin, ymax, minSpanne,
 // einheit, luecke (ms, größere Abstände unterbrechen die Linie), xText(t), xs (Abstand der Zeitstriche,
 // ms; ab bis rückwärts, wenn anker gesetzt, sonst auf Vielfache), nk (Nachkommastellen),
-// symmetrisch (0 in der Mitte, Bereich ±größter Betrag), rechts {serien, einheit, minSpanne, nk} (zweite y-Achse
-// rechts, Bereich aus den sichtbaren Werten)
+// symmetrisch (0 in der Mitte, Bereich ±größter Betrag), rechts {serien, einheit, minSpanne, nk, ymin, ymax,
+// schritt} (zweite y-Achse rechts, Bereich fest oder aus den sichtbaren Werten); Serie mit sprung: Linie bei
+// größerem Wertsprung unterbrechen (gewickelte Winkel)
 function linien(cv, serien, o) {
   const dpr = window.devicePixelRatio || 1, B = cv.clientWidth, H = Number(cv.dataset.h);
   if (!B) return;
@@ -3144,7 +3145,7 @@ function linien(cv, serien, o) {
   // o.rechts = {serien, einheit, minSpanne, nk}: zweite y-Achse rechts mit eigenem Bereich
   const ra = o.rechts, L = 38, R = ra ? 42 : 8, O = 6, U = 18, w = B - L - R, h = H - O - U;
   // y-Bereich: fest oder aus den sichtbaren Werten, mindestens minSpanne
-  const bereich = (ss, ymin, ymax, minSpanne, sym) => {
+  const bereich = (ss, ymin, ymax, minSpanne, sym, fest) => {
     let lo = ymin ?? Infinity, hi = ymax ?? -Infinity;
     if (ymin == null || ymax == null)
       for (const s of ss) for (let i = suche(s.pkt, o.von); i < s.pkt.length; i++) {
@@ -3156,14 +3157,14 @@ function linien(cv, serien, o) {
     if (sym) { const m = Math.max(Math.abs(lo), Math.abs(hi)); lo = -m; hi = m; }   // 0 in der Mitte
     const fehlt = (minSpanne || 0) - (hi - lo);
     if (fehlt > 0) { if (ymin == null) lo -= fehlt / 2; if (ymax == null) hi += fehlt / 2; }
-    const st = schritt(hi - lo || 1, h < 80 ? 2 : 3);
+    const st = fest || schritt(hi - lo || 1, h < 80 ? 2 : 3);
     if (ymin == null) lo = Math.floor(lo / st) * st;
     if (ymax == null) hi = Math.ceil(hi / st) * st;
     return [lo, hi, st];
   };
   const [lo, hi, st] = bereich(serien, o.ymin, o.ymax, o.minSpanne, o.symmetrisch);
   const X = t => L + (t - o.von) / (o.bis - o.von) * w, Y = y => O + (hi - y) / (hi - lo || 1) * h;
-  const [rlo, rhi, rst] = ra ? bereich(ra.serien, null, null, ra.minSpanne) : [0, 1, 1];
+  const [rlo, rhi, rst] = ra ? bereich(ra.serien, ra.ymin, ra.ymax, ra.minSpanne, false, ra.schritt) : [0, 1, 1];
   const YR = y => O + (rhi - y) / (rhi - rlo || 1) * h;
   const css = getComputedStyle(document.body);
   g.font = '11px system-ui,sans-serif';
@@ -3197,11 +3198,11 @@ function linien(cv, serien, o) {
     .concat(ra ? ra.serien.map(s => [s, YR, ra.nk ?? o.nk ?? 1, ra.einheit || '']) : []);
   for (const [s, Ys] of alle) {
     g.strokeStyle = s.farbe; g.beginPath();
-    let tv = null;
+    let tv = null, yv = null;
     for (let i = Math.max(0, suche(s.pkt, o.von) - 1); i < s.pkt.length; i++) {
       const [t, y] = s.pkt[i];
-      if (tv == null || t - tv > o.luecke) g.moveTo(X(t), Ys(y)); else g.lineTo(X(t), Ys(y));
-      tv = t;
+      if (tv == null || t - tv > o.luecke || (s.sprung && Math.abs(y - yv) > s.sprung)) g.moveTo(X(t), Ys(y)); else g.lineTo(X(t), Ys(y));
+      tv = t; yv = y;
     }
     g.stroke();
   }
@@ -3240,7 +3241,7 @@ function legende(id, serien, einheit, nk = 1) {
            (p ? p[1].toFixed(nk) + einheit : '-') + '</b></span>';
   }).join('');
 }
-// Lage-Verlauf (Karte „Lage“): Roll und Nick links, Gier fortlaufend rechts; Treiberzeit, gezeichnet bei jedem
+// Lage-Verlauf (Karte „Lage“): Roll und Nick links, Gier rechts (±180°, gewickelt); Treiberzeit, gezeichnet bei jedem
 // Live-Paket (alle 0,3 s balancierend, 1 s sonst) und beim Fadenkreuz, nicht im Abspieltakt des 3D-Modells
 const LAGE_VERLAUF_MS = 10e3;
 function lageVerlaufZeichnen() {
@@ -3248,11 +3249,12 @@ function lageVerlaufZeichnen() {
   const bis = lage.length ? lage[lage.length - 1][0] : 0;
   const reihe = k => lage.map(p => [p[0], p[k]]);
   const links = [{name: tr('Roll'), farbe: FARBEN[0], pkt: reihe(1)}, {name: tr('Nick'), farbe: FARBEN[1], pkt: reihe(2)}];
-  const rechts = [{name: tr('Gier (rechts)'), farbe: FARBEN[2], pkt: reihe(3)}];
+  const wickeln = g => ((g + 180) % 360 + 360) % 360 - 180;
+  const rechts = [{name: tr('Gier (rechts)'), farbe: FARBEN[2], sprung: 180, pkt: lage.map(p => [p[0], wickeln(p[3])])}];
   legende('l-lagev', links.concat(rechts), '°', 1);
   linien($('d-lagev'), links, {von: bis - LAGE_VERLAUF_MS, bis, einheit: '°', minSpanne: 4, symmetrisch: true, luecke: 1500, nk: 1,
                                xs: 2000, anker: true, xText: t => Math.round((t - bis) / 1000) + ' s',
-                               rechts: {serien: rechts, einheit: '°', minSpanne: 20, nk: 1}});
+                               rechts: {serien: rechts, einheit: '°', ymin: -180, ymax: 180, schritt: 90, nk: 1}});
 }
 const uhr = t => new Date(t).toLocaleTimeString(LOCALE(), {hour: '2-digit', minute: '2-digit'});
 function verlaufZeichnen() {
