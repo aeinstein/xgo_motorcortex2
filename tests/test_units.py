@@ -4632,6 +4632,40 @@ def test_explore_beschleunigung_halb():
     assert r._a_faktor == 0.5
 
 
+def test_explore_anfahren_voll_fahrt_halb():
+    """explore: aus dem Stand bis zum Ziel accel_faktor, in der Fahrt zusätzlich × fahrt_faktor, auch beim
+    Verzögern; Vollbremsung voll (Nutzer 2026-12-02)."""
+    from xgonav.robot import SimRobot
+    cfg = Config.neutral()
+    c = cfg.robot
+    assert cfg.explore.fahrt_faktor == 0.5
+    r = SimRobot(c)
+    r.vel = True
+    r.state.balancing = True
+    r.a_modus, r.a_fahrt = cfg.explore.accel_faktor, cfg.explore.fahrt_faktor
+    dt = 0.01
+    a0 = c.vel_accel_mps2 * 0.5
+
+    def schritt(ziel):
+        x = r._gen_v.x
+        r._ramp_vel((ziel, 0.0), dt)
+        return abs(r._gen_v.x - x) / dt
+
+    assert schritt(0.2) == pytest.approx(a0)                 # Anfahren aus dem Stand
+    for _ in range(20):
+        assert schritt(0.2) == pytest.approx(a0) or r._gen_v.x == pytest.approx(0.2 * c.vx_limit)
+    while r._gen_v.x < 0.2 * c.vx_limit:
+        schritt(0.2)
+    assert schritt(0.3) == pytest.approx(a0 * 0.5)           # schneller in der Fahrt
+    assert schritt(0.1) == pytest.approx(c.vel_decel_mps2 * 0.25)   # langsamer in der Fahrt
+    r._brake = True
+    assert schritt(0.0) == pytest.approx(c.vel_brake_mps2)   # Vollbremsung voll
+    r._brake = False
+    while r._gen_v.x > 0:
+        schritt(0.0)
+    assert schritt(0.2) == pytest.approx(a0)                 # wieder aus dem Stand
+
+
 def test_pet_beschleunigung_halb():
     """pet: Beschleunigen/Verzögern × pet.accel_faktor (Nutzer 2026-11-28: 50 %), andere Modi voll."""
     from xgonav.app import App

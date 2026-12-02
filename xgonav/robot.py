@@ -149,6 +149,8 @@ class Robot:
         self._tempo = 1.0
         self._pursuit = bool(getattr(cfg, "pursuit", False))
         self.a_modus = 1.0                       # Beschleunigungsfaktor des Verhaltensmodus (App: explore.accel_faktor)
+        self.a_fahrt = 1.0                       # zusätzlich in der Fahrt, nicht beim Anfahren (App: explore.fahrt_faktor)
+        self._anfahrt = False                    # Generator beschleunigt aus dem Stand, bis er das Ziel erreicht
         self.dreh_hand = False                   # Modus manual: Drehrampe manual_alpha/manual_jerk_w statt vel_alpha/vel_jerk_w
         self._p_h_u: int | None = None          # zuletzt von Pursuit geschriebene Höhe (u8), None = keine
         self.cam_h_u8 = (109.4, 0.1126)          # Kamerahöhe mm = a + b·u8 (App setzt [camera] cam_h_u8)
@@ -685,6 +687,7 @@ class Robot:
 
     STRECKE_STUFE_M = 0.005   # Reststrecke im Rahmen auf 5 mm gerundet: sonst jeder Durchlauf ein neuer Rahmen
     STRECKE_NEU_M = 0.10      # Rest wächst um mehr: neues Ziel, sonst bleibt der kleinere
+    ANFAHRT_V = 0.01          # m/s: darunter steht der Generator, Schnellerwerden ist Anfahren (volle Rampe des Modus)
 
     def _ramp_vel(self, target: tuple[float, float], dt: float, kappa: float | None = None,
                   kurs: tuple[float, float] | None = None, strecke: float | None = None) -> None:
@@ -702,8 +705,16 @@ class Robot:
             a, j = c.vel_accel_mps2, c.vel_jerk_mps3          # schneller in derselben Richtung (oder aus dem Stand)
         else:
             a, j = c.vel_decel_mps2, c.vel_jerk_mps3          # langsamer oder Richtungswechsel
-        # Pursuit, explore.accel_faktor; die Vollbremsung nie langsamer (Bremsweg der Bahnprüfung)
-        a *= max(1.0, self._a_faktor) if self._brake and not schneller else self._a_faktor
+        # Pursuit, explore.accel_faktor; die Vollbremsung nie langsamer (Bremsweg der Bahnprüfung). Anfahren aus dem
+        # Stand bis zum Ziel ohne a_fahrt, danach (schneller/langsamer in der Fahrt) × a_fahrt
+        if not schneller or (g.a == 0.0 and abs(g.x) >= self.ANFAHRT_V):   # langsamer oder am Ziel eingerastet
+            self._anfahrt = False
+        elif abs(g.x) < self.ANFAHRT_V:
+            self._anfahrt = True
+        if self._brake and not schneller:
+            a *= max(1.0, self._a_faktor)
+        else:
+            a *= self._a_faktor * (1.0 if self._anfahrt else self.a_fahrt)
         # w_max über vel_limits: vor dem Kursziel-Rahmen schreiben (hier, _send folgt) und während eines Kursziels nie
         # senken: die Firmware klemmt w sofort auf w_max, ein Sprung ohne alpha (Firmware-Sitzung 2026-11-25). Also beim
         # Start nicht unter die laufende Drehrate, danach nur anheben; zurück auf das volle w_max erst nach dem Kursziel.
@@ -811,6 +822,7 @@ class Robot:
         self._kurs = Kurs()
         self._kurs_abs = False
         self._strecke, self._strecke_q = Strecke(), None
+        self._anfahrt = False
         if resend:
             self._frame_sent = None
 

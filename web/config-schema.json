@@ -2103,6 +2103,12 @@
        "hilfe": "Beschleunigen und Verzögern im Fahrrahmen während explore × accel_faktor (Nutzer 2026-11-27: 50 %); die Vollbremsung (Bahnprüfung) bleibt voll."
       },
       {
+       "key": "fahrt_faktor",
+       "typ": "float",
+       "default": 0.5,
+       "hilfe": "In der Fahrt (nach dem Anfahren aus dem Stand) Beschleunigen und Verzögern zusätzlich × fahrt_faktor (Nutzer 2026-12-02: „pendelt, wenn er auch nur ein wenig schneller werden möchte“; aus dem Stand accel_faktor, in der Fahrt 50 % davon = 0,45 m/s², Vollbremsung immer voll)"
+      },
+      {
        "key": "dreh_faktor",
        "typ": "float",
        "default": 0.5,
