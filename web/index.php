@@ -588,6 +588,9 @@ input.vertrauen{width:4.5em}
       <span class="w" id="roll-w">0°</span><span class="knopfpaar"><button onclick="rollNull()" title="Roll auf 0°">0</button><button class="ausrichten" onclick="ausrichten()" aria-label="Neu ausrichten" title="Neu ausrichten: Roll auf 0° und die Beine 3 s nivellieren (nur wenn er steht)">⚖</button></span>
     </div>
     <div class="legende" id="l-lage" title="Gier 0° = Kurs beim Start des ESP32; + = links. Roll + = rechts tief, Nick + = vorn tief"></div>
+    <div class="unter">Verlauf, 10 s (Gier fortlaufend, rechte Achse)</div>
+    <canvas class="diag" id="d-lagev" data-h="140" role="img" aria-label="Verlauf von Roll, Nick und Gier"></canvas>
+    <div class="legende" id="l-lagev"></div>
     <details class="hilfe" data-i18n-html="hilfe-lage"><summary>Kamerahöhe, Roll, Aufstehen und Absetzen</summary>
       <p>Kamerahöhe: Rechenwert der Bodengeometrie aus <code>cam_h_u8</code> (Linsenmitte über Boden, Sollwert u8
         im Tooltip), die Beine brauchen danach etwa 1 s. Der Wert entspricht der Messung mit dem Zollstock
@@ -976,6 +979,8 @@ const EN = {
   'Rider wirklich herunterfahren?': 'Really shut down the Rider?',
   'Kern ': 'Core ', '↓ empfangen': '↓ received', '↑ gesendet': '↑ sent', ' · Qualität ': ' · quality ', 'Pegel': 'Level',
   ' · Last ': ' · load ', 'Nick': 'Pitch', 'Gier': 'Yaw', 'keine IMU-Daten': 'no IMU data',
+  'Gier (rechts)': 'Yaw (right)', 'Verlauf, 10 s (Gier fortlaufend, rechte Achse)': 'History, 10 s (yaw unwrapped, right axis)',
+  'Verlauf von Roll, Nick und Gier': 'History of roll, pitch and yaw',
   // Einstellungen
   'Zahl erwartet': 'number expected', 'ganze Zahl erwartet': 'integer expected', 'Typ unbekannt': 'unknown type',
   'steht in config.toml': 'set in config.toml', 'gesetzt': 'set', 'wird Default': 'becomes default', 'geändert': 'changed',
@@ -2792,7 +2797,7 @@ function karteView(v) {     // Auswahlfeld
 // --- Verlauf: Lage (IMU), CPU je Kern, Akku. Abfrage nur bei offener Karte, Akku immer
 // (aus status()) und im localStorage, damit er ein Neuladen der Seite übersteht.
 const FARBEN = ['#3987e5', '#d95926', '#199e70', '#c98500'];   // Kategorien, dunkel, geprüft (CVD)
-const LAGE_MS = 5e3, CPU_MS = 600e3, AKKU_MS = 120 * 60e3, AKKU_TAKT_MS = 30e3, AKKU_KEY = 'xgonav.akku';
+const LAGE_MS = 10e3, CPU_MS = 600e3, AKKU_MS = 120 * 60e3, AKKU_TAKT_MS = 30e3, AKKU_KEY = 'xgonav.akku';
 const lage = [];            // [t_ms (Treiberzeit), roll, pitch, gier] – Puffer zum Abspielen der 50-Hz-Proben
 const cpu = [];             // [t_ms, [Kern0 %, Kern1 %, …]]
 let imuSeq = 0, cpuVorher = null, cpuZeit = 0, tisVorher = null;
@@ -3124,7 +3129,8 @@ function suche(pkt, x) {
 }
 // Liniendiagramm. serien: [{name, farbe, pkt: [[t, y], …]}]; o: von, bis, ymin, ymax, minSpanne,
 // einheit, luecke (ms, größere Abstände unterbrechen die Linie), xText(t), xs (Abstand der Zeitstriche,
-// ms; ab bis rückwärts, wenn anker gesetzt, sonst auf Vielfache), nk (Nachkommastellen)
+// ms; ab bis rückwärts, wenn anker gesetzt, sonst auf Vielfache), nk (Nachkommastellen),
+// rechts {serien, einheit, minSpanne, nk} (zweite y-Achse rechts, Bereich aus den sichtbaren Werten)
 function linien(cv, serien, o) {
   const dpr = window.devicePixelRatio || 1, B = cv.clientWidth, H = Number(cv.dataset.h);
   if (!B) return;
@@ -3134,22 +3140,29 @@ function linien(cv, serien, o) {
   const g = cv.getContext('2d');
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, B, H);
-  const L = 38, R = 8, O = 6, U = 18, w = B - L - R, h = H - O - U;
+  // o.rechts = {serien, einheit, minSpanne, nk}: zweite y-Achse rechts mit eigenem Bereich
+  const ra = o.rechts, L = 38, R = ra ? 42 : 8, O = 6, U = 18, w = B - L - R, h = H - O - U;
   // y-Bereich: fest oder aus den sichtbaren Werten, mindestens minSpanne
-  let lo = o.ymin ?? Infinity, hi = o.ymax ?? -Infinity;
-  if (o.ymin == null || o.ymax == null)
-    for (const s of serien) for (let i = suche(s.pkt, o.von); i < s.pkt.length; i++) {
-      const y = s.pkt[i][1];
-      if (o.ymin == null && y < lo) lo = y;
-      if (o.ymax == null && y > hi) hi = y;
-    }
-  if (!isFinite(lo) || !isFinite(hi)) { lo = 0; hi = 1; }
-  const fehlt = (o.minSpanne || 0) - (hi - lo);
-  if (fehlt > 0) { if (o.ymin == null) lo -= fehlt / 2; if (o.ymax == null) hi += fehlt / 2; }
-  const st = schritt(hi - lo || 1, h < 80 ? 2 : 3);
-  if (o.ymin == null) lo = Math.floor(lo / st) * st;
-  if (o.ymax == null) hi = Math.ceil(hi / st) * st;
+  const bereich = (ss, ymin, ymax, minSpanne) => {
+    let lo = ymin ?? Infinity, hi = ymax ?? -Infinity;
+    if (ymin == null || ymax == null)
+      for (const s of ss) for (let i = suche(s.pkt, o.von); i < s.pkt.length; i++) {
+        const y = s.pkt[i][1];
+        if (ymin == null && y < lo) lo = y;
+        if (ymax == null && y > hi) hi = y;
+      }
+    if (!isFinite(lo) || !isFinite(hi)) { lo = 0; hi = 1; }
+    const fehlt = (minSpanne || 0) - (hi - lo);
+    if (fehlt > 0) { if (ymin == null) lo -= fehlt / 2; if (ymax == null) hi += fehlt / 2; }
+    const st = schritt(hi - lo || 1, h < 80 ? 2 : 3);
+    if (ymin == null) lo = Math.floor(lo / st) * st;
+    if (ymax == null) hi = Math.ceil(hi / st) * st;
+    return [lo, hi, st];
+  };
+  const [lo, hi, st] = bereich(serien, o.ymin, o.ymax, o.minSpanne);
   const X = t => L + (t - o.von) / (o.bis - o.von) * w, Y = y => O + (hi - y) / (hi - lo || 1) * h;
+  const [rlo, rhi, rst] = ra ? bereich(ra.serien, null, null, ra.minSpanne) : [0, 1, 1];
+  const YR = y => O + (rhi - y) / (rhi - rlo || 1) * h;
   const css = getComputedStyle(document.body);
   g.font = '11px system-ui,sans-serif';
   g.lineWidth = 1;
@@ -3159,6 +3172,14 @@ function linien(cv, serien, o) {
     const py = Math.round(Y(y)) + .5;
     g.beginPath(); g.moveTo(L, py); g.lineTo(L + w, py); g.stroke();
     g.fillText((+y.toFixed(6)) + (o.einheit || ''), L - 4, py);
+  }
+  if (ra) {                                              // rechte Achse: nur Beschriftung, Raster bleibt links
+    g.textAlign = 'left';
+    for (let y = rlo; y <= rhi + rst / 1e6; y += rst) {
+      const py = Math.round(YR(y)) + .5;
+      g.beginPath(); g.moveTo(L + w, py); g.lineTo(L + w + 3, py); g.stroke();
+      g.fillText((+y.toFixed(6)) + (ra.einheit || ''), L + w + 5, py);
+    }
   }
   const xs = o.xs, t0 = o.anker ? o.bis - Math.floor((o.bis - o.von) / xs) * xs : Math.ceil(o.von / xs) * xs;
   g.textAlign = 'center'; g.textBaseline = 'top';
@@ -3170,25 +3191,28 @@ function linien(cv, serien, o) {
   // Linien, 2 px, an Lücken unterbrochen
   g.save(); g.beginPath(); g.rect(L, O, w, h); g.clip();
   g.lineWidth = 2; g.lineJoin = 'round'; g.lineCap = 'round';
-  for (const s of serien) {
+  const alle = serien.map(s => [s, Y, o.nk ?? 1, o.einheit || ''])
+    .concat(ra ? ra.serien.map(s => [s, YR, ra.nk ?? o.nk ?? 1, ra.einheit || '']) : []);
+  for (const [s, Ys] of alle) {
     g.strokeStyle = s.farbe; g.beginPath();
     let tv = null;
     for (let i = Math.max(0, suche(s.pkt, o.von) - 1); i < s.pkt.length; i++) {
       const [t, y] = s.pkt[i];
-      if (tv == null || t - tv > o.luecke) g.moveTo(X(t), Y(y)); else g.lineTo(X(t), Y(y));
+      if (tv == null || t - tv > o.luecke) g.moveTo(X(t), Ys(y)); else g.lineTo(X(t), Ys(y));
       tv = t;
     }
     g.stroke();
   }
   g.restore();
   // Fadenkreuz mit Werten am nächsten Punkt
-  if (cv._hx != null && serien.some(s => s.pkt.length)) {
+  if (cv._hx != null && alle.some(([s]) => s.pkt.length)) {
     const t = o.von + (cv._hx * B - L) / w * (o.bis - o.von);
     const zeilen = [o.xText(t)];
-    for (const s of serien) {
+    for (const [s, , nk, einheit] of alle) {
+      if (!s.pkt.length) continue;
       const i = Math.min(suche(s.pkt, t), s.pkt.length - 1);
       const p = i > 0 && Math.abs(s.pkt[i - 1][0] - t) < Math.abs(s.pkt[i][0] - t) ? s.pkt[i - 1] : s.pkt[i];
-      if (p && Math.abs(p[0] - t) <= o.luecke) zeilen.push([s, p[1].toFixed(o.nk ?? 1) + (o.einheit || '')]);
+      if (p && Math.abs(p[0] - t) <= o.luecke) zeilen.push([s, p[1].toFixed(nk) + einheit]);
     }
     const px = Math.round(Math.min(Math.max(X(t), L), L + w)) + .5;
     g.strokeStyle = '#8b94a1'; g.lineWidth = 1;
@@ -3213,6 +3237,20 @@ function legende(id, serien, einheit, nk = 1) {
     return '<span><i style="background:' + s.farbe + '"></i>' + esc(s.name) + ' <b>' +
            (p ? p[1].toFixed(nk) + einheit : '-') + '</b></span>';
   }).join('');
+}
+// Lage-Verlauf (Karte „Lage“): Roll und Nick links, Gier fortlaufend rechts; Treiberzeit, gezeichnet bei jedem
+// Live-Paket (alle 0,3 s balancierend, 1 s sonst) und beim Fadenkreuz, nicht im Abspieltakt des 3D-Modells
+const LAGE_VERLAUF_MS = 10e3;
+function lageVerlaufZeichnen() {
+  if (!$('lagekarte').open || document.hidden) return;
+  const bis = lage.length ? lage[lage.length - 1][0] : 0;
+  const reihe = k => lage.map(p => [p[0], p[k]]);
+  const links = [{name: tr('Roll'), farbe: FARBEN[0], pkt: reihe(1)}, {name: tr('Nick'), farbe: FARBEN[1], pkt: reihe(2)}];
+  const rechts = [{name: tr('Gier (rechts)'), farbe: FARBEN[2], pkt: reihe(3)}];
+  legende('l-lagev', links.concat(rechts), '°', 1);
+  linien($('d-lagev'), links, {von: bis - LAGE_VERLAUF_MS, bis, einheit: '°', minSpanne: 4, luecke: 1500, nk: 1,
+                               xs: 2000, anker: true, xText: t => Math.round((t - bis) / 1000) + ' s',
+                               rechts: {serien: rechts, einheit: '°', minSpanne: 20, nk: 1}});
 }
 const uhr = t => new Date(t).toLocaleTimeString(LOCALE(), {hour: '2-digit', minute: '2-digit'});
 function verlaufZeichnen() {
@@ -3692,6 +3730,7 @@ function imuVerarbeiten(s) {
     lageOff = lageOff == null || off < lageOff || Math.abs(off - lageOff) > 2000 ? off : lageOff + (off - lageOff) * 0.02;
   }
   if (s.state != null) beinSoll.abgesetzt = s.state === 254;
+  lageVerlaufZeichnen();                                 // Verlauf: sofort bei Ankunft, nicht im Abspieltakt
   radarStarten();                                        // Drehung: Radar dreht mit
 }
 // CPU, Temperatur, Akku, WLAN, Beine: 1×/s aus dem Live-Paket (auch im Hintergrund, Verlauf bleibt lückenlos)
@@ -3726,10 +3765,11 @@ function sysVerarbeiten(s) {
 }
 // Fadenkreuz: Maus und Touch
 document.querySelectorAll('.diag').forEach(cv => {
-  cv.addEventListener('pointermove', e => { cv._hx = e.offsetX / cv.clientWidth; verlaufZeichnen(); });
-  cv.addEventListener('pointerleave', () => { cv._hx = null; verlaufZeichnen(); });
+  const neu = cv.id === 'd-lagev' ? lageVerlaufZeichnen : verlaufZeichnen;
+  cv.addEventListener('pointermove', e => { cv._hx = e.offsetX / cv.clientWidth; neu(); });
+  cv.addEventListener('pointerleave', () => { cv._hx = null; neu(); });
 });
-window.addEventListener('resize', verlaufZeichnen);
+window.addEventListener('resize', () => { verlaufZeichnen(); lageVerlaufZeichnen(); });
 spracheAnwenden();
 status();
 try {
