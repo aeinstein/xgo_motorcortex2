@@ -1550,6 +1550,10 @@ python tools/nudge.py move &lt;s&gt;       # open loop, + = forward
 <td>folding rule on the floor under the camera along the driving direction must lie on the web overlay "Image centre" (column W/2); a floor joint at right angles to it must be level. Confirmed with <code>lens_yaw_deg = 2.40</code>, <code>lens_roll_deg = 1.25</code> (Rider lying). Use one rule segment only (the hinges kink ~1°); re-align after the Rider stood up</td>
 </tr>
 <tr>
+<td>Lens test chart (2026-12-02)</td>
+<td><code>python tools/linsenmuster.py muster/</code> writes a pen-plotter chart (lines only) for A0 and A1 landscape as PDF, SVG and HP-GL (40 units/mm, origin lower left): 50 mm grid, 25 mm in the outer ring, 12.5 mm in the corners, lines as bundles of pen strokes (<code>--stift</code>, <code>--linie</code>), centre rings, orientation marks, axis labels in mm, frame size for a tape check (A0 1100 × 800 mm, A1 800 × 500 mm). Not plotted yet; no evaluation tool yet</td>
+</tr>
+<tr>
 <td>Roll re-measured (2026-12-02)</td>
 <td>turns on the spot (3 revolutions each left/right at 108 and 216 °/s, recording <code>20261202-123259</code>): the same wall point must be equally far at the left and right image edge → +0.40° ± 0.05 additional roll, same for both turn directions; plumb cabinet edges in the image +0.4…+0.7° → <code>lens_roll_deg = 0.85</code>. Do not estimate roll from the wall angle of a straight drive (per-frame wall angle scatters ±15° beyond 1.2 m)</td>
 </tr>
