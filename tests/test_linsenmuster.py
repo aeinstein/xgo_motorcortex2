@@ -18,7 +18,8 @@ def test_muster_im_blatt_und_auf_dem_gitter():
                 assert abs(x) <= W / 2 - 15.0 + 1e-6 and abs(y) <= H / 2 - 15.0 + 1e-6
         stufen = set()
         for senkrecht, p, a, b, stufe in L.rasterlinien(g):
-            assert p % L.FEIN == 0 and a % L.FEIN == 0 and b % L.FEIN == 0 and a < b
+            assert p % L.FEIN == 0 and a < b
+            assert stufe == 0 or (a % L.FEIN == 0 and b % L.FEIN == 0)      # Achsen: um die Mitte unterbrochen
             stufen.add(stufe)
             if stufe == 1:                                # 12,5 mm nur in den Ecken
                 j = 0 if senkrecht else 1
