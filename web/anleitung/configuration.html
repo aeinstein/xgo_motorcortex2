@@ -2297,9 +2297,9 @@
 </tr>
 <tr>
 <td><code>lens_roll_deg</code>, <code>lens_yaw_deg</code></td>
-<td>1.25, 2.40 (sim: 0)</td>
+<td>0.85, 2.40 (sim: 0)</td>
 <td></td>
-<td>Mounting roll and yaw, rotated out in the same table about W/2, H/2 (no cost per frame). Afterwards the image is level at IMU roll 0 and the driving direction is column W/2. Roll: raw IMU roll at which the image is level (three corridor scans 2026-11-17, formerly <code>[imu] roll_ref_deg</code>); yaw: atan(13 / 309.6), focus of expansion at column 333 (formerly <code>cx_offset_px</code>). Pixels without source are filled from the border (~26 columns on the right). <code>meta.jsonl</code> <code>cam.entzerrt</code> holds <code>camera.lens_id</code> (older recordings: <code>true</code> = radial only)</td>
+<td>Mounting roll and yaw, rotated out in the same table about W/2, H/2 (no cost per frame). Afterwards the image is level at IMU roll 0 and the driving direction is column W/2. Roll: raw IMU roll at which the image is level (1.25 from three corridor scans 2026-11-17, formerly <code>[imu] roll_ref_deg</code>; 0.85 since 2026-12-02 from turns on the spot); yaw: atan(13 / 309.6), focus of expansion at column 333 (formerly <code>cx_offset_px</code>). Pixels without source are filled from the border (~26 columns on the right). <code>meta.jsonl</code> <code>cam.entzerrt</code> holds <code>camera.lens_id</code> (older recordings: <code>true</code> = radial only)</td>
 </tr>
 <tr>
 <td><code>lens_native</code></td>
@@ -2414,7 +2414,7 @@
 <td><code>use_roll</code></td>
 <td>true (sim: false)</td>
 <td></td>
-<td>FloorNet boundary is rotated by the IMU roll per frame before it reaches maps and safety (<code>freespace.roll_columns</code>); the mounting roll (1.25°) is already rotated out of the image (<code>[camera] lens_roll_deg</code>). Without it one corridor wall lay at 0.7 or 1.2 m depending on the image edge (wall 33–48 cm thick in the start scan, 10–14 cm with it; three scans 2026-11-17)</td>
+<td>FloorNet boundary is rotated by the IMU roll per frame before it reaches maps and safety (<code>freespace.roll_columns</code>); the mounting roll (0.85°) is already rotated out of the image (<code>[camera] lens_roll_deg</code>). Without it one corridor wall lay at 0.7 or 1.2 m depending on the image edge (wall 33–48 cm thick in the start scan, 10–14 cm with it; three scans 2026-11-17)</td>
 </tr>
 <tr>
 <td><code>min_corr</code></td>

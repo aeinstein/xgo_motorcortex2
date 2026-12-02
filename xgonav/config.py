@@ -192,8 +192,10 @@ class CameraCfg:
     # sonst fehlten unten Zeilen Nahboden). Danach ist das Bild waagerecht, wenn die IMU Roll 0 meldet, und die
     # Fahrtrichtung liegt in Spalte W/2. Rand ohne Bild wird mit dem Randpixel aufgefüllt (rechts ~13 Spalten).
     # lens_roll_deg: IMU-Rohroll, bei dem das Kamerabild waagerecht ist (RiderPi 1,25: drei Rundumblicke im Flur
-    # 2026-11-17, früher [imu] roll_ref_deg).
-    lens_roll_deg: float = 1.25
+    # 2026-11-17, früher [imu] roll_ref_deg). Seit 2026-12-02 0,85: Drehungen auf der Stelle (Fahrt 20261202-123259,
+    # je 3 Umdrehungen links/rechts bei 108 und 216 °/s): dieselbe Wandstelle links und rechts im Bild gleich weit
+    # bei +0,40° ± 0,05 Zusatz-Roll, links- wie rechtsdrehend gleich; senkrechte Schrankkanten im Bild +0,4…+0,7°.
+    lens_roll_deg: float = 0.85
     # Gier des Einbaus: Fahrtrichtung rechts der Bildmitte (Grad), in der Entzerrtabelle herausgedreht. RiderPi
     # atan(13 / 309,6) = 2,40: Fluchtpunkt bei Geradeausfahrt Spalte 333, 8 Fahrten 2026-11-08 (früher cx_offset_px).
     lens_yaw_deg: float = 2.40
