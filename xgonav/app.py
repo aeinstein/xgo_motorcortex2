@@ -1302,8 +1302,7 @@ class App:
         elif f.idx % 2 == 0 or self._free is None:
             # FloorNet jedes 2. Bild: im eigenen Thread (neuestes Ergebnis übernehmen) oder im Takt
             roll = self._imu_frame.roll_deg if self._imu_frame is not None else 0.0
-            args = (f.bgr, pitch_dev, self._bildpose(), f.t, roll,
-                    self.lmap.odo if self.lmap is not None else None)
+            args = (f.bgr, pitch_dev, self._bildpose(), f.t, roll, self._bildodo())
             if self.cfg.freespace.threaded:
                 self.fs_worker.offer(*args)
             else:
@@ -1591,12 +1590,24 @@ class App:
         if self.gridmap is None:
             return None
         x, y, th = self.gridmap.pose()
+        return x, y, th + self._bildkurs()
+
+    def _bildkurs(self) -> float:
+        """Kursänderung (rad) vom letzten Regelschritt bis zum aktuellen Bild nach der IMU, 0 ohne gültige IMU."""
         fr, ref = self._imu_frame, self._kurs_imu_ref
         if fr is not None and fr.yaw is not None and ref is not None and self.yaw_src == "imu":
             d = fr.yaw - ref
             if abs(d) < self.BILDPOSE_MAX_RAD:
-                th += d
-        return x, y, th
+                return d
+        return 0.0
+
+    def _bildodo(self) -> tuple | None:
+        """Wegsumme der Merkkarte zur Zeit des aktuellen Bildes: wie _bildpose(), sonst trägt die Merkkarte beim
+        Drehen jede Bodengrenze um ein Bild verdreht ein (150 °/s: ~6°; gesehen 2026-12-02 gegen die Raumkarte)."""
+        if self.lmap is None:
+            return None
+        x, y, th = self.lmap.odo
+        return x, y, th + self._bildkurs()
 
     def _odom_step(self, t: float, yaw_imu: float | None, dyaw_vis: float | None, dt: float):
         """Ein Schritt der Koppelnavigation (odomfusion.py) zur Zeit t (IMU-Zeit des Bildes): Radwege zu t, IMU-Kurs
