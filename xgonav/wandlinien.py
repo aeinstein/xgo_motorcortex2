@@ -290,7 +290,7 @@ class Wandlinien:
         return np.where(ok, 0.5 * (np.abs(da) + np.abs(db)), np.inf), da, db
 
     def _zuordnen(self, st: Stueck, rx: float, ry: float, linien: list, P: np.ndarray):
-        """Beste Linie für das Stück: (Index, da, db) oder (-1, …); mehrdeutig (zwei Linien fast gleich nah) = -1."""
+        """Beste Linie für das Stück: (Index, da, db); -1 = keine, -2 = mehrdeutig (zwei Linien fast gleich nah)."""
         if not len(P):
             return -1, 0.0, 0.0
         q, da, db = self._passt(st, rx, ry, P)
@@ -301,7 +301,7 @@ class Wandlinien:
             z = float(np.partition(q, 1)[1])
             if z - q[k] < 2.0 * self.cfg.tol_m:
                 self.mehrdeutig += 1
-                return -1, 0.0, 0.0
+                return -2, 0.0, 0.0
         return k, float(da[k]), float(db[k])
 
     # ---- eine Beobachtung -----------------------------------------------------------------------------------
@@ -343,7 +343,7 @@ class Wandlinien:
                         P[k, 7], P[k, 8] = l.smin, l.smax
                         self._bild_alt = True
                     continue
-                if not pflegen:
+                if not pflegen or k == -2:          # mehrdeutig: weder messen noch pflegen noch neu anlegen
                     continue
                 kand = [k for k in self.linien if not k.fest]
                 Pk = np.array([(k.nx, k.ny, k.nx * k.ox + k.ny * k.oy, k.tx, k.ty, k.ox, k.oy, k.smin, k.smax)
@@ -356,7 +356,7 @@ class Wandlinien:
                             and self.weg - l.weg0 >= cfg.fest_weg_m):
                         l.festmachen()
                         self._par = None
-                elif len(self.linien) < cfg.max_linien:
+                elif k == -1 and len(self.linien) < cfg.max_linien:
                     self.linien.append(Linie(w, fx, fy, self.weg, t))
                 self._bild_alt = True
             if pflegen:
@@ -452,6 +452,22 @@ class Wandlinien:
                 "rest_deg": [round(float(s[0]) / n, 2), round(math.sqrt(s[1] / n), 2)],        # Mittel, quadr. Mittel
                 "rest_cm": [round(100 * float(s[2]) / n, 1), round(100 * math.sqrt(s[3] / n), 1)],
                 "ms": round(self.ms, 2), "ms_max": round(self.ms_max, 2)}
+
+    def rest_gruppen(self) -> dict:
+        """Restwinkel und -abstand der letzten Paare nach Lage der Wand: frontal (Normale längs der Blickrichtung),
+        seitlich, schräg; je Gruppe Anzahl, Mittel und quadratisches Mittel (Grad, cm). Für die Auswertung
+        aufgezeichneter Fahrten: Ein Mittel ungleich null ist ein systematischer Fehler (Roll, Nick)."""
+        p = np.array(self.protokoll, float).reshape(-1, 6)
+        out = {}
+        for name, m in (("frontal", p[:, 5] > 0.8), ("schraeg", (p[:, 5] <= 0.8) & (p[:, 5] >= 0.4)),
+                        ("seitlich", p[:, 5] < 0.4), ("nah <0,8 m", p[:, 3] < 0.8), ("fern >=0,8 m", p[:, 3] >= 0.8)):
+            q = p[m]
+            if len(q):
+                out[name] = {"n": int(len(q)), "grad": [round(float(q[:, 1].mean()), 2),
+                                                        round(float(np.sqrt((q[:, 1] ** 2).mean())), 2)],
+                             "cm": [round(float(100 * q[:, 2].mean()), 1),
+                                    round(float(100 * np.sqrt((q[:, 2] ** 2).mean())), 1)]}
+        return out
 
     def zustand(self) -> dict:
         """Feste Linien für die Kartendatei (npz-Schlüssel); Kandidaten werden nicht gespeichert."""

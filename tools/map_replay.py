@@ -28,6 +28,8 @@ verwendet. Eine Variante ist "name:schlüssel=wert,..." und ändert die Basis:
   grid.X=WERT      Parameter aus [grid], z. B. grid.max_range_m=1.5
   abgleich=1       laufender Kartenabgleich (xgonav/reloc.py): Pose alle paar Sekunden auf die Karte legen;
                    reloc.X=WERT stellt ihn ein, z. B. reloc.gain=1.0
+  linien=1         Wandlinien (xgonav/wandlinien.py) mitrechnen und zeichnen; Kennzahlen unter "Linien" (Restwinkel
+                   je Lage der Wand); linien.X=WERT stellt sie ein, z. B. linien.tol_m=0.04
 
 Kamerahöhe je Bild aus der Körperhöhe der Aufnahme (meta height_mm), wie live; fehlt sie, die Reisehöhe.
 
@@ -236,6 +238,14 @@ def rechne(t, bahn: Bahn, views: dict, pitch, cfg, geo, fw: int, fh: int, varian
         gm.x, gm.y, gm.th = float(x0), float(y0), float(th0)
         gm.path = [(gm.x, gm.y)]
         ab = Abgleich(dataclasses.replace(cfg.reloc), p, gcfg) if p.get("abgleich", "0") not in ("0", "") else None
+        if p.get("linien", "0") not in ("0", ""):       # Wandlinien (wandlinien.py), Stufe 1: bilden und messen
+            from xgonav.wandlinien import Wandlinien
+            lc = dataclasses.replace(cfg.linien, enabled=True)
+            for k, v in p.items():
+                if k.startswith("linien."):
+                    cur = getattr(lc, k[7:])
+                    setattr(lc, k[7:], v.lower() in ("1", "true", "ja") if isinstance(cur, bool) else type(cur)(v))
+            gm.linien = Wandlinien(lc)
         n_in = n_sperre = 0
         kb = np.empty((len(t), 3))               # Bahn, wie sie die Karte sieht (mit Abgleich korrigiert)
         j0 = 0
@@ -270,7 +280,10 @@ def rechne(t, bahn: Bahn, views: dict, pitch, cfg, geo, fw: int, fh: int, varian
             setze_hoehe(geo, hoehe, i)
             if ab and not ab.schritt(gm, float(t[i]), (px, py, pth), view, float(pitch[i])):
                 continue                    # Rest der Korrektur noch zu groß: nichts eintragen
-            gm.add_freespace(view, float(pitch[i]), reloc.anwenden(ab.k, (px, py, pth)) if ab else (px, py, pth))
+            pin = reloc.anwenden(ab.k, (px, py, pth)) if ab else (px, py, pth)
+            if gm.linien is not None:
+                gm.linien.schritt(gm, float(t[i]), pin, view, float(pitch[i]))
+            gm.add_freespace(view, float(pitch[i]), pin)
             n_in += 1
         k = ab.k if ab else (0.0, 0.0, 0.0)
         for q in range(j0, len(t)):
@@ -283,6 +296,9 @@ def rechne(t, bahn: Bahn, views: dict, pitch, cfg, geo, fw: int, fh: int, varian
              "Kandidaten": kand, "Breite quer m": breite, "Stellen quer": stellen, "Parameter": p}
         if ab:
             z["Abgleich"] = ab.bericht((float(b.x[-1]), float(b.y[-1]), float(b.th[-1])))
+        if gm.linien is not None:
+            gm.linien._bild_bauen(0.0)
+            z["Linien"] = {**gm.linien.info(), "Rest nach Lage": gm.linien.rest_gruppen()}
         out.append((name, gm, z))
     return out
 
