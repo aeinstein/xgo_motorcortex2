@@ -4859,3 +4859,50 @@ def test_klopf_mitschnitt_nur_neue_proben(tmp_path):
     daten = [z for z in ziel.read_text().splitlines() if not z.startswith("#")]
     assert daten[:2] == ["1 100 0 0 0 1 3", "2 200 0 0 0 1 4"] and daten[-1] == "3 300 1 40 0 1 40"
     assert any(z.endswith("leichter Klaps") for z in ziel.read_text().splitlines())
+
+
+def test_klopf_unruhe_trennt_klaps_von_anfassen(tmp_path):
+    """Robot.klopf_unruhe zählt Proben mit Spitze ≥ 0,10 g um den letzten Zählersprung im koerper_log."""
+    import dataclasses
+    from xgonav.robot import ProcRobot
+    for name, text in (("height", ""), ("state", "1"), ("yaw", "0"), ("battery", "90"), ("buttons", "0")):
+        (tmp_path / name).write_text(text)
+
+    def log(spitzen, sprung):                               # 100 Hz, Zähler springt bei Probe sprung
+        return "".join("%d %d %d 50 0 1 %d\n" % (i, i * 10_000_000, 5 + (i >= sprung), s) for i, s in enumerate(spitzen))
+
+    r = ProcRobot(dataclasses.replace(Config.neutral().robot, proc_dir=str(tmp_path)))
+    try:
+        (tmp_path / "koerper_log").write_text(log([0] * 120 + [50, 30, 12] + [0] * 133, 123))
+        assert r.klopf_unruhe(0.8, 0.8) == 3                # ein Klaps: drei Proben
+        (tmp_path / "koerper_log").write_text(log([0] * 40 + [20] * 216, 123))
+        assert r.klopf_unruhe(0.8, 0.8) > 100               # getragen: dauernd unruhig
+        (tmp_path / "koerper_log").write_text(log([0] * 256, 999))
+        assert r.klopf_unruhe(0.8, 0.8) is None             # kein Sprung im Protokoll
+    finally:
+        r.close()
+
+
+def test_app_klaps_wartet_und_verwirft():
+    """App._klaps: gilt erst klaps_warte_s nach dem Zählersprung, nur bei wenig Unruhe, nicht nach Zustandswechsel."""
+    from types import SimpleNamespace as NS
+    from xgonav.app import App
+    cfg = Config.neutral()
+    st = NS(mode=1, gehoben=False, klopf_n=5, klopf_g=0.0)
+    unruhe = [3]
+    a = NS(robot=NS(state=st, klopf_unruhe=lambda vor, nach: unruhe[0]), cfg=cfg, emotions=None,
+           _klopf_n=None, _klaps_offen=None, _klaps_sperre=0.0, _klaps_mode=None)
+    k = lambda t: App._klaps(a, t)                           # noqa: E731
+    assert k(0.0) is None                                    # erster Wert, Zustand neu: Sperre
+    st.klopf_n, st.klopf_g = 6, 0.4
+    assert k(1.0) is None and a._klaps_offen is None         # noch in der Sperre nach dem Zustandswechsel
+    st.klopf_n = 7
+    assert k(5.0) is None and k(5.5) is None                 # wartet
+    st.klopf_n, st.klopf_g = 8, 0.9                          # zweiter Schlag gleich danach: ein Klaps, größere Stärke
+    assert k(5.6) is None and k(5.0 + cfg.pet.klaps_warte_s) == 0.9
+    st.klopf_n, unruhe[0] = 9, 90                            # angefasst
+    assert k(10.0) is None and k(11.0) is None and a._klaps_offen is None
+    st.klopf_n, unruhe[0] = 10, 3
+    assert k(20.0) is None
+    st.gehoben = True                                        # Hebeschutz: offenes Klopfen verfällt
+    assert k(21.0) is None and a._klaps_offen is None

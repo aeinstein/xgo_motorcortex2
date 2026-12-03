@@ -3965,7 +3965,7 @@
        "key": "klaps",
        "typ": "bool",
        "default": true,
-       "hilfe": "Klaps auf den Kopf (Klopfzähler der Firmware im Strom, nur im ruhigen Stand oder Liegen): leicht freut ihn (Vertrauen + klaps_trust), ab klaps_hart_g ist er beleidigt (Vertrauen − klaps_trust). Schwelle geschätzt, bis die Klopfmessung am Rider gelaufen ist. Während eines eigenen Tons zählt kein Klopfen (Lautsprecher)."
+       "hilfe": "Klaps auf den Kopf (Klopfzähler der Firmware im Strom, nur im ruhigen Stand oder Liegen): leicht freut ihn (Vertrauen + klaps_trust), ab klaps_hart_g ist er beleidigt (Vertrauen − klaps_trust). Während eines eigenen Tons zählt kein Klopfen (Lautsprecher). Gemessen 2026-12-03: liegend leicht 0,29–0,59 g, hart 1,08–1,46 g. Balancierend deckelt der Messbereich (±2 g) die Stärke bei ~1,0 g: dort gibt es nur „Klaps“, hart nur im Liegen. Anfassen und Tragen zählt die Firmware mit; ein Klaps gilt deshalb erst klaps_warte_s später und nur, wenn im Fenster ± klaps_warte_s höchstens klaps_unruhe_n Strom-Proben (100 Hz) über 0,10 g lagen (echte Klapse ≤ 27, Hochheben ≥ 68), nicht klaps_sperre_s nach einem Zustandswechsel der Firmware (Aufstehen, Absetzen, Stopp) oder dem Hebeschutz."
       },
       {
        "key": "klaps_hart_g",
@@ -3977,6 +3977,24 @@
        "key": "klaps_trust",
        "typ": "float",
        "default": 0.01,
+       "hilfe": ""
+      },
+      {
+       "key": "klaps_warte_s",
+       "typ": "float",
+       "default": 0.8,
+       "hilfe": ""
+      },
+      {
+       "key": "klaps_unruhe_n",
+       "typ": "int",
+       "default": 40,
+       "hilfe": ""
+      },
+      {
+       "key": "klaps_sperre_s",
+       "typ": "float",
+       "default": 2.0,
        "hilfe": ""
       },
       {

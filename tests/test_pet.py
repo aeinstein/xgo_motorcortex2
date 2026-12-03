@@ -1902,11 +1902,15 @@ def test_klaps_leicht_und_hart():
     assert b.trust == pytest.approx(v0 + b.cfg.klaps_trust) and b.n_klaps == 1
     b.update(Sense(t=t + 0.5, klaps=0.4))                              # Sperre 1 s
     assert b.n_klaps == 1
-    b.update(Sense(t=t + 2.0, klaps=b.cfg.klaps_hart_g))
+    b.update(Sense(t=t + 2.0, klaps=b.cfg.klaps_hart_g, balancing=False, fw_mode=254))
     evs = b.drain()
     assert ("emotion", "grievance", True) in evs and ("sound", "wimmern", True) in evs
     assert ("led", "blitz 255 40 30 0.40 2", False) in evs
     assert b.trust == pytest.approx(v0) and b.n_klaps_hart == 1
+    b = brain(gestures=False)                                          # im Stand deckelt der Messbereich: nie hart
+    t, _, _ = run(b, 0.0, 2.0)
+    b.update(Sense(t=t, klaps=1.0))
+    assert b.n_klaps == 1 and b.n_klaps_hart == 0
     b = brain(gestures=False, klaps=False, led_effekte=False)
     t, _, _ = run(b, 0.0, 2.0)
     b.update(Sense(t=t, klaps=0.4))

@@ -265,7 +265,8 @@ All keys with comments: `PetCfg` in `xgonav/config.py`.
 | `gesellig_s`, `gesellig_freude`, `hoehe_muede_mm`, `verspielt`, `anhaenglich` | 600, 0.6, 6, 0.5, 0.5 | longing, reunion joy, tired height; personality (0.5 = factor 1) |
 | `symbole`, `augen_gross`, `augen_traeg`, `stimmungsfarbe`, `traum` | true | eye generator extras: symbols for events, size by light and arousal, slosh on speed changes, mood tint, dream bubble in the REM phase (`docs/display-emotions.md`) |
 | `blick_vor_s` | 0.2 | turning towards a sound starts this long after the gaze jumped |
-| `klaps`, `klaps_hart_g`, `klaps_trust` | true, 0.8, 0.01 | knock on the head (firmware knock counter): light = joy, from `klaps_hart_g` (g, guessed) offended; trust per knock |
+| `klaps`, `klaps_hart_g`, `klaps_trust` | true, 0.8, 0.01 | knock on the head (firmware knock counter): light = joy, from `klaps_hart_g` (g, lying only; measured 2026-12-03) offended; trust per knock |
+| `klaps_warte_s`, `klaps_unruhe_n`, `klaps_sperre_s` | 0.8, 40, 2 | a knock counts this much later and only with at most this many stream samples above 0.10 g within ± `klaps_warte_s` (handling, carrying); lockout after a firmware state change or the lift guard |
 | `hochheben` | true | lifted (lift guard active): squeak, sigh when back down |
 | `led_effekte` | true | firmware LED effects on events (pulse on joy, glow while dozing, flash on a hard knock); one write per event |
 | `schuetteln`, `huepfen` | false, false | firmware gestures 7 (shake after being put down) and 8 (joy hop at the joy outburst); move the body, never run: enable only after a watched test |

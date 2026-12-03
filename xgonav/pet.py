@@ -554,7 +554,7 @@ class PetBrain:
         if self._dozing:
             self._dozing = False
             self.det_hz = c.active_hz
-        if s.klaps >= c.klaps_hart_g:
+        if s.klaps >= c.klaps_hart_g and not s.balancing:    # im Stand deckelt der Messbereich: nur „Klaps“
             self.n_klaps_hart += 1
             self.trust = clamp(self.trust - c.klaps_trust, 0.0, 1.0)
             log.info("pet: harter Klaps (%.2f g, Vertrauen %.2f)", s.klaps, self.trust)

@@ -276,6 +276,9 @@ class App:
         self._wlan_cancel = PressDetector(cfg.wlan.cancel_buttons)
         self._kraul = KurzDetector(cfg.pet.kraul_taste, cfg.pet.kraul_max_s)
         self._klopf_n: int | None = None      # letzter gesehener Klopfzähler der Firmware (pet)
+        self._klaps_offen: tuple[float, float] | None = None   # (prüfen ab, Stärke g): wartet auf die Unruhe-Prüfung
+        self._klaps_sperre = 0.0              # bis dahin zählt kein Klopfen (Zustandswechsel, Hebeschutz)
+        self._klaps_mode: int | None = None
         self._wlan_pipeline = False                   # lief die Bildverarbeitung vorher?
         # Dunkelangst (dunkel.py): Helligkeit je check_hz, im Regelschritt ausgewertet
         self.dunkel = Dunkelangst(cfg.dunkel, cfg.robot)
@@ -1798,12 +1801,7 @@ class App:
         w.gekrault = self.wlan is None and self._kraul.update(self.robot.state.buttons, now)
         st = self.robot.state
         w.gehoben = st.gehoben
-        if st.klopf_n != self._klopf_n:
-            # neuer Zählerstand (mehrere zwischen zwei Abfragen zählen als einer); nicht beim ersten Wert und nicht,
-            # solange ein eigener Ton spielt (der Lautsprecher sitzt im Kopf)
-            if self._klopf_n is not None and not (self.emotions is not None and self.emotions.klingt()):
-                w.klaps = st.klopf_g
-            self._klopf_n = st.klopf_n
+        w.klaps = self._klaps(now)
         w.map_ok = self.lmap is not None
         sch = self.ortung.last if self.ortung is not None else None
         if sch is not None:
@@ -1815,6 +1813,29 @@ class App:
         fr = self._imu_frame                  # Roll/Nick roh zur Bildzeit; ungültig (zu alt) = kein Wert
         if fr is not None and fr.frisch:
             w.tilt = (fr.roll_raw_deg, fr.pitch_raw_deg)
+
+    def _klaps(self, now: float) -> float | None:
+        """Klaps aus dem Klopfzähler der Firmware: Stärke in g oder None. Anfassen und Tragen zählt die Firmware mit,
+        deshalb gilt ein Klopfen erst [pet] klaps_warte_s später und nur, wenn es davor und danach ruhig war
+        (Robot.klopf_unruhe, ein Lesen je Ereignis), nicht kurz nach einem Zustandswechsel oder dem Hebeschutz und
+        nicht, solange ein eigener Ton spielt (der Lautsprecher sitzt im Kopf)."""
+        st, c = self.robot.state, self.cfg.pet
+        if st.mode != self._klaps_mode or st.gehoben:
+            self._klaps_mode, self._klaps_sperre, self._klaps_offen = st.mode, now + c.klaps_sperre_s, None
+        if st.klopf_n != self._klopf_n:
+            erster, self._klopf_n = self._klopf_n is None, st.klopf_n
+            if (not erster and now >= self._klaps_sperre
+                    and not (self.emotions is not None and self.emotions.klingt())):
+                alt = self._klaps_offen           # schnell hintereinander: ein Klaps, die größere Stärke
+                self._klaps_offen = (now + c.klaps_warte_s, st.klopf_g) if alt is None else (alt[0], max(alt[1], st.klopf_g))
+        if self._klaps_offen is None or now < self._klaps_offen[0]:
+            return None
+        g, self._klaps_offen = self._klaps_offen[1], None
+        unruhe = self.robot.klopf_unruhe(c.klaps_warte_s, c.klaps_warte_s)
+        if unruhe is None or unruhe > c.klaps_unruhe_n:
+            log.info("pet: Klopfen %.2f g verworfen (Unruhe %s Proben: angefasst oder getragen)", g, unruhe)
+            return None
+        return g
 
     def _pet_tick(self) -> None:
         """Wünsche des Modus pet ausführen, im Regelschritt und nur bei Änderungen."""

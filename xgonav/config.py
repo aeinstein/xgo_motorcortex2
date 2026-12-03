@@ -1194,11 +1194,18 @@ class PetCfg:
     tonfall_echo: bool = True
     echo_s: float = 8.0
     # Klaps auf den Kopf (Klopfzähler der Firmware im Strom, nur im ruhigen Stand oder Liegen): leicht freut ihn
-    # (Vertrauen + klaps_trust), ab klaps_hart_g ist er beleidigt (Vertrauen − klaps_trust). Schwelle geschätzt, bis
-    # die Klopfmessung am Rider gelaufen ist. Während eines eigenen Tons zählt kein Klopfen (Lautsprecher).
+    # (Vertrauen + klaps_trust), ab klaps_hart_g ist er beleidigt (Vertrauen − klaps_trust). Während eines eigenen Tons zählt kein Klopfen (Lautsprecher).
+    # Gemessen 2026-12-03: liegend leicht 0,29–0,59 g, hart 1,08–1,46 g. Balancierend deckelt der Messbereich (±2 g)
+    # die Stärke bei ~1,0 g: dort gibt es nur „Klaps“, hart nur im Liegen. Anfassen und Tragen zählt die Firmware
+    # mit; ein Klaps gilt deshalb erst klaps_warte_s später und nur, wenn im Fenster ± klaps_warte_s höchstens
+    # klaps_unruhe_n Strom-Proben (100 Hz) über 0,10 g lagen (echte Klapse ≤ 27, Hochheben ≥ 68), nicht
+    # klaps_sperre_s nach einem Zustandswechsel der Firmware (Aufstehen, Absetzen, Stopp) oder dem Hebeschutz.
     klaps: bool = True
     klaps_hart_g: float = 0.8
     klaps_trust: float = 0.01
+    klaps_warte_s: float = 0.8
+    klaps_unruhe_n: int = 40
+    klaps_sperre_s: float = 2.0
     hochheben: bool = True             # Hebeschutz greift: quiekt mit großen Augen, beim Absetzen seufzt er
     # LED-Effekte der Firmware zu Ereignissen (ein Schreiben je Ereignis): Puls bei Freude, Glimmen beim Dösen,
     # Blitz bei einem harten Klaps. Liegend zeigt die Firmware Amber, beim Fahren Grün (Effekt unsichtbar).

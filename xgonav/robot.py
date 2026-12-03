@@ -521,6 +521,11 @@ class Robot:
                 log.info("LED-Effekte: Treiber ohne led_effekt (%s)", err)
             return False
 
+    def klopf_unruhe(self, vor_s: float, nach_s: float, schwelle: int = 10) -> int | None:
+        """Unruhe um das letzte Klopfen: Zahl der Strom-Proben mit Spitze ≥ schwelle (0,01 g) im Fenster um den
+        letzten Sprung des Klopfzählers. Ein Klaps ist kurz, Anfassen und Tragen dauern. None = nicht bestimmbar."""
+        return 0
+
     def set_roll(self, deg: float) -> None:
         """Rollwinkel (Grad, −20..20); nicht während eines Nivellier-Impulses, der setzt ihn selbst."""
         if self._level_on_t is None and self.state.balancing and self._geste is None:
@@ -1140,6 +1145,18 @@ class ProcRobot(Robot):
         st.klopf_n, st.klopf_g = n, staerke / 100.0
         st.gehoben, st.heben_n = gehoben, heben & 0x7F
         st.klopf_scharf, st.led_effekt = bool(flags & 1), bool(flags & 2)
+
+    def klopf_unruhe(self, vor_s: float, nach_s: float, schwelle: int = 10) -> int | None:
+        # /proc/XGORider/koerper_log: die letzten 256 Proben (2,5 s bei 100 Hz), ein Lesen je Klopfereignis
+        try:
+            rows = [[int(x) for x in z.split()] for z in (self._read_text("koerper_log") or "").splitlines()]
+        except ValueError:
+            return None
+        sprung = [i for i in range(1, len(rows)) if rows[i][2] != rows[i - 1][2]]
+        if not sprung:
+            return None                         # Klopfen älter als das Protokoll
+        t = rows[sprung[-1]][1]
+        return sum(1 for r in rows if -vor_s * 1e9 <= r[1] - t <= nach_s * 1e9 and r[6] >= schwelle)
 
     def _poll_akku(self) -> None:
         """Akkuspannung alle akku_mv_s aus /proc/XGORider/akku (mV adc_roh prozent gültig). Das Lesen fragt den

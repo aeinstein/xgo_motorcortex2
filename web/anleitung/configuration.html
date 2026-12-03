@@ -3038,7 +3038,12 @@ Sounds: <code>sound</code> true, <code>sound_dir</code> <code>/opt/xgonav/sounds
 <tr>
 <td><code>klaps</code>, <code>klaps_hart_g</code>, <code>klaps_trust</code></td>
 <td>true, 0.8, 0.01</td>
-<td>knock on the head (firmware knock counter): light = joy, from <code>klaps_hart_g</code> (g, guessed) offended; trust per knock</td>
+<td>knock on the head (firmware knock counter): light = joy, from <code>klaps_hart_g</code> (g, lying only; measured 2026-12-03) offended; trust per knock</td>
+</tr>
+<tr>
+<td><code>klaps_warte_s</code>, <code>klaps_unruhe_n</code>, <code>klaps_sperre_s</code></td>
+<td>0.8, 40, 2</td>
+<td>a knock counts this much later and only with at most this many stream samples above 0.10 g within ± <code>klaps_warte_s</code> (handling, carrying); lockout after a firmware state change or the lift guard</td>
 </tr>
 <tr>
 <td><code>hochheben</code></td>

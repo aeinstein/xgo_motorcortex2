@@ -409,6 +409,15 @@ USB geprüft, der 33-Byte-Strom ist am Treiber noch nicht gesehen), Pi-Seite geb
 `tools/klopf_mitschnitt.py`), nur Unit-Tests. Offen: Klopfmessung mit dem Nutzer, danach Schwellen und zweiter Flash;
 Aktionen 7/8 mit Beobachtung; LED-Effekte im Liegen (Entscheidung des Nutzers).
 
+Klopfmessung 2026-12-03 17:35–17:42 (39945 Proben, 100 Hz, keine Lücke; Datei am Rider `/root/klopf-1203.txt`, an die
+Firmware-Sitzung gegeben): Ruhe liegend 0,00 g, balancierend ≤ 0,09 g (Schwelle 0,25 g bleibt). Liegend leicht
+0,29–0,59 g, hart 1,08–1,46 g; balancierend deckelt der Messbereich ±2 g bei ~1,0 g (leicht/hart dort nicht trennbar).
+25 pet-Töne: nichts gezählt. Handfahrt: unscharf, nichts gezählt. Aufstehen zählt einmal (0,49 g). Hochheben: 15
+Zählungen beim Anfassen, Hebeschutz-Bit nur 0,5 s, danach Zustand 251 „Aktoren fehlen“ (Ursache offen; die
+Firmware-Sitzung braucht `!status` an USB vor und nach einem Hochheben). Doppelzählung bei schnellen harten Klapsen
+im Abstand 0,2–0,4 s (Sperrzeit 150 ms). Pi-Seite danach (Nutzer: „ja mach“): Klaps gilt 0,8 s später und nur bei
+wenig Unruhe um den Zählersprung, nicht 2 s nach Zustandswechsel; hart nur im Liegen. Firmware unverändert.
+
 | Thema | Entscheidung | Stand |
 |---|---|---|
 | Strom: Klopfzähler, Klopfstärke, Hebeschutz (greift + `trips`), Flags | ja, mit neuem caps-Bit (bit6) | Byte-Format unten; Firmware baut, Pi-Seite offen |

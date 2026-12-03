@@ -2202,8 +2202,8 @@ sleep mode → <code>aus</code>.</p>
 <td>petted: <code>cute</code>, symbol <code>herz</code>, purr (<code>schnurren</code>), trust + <code>kraul_trust</code> 0.01, counts as company, wakes from dozing; lockout 2 s</td>
 </tr>
 <tr>
-<td>knock on the head: knock counter of the firmware in the stream changed (<code>[pet] klaps</code>; only while the detector is armed = standing or lying still; ignored while an own sound plays; awake and lying; since 2026-12-03, unit tests only, firmware threshold 0.25 g and <code>klaps_hart_g</code> guessed)</td>
-<td>light: <code>cute</code>, symbol <code>herz</code>, <code>kichern</code>, trust + <code>klaps_trust</code> 0.01, LEDs pulse. Hard (≥ <code>klaps_hart_g</code> 0.8 g): <code>grievance</code>, <code>wimmern</code>, trust − <code>klaps_trust</code>, red LED flash. Lockout 1 s</td>
+<td>knock on the head: knock counter of the firmware in the stream changed (<code>[pet] klaps</code>; only while the detector is armed = standing or lying still; ignored while an own sound plays; awake and lying; since 2026-12-03, unit tests only). Handling and carrying also count in the firmware, so a knock is accepted <code>klaps_warte_s</code> 0.8 s later and only if at most <code>klaps_unruhe_n</code> 40 stream samples within ± 0.8 s exceeded 0.10 g (<code>Robot.klopf_unruhe</code>, one read of <code>koerper_log</code> per event) and not within <code>klaps_sperre_s</code> 2 s after a firmware state change or the lift guard. Measured 2026-12-03: at rest ≤ 0.09 g; lying light 0.29–0.59 g, hard 1.08–1.46 g; balancing the ±2 g sensor range caps the strength at ~1.0 g; real knocks ≤ 27 samples, lifting ≥ 68</td>
+<td>light: <code>cute</code>, symbol <code>herz</code>, <code>kichern</code>, trust + <code>klaps_trust</code> 0.01, LEDs pulse. Hard (≥ <code>klaps_hart_g</code> 0.8 g, lying only): <code>grievance</code>, <code>wimmern</code>, trust − <code>klaps_trust</code>, red LED flash. Lockout 1 s</td>
 </tr>
 <tr>
 <td>lifted: lift guard of the firmware active (stream, <code>[pet] hochheben</code>; since 2026-12-03, unit tests only)</td>
