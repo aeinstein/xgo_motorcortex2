@@ -41,6 +41,15 @@ HDMI is off (2026-11-25): headless, display on SPI. With HDMI audio the ALSA car
 | `dtparam=audio` | `off` (`snd_bcm2835`) |
 | Check after reboot | `cat /proc/asound/cards` → only `wm8960soundcard` |
 
+Pi Bluetooth is off (2026-12-03): the BCM43455 shares its 2.4 GHz antenna between WLAN and Bluetooth. In one boot the WLAN firmware loaded before the Bluetooth patch; WLAN then needed 3 association attempts and stayed at 5.5–11 Mbit/s, ping 0.2–2.9 s at −51 dBm until reboot (other boots: patch first, 54 Mbit/s, ~25 ms). BLE of the Rider runs on the ESP32 (`docs/ble.md`), the Pi Bluetooth is not used.
+
+| Line / unit | Value |
+|---|---|
+| `dtoverlay=miniuart-bt` | replaced by `dtoverlay=disable-bt` (`ttyAMA0` to the ESP32 unchanged) |
+| `knrbt=off` | removed (typo, had no effect) |
+| `bluetooth.service`, `hciuart.service` | `systemctl disable --now` |
+| Check after reboot | `hciconfig` → no `hci0`; `iw dev wlan0 link` → bitrate ≥ 24 Mbit/s |
+
 ## Manual steps
 
 ```

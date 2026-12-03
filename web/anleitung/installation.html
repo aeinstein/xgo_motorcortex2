@@ -1585,6 +1585,33 @@
 </tr>
 </tbody>
 </table>
+<p>Pi Bluetooth is off (2026-12-03): the BCM43455 shares its 2.4 GHz antenna between WLAN and Bluetooth. In one boot the WLAN firmware loaded before the Bluetooth patch; WLAN then needed 3 association attempts and stayed at 5.5–11 Mbit/s, ping 0.2–2.9 s at −51 dBm until reboot (other boots: patch first, 54 Mbit/s, ~25 ms). BLE of the Rider runs on the ESP32 (<code>docs/ble.md</code>), the Pi Bluetooth is not used.</p>
+<table>
+<thead>
+<tr>
+<th>Line / unit</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>dtoverlay=miniuart-bt</code></td>
+<td>replaced by <code>dtoverlay=disable-bt</code> (<code>ttyAMA0</code> to the ESP32 unchanged)</td>
+</tr>
+<tr>
+<td><code>knrbt=off</code></td>
+<td>removed (typo, had no effect)</td>
+</tr>
+<tr>
+<td><code>bluetooth.service</code>, <code>hciuart.service</code></td>
+<td><code>systemctl disable --now</code></td>
+</tr>
+<tr>
+<td>Check after reboot</td>
+<td><code>hciconfig</code> → no <code>hci0</code>; <code>iw dev wlan0 link</code> → bitrate ≥ 24 Mbit/s</td>
+</tr>
+</tbody>
+</table>
 <h2 id="manual-steps">Manual steps<a class="headerlink" href="#manual-steps" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code>sudo make -C kernel_module &amp;&amp; sudo make -C kernel_module install
 make -C st7789/project/riderpi &amp;&amp; sudo cp st7789/project/riderpi/st7789_server /usr/bin/
