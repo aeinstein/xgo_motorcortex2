@@ -46,7 +46,7 @@ cat /proc/XGORider/serial_stats; cat /proc/XGORider/imu
 | Frame | `55 00 22 14 11` + 26 B + checksum `00 AA`: seq u16, t_us u32 (`micros()` right after the IMU read), roll/pitch/yaw float, ticks wheel 11/21 s32 (little endian); firmware with caps bit5 (2026-11-27): `55 00 24 14 11` + 28 B, + body height u16 = (leg A + B)/2 in height-byte scale × 100 (12800 = byte 128), 0xFFFF = unknown (lying). Driver accepts both |
 | Rates | firmware: 0..250 Hz, divider of its IMU read (~333 Hz on the RiderPi), intervals at 100 Hz 9–12 ms |
 | Time | offset = receive time − 34 B transfer (2.95 ms) − t_us; minimum taken immediately when lower, window minimum every ~2 s (follows ESP clock drift); t_us unwrapped (71 min overflow), ESP restart resets the offset |
-| Logs | each frame → one `imu_log` and one `wheels_log` sample (`fw_ms` = t_us / 1000); 28 B frames also the newest `body_height` |
+| Logs | each frame → one `imu_log` and one `wheels_log` sample (`fw_ms` = t_us / 1000); 28 B frames also the newest `body_height`; 33 B frames (caps bit6) also one `koerper_log` sample. Accepted payload lengths: 26, 28, 33 (`MAX_DATA_LEN` 40 since 2026-12-03, before that 33 B frames were dropped by the parser) |
 | Polling | skipped while the stream is active: last frame younger than max(200 ms, 2.5 send intervals) (fixed 200 ms until 2026-11-17); otherwise 0x0d (firmware without stream, stream lost). Emulator, `--wheels --combo --stream=5`, 20 s: 11 polled samples between 100 stream frames (start-up before the first frame only), 17–18 before |
 | Heading | `/proc/XGORider/yaw` is set from every frame (whole degrees, truncated like register 0x68, only while balancing); register 0x68 is polled only without stream (saves ~5 requests/s) |
 | Stats | `serial_stats`: `stream`, `stream_gaps` (seq gaps = frames dropped by the firmware), `stream_hz`, `stream_active`, `stream_offset_us` |
@@ -74,6 +74,10 @@ cat /proc/XGORider/serial_stats; cat /proc/XGORider/imu
 | `wheels` | r | `seq t_ns ticks_left ticks_right fw_ms` (fw_ms only with 0x0d) | |
 | `wheels_log` | r | last 64 samples | |
 | `body_height` | r | `t_ns height` of the newest stream sample: actual body height (leg A + B)/2 incl. curve lean, height-byte scale × 100; empty without height in the stream (old firmware), while lying or when the stream stopped. xgonav uses only this once it has seen a value (`ProcRobot.height_mm`) | 0x11 |
+| `koerper` | r | `seq t_ns knock_n knock_strength lift flags peak` of the newest stream sample (33 B frames, caps bit6; since 2026-12-03, driver deployed, firmware not flashed): knock counter, strength of the last knock (0.01 g), lift guard (bit7 active, bit0–6 trips mod 128), flags (bit0 knock detector armed, bit1 LED effect running), peak of \| \|a\| − rest mean \| since the previous frame (0.01 g). Empty with older firmware or a stopped stream | 0x11 |
+| `koerper_log` | r | last 256 such samples, oldest first (2.5 s at 100 Hz; recording for the knock thresholds) | 0x11 |
+| `akku` | r | `mV adc_raw percent valid`, read from the ESP32 on every read (caps bit7); empty with older firmware | 0x1d |
+| `led_effekt` | w | `effect r g b period repeats mask` (7 numbers 0..255; effect 0 off, 1 pulse, 2 glow, 3 chase, 4 flash; period in 10 ms; repeats 0 = until effect 0; mask bit0–3, 0 = all); contract in `ARBEITSPLAN.md` | 0x13 |
 | `serial_stats` | r | `frames bad timeouts unsolicited imu_seq imu_hz imu_block wheels wheel_seq stream stream_gaps stream_hz stream_active stream_offset_us tunnel_rx tunnel_drop tunnel_tx pi_ip` (one per line) | |
 | `raw_reg` | rw, root | write `"0x0b 16"` (addr, len), read `"0x0b 16: 00 11 .."`; read-only diagnostics | any |
 | `lift` | r | lift-guard log of firmware patch 03-diagnostics, read from the ESP32 on every open, format as `raw_reg` (`"0x19 32: .."`, layout `firmware/README.md`); old firmware: `Fehler <n>`. xgonav reads it once after a fall (`robot.lift_text`) | 0x19 |

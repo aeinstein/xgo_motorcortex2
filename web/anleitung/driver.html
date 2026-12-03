@@ -1613,7 +1613,7 @@ cat /proc/XGORider/serial_stats; cat /proc/XGORider/imu
 </tr>
 <tr>
 <td>Logs</td>
-<td>each frame → one <code>imu_log</code> and one <code>wheels_log</code> sample (<code>fw_ms</code> = t_us / 1000); 28 B frames also the newest <code>body_height</code></td>
+<td>each frame → one <code>imu_log</code> and one <code>wheels_log</code> sample (<code>fw_ms</code> = t_us / 1000); 28 B frames also the newest <code>body_height</code>; 33 B frames (caps bit6) also one <code>koerper_log</code> sample. Accepted payload lengths: 26, 28, 33 (<code>MAX_DATA_LEN</code> 40 since 2026-12-03, before that 33 B frames were dropped by the parser)</td>
 </tr>
 <tr>
 <td>Polling</td>
@@ -1751,6 +1751,30 @@ cat /proc/XGORider/serial_stats; cat /proc/XGORider/imu
 <td>r</td>
 <td><code>t_ns height</code> of the newest stream sample: actual body height (leg A + B)/2 incl. curve lean, height-byte scale × 100; empty without height in the stream (old firmware), while lying or when the stream stopped. xgonav uses only this once it has seen a value (<code>ProcRobot.height_mm</code>)</td>
 <td>0x11</td>
+</tr>
+<tr>
+<td><code>koerper</code></td>
+<td>r</td>
+<td><code>seq t_ns knock_n knock_strength lift flags peak</code> of the newest stream sample (33 B frames, caps bit6; since 2026-12-03, driver deployed, firmware not flashed): knock counter, strength of the last knock (0.01 g), lift guard (bit7 active, bit0–6 trips mod 128), flags (bit0 knock detector armed, bit1 LED effect running), peak of | |a| − rest mean | since the previous frame (0.01 g). Empty with older firmware or a stopped stream</td>
+<td>0x11</td>
+</tr>
+<tr>
+<td><code>koerper_log</code></td>
+<td>r</td>
+<td>last 256 such samples, oldest first (2.5 s at 100 Hz; recording for the knock thresholds)</td>
+<td>0x11</td>
+</tr>
+<tr>
+<td><code>akku</code></td>
+<td>r</td>
+<td><code>mV adc_raw percent valid</code>, read from the ESP32 on every read (caps bit7); empty with older firmware</td>
+<td>0x1d</td>
+</tr>
+<tr>
+<td><code>led_effekt</code></td>
+<td>w</td>
+<td><code>effect r g b period repeats mask</code> (7 numbers 0..255; effect 0 off, 1 pulse, 2 glow, 3 chase, 4 flash; period in 10 ms; repeats 0 = until effect 0; mask bit0–3, 0 = all); contract in <code>ARBEITSPLAN.md</code></td>
+<td>0x13</td>
 </tr>
 <tr>
 <td><code>serial_stats</code></td>
