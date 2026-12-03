@@ -3954,6 +3954,36 @@
        "typ": "float",
        "default": 8.0,
        "hilfe": ""
+      },
+      {
+       "key": "strecken",
+       "typ": "bool",
+       "default": true,
+       "hilfe": "Körpersprache im Stand (bewegt den Körper, am Rider nur mit Beobachtung ansehen; nie gefahren): Strecken, nachdem er von selbst aufgestanden ist: strecken_mm höher (höchstens height_max_mm), Roll nach links und rechts (roll_deg), gähnen; dauert strecken_s."
+      },
+      {
+       "key": "strecken_s",
+       "typ": "float",
+       "default": 3.0,
+       "hilfe": ""
+      },
+      {
+       "key": "strecken_mm",
+       "typ": "float",
+       "default": 15.0,
+       "hilfe": ""
+      },
+      {
+       "key": "atmen_mm",
+       "typ": "float",
+       "default": 0.0,
+       "hilfe": "Atmen im Stand: Höhe ± atmen_mm mit atmen_hz (schneller bei Erregung), nur wach, ohne Ziel, Aufgabe und Fahrt. 0 = aus (Standard): Die Beinservos rastern mit 0,3–0,5 mm, ob das ruckt, ist ungemessen."
+      },
+      {
+       "key": "atmen_hz",
+       "typ": "float",
+       "default": 0.25,
+       "hilfe": ""
       }
      ]
     },

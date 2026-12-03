@@ -2126,3 +2126,64 @@ def test_emotions_babbelt_in_die_ram_datei(tmp_path, monkeypatch):
     e2 = Emotions(EmotionCfg(sound_dir=str(snd), babbel_datei=""), str(tmp_path / "lcd0"), augen=augen)
     e2.express("sound", "brabbeln")
     assert gestartet[-1][-1].endswith("pet_brabbeln_1.wav")
+
+
+# ---- Körpersprache: Strecken, Atmen (PET-IDEEN E1, E3) -------------------------------------------------------
+def test_strecken_nach_dem_aufstehen_von_selbst():
+    """Nach dem Aufstehen von selbst (hoch -> settle -> wach): hoch recken, links und rechts lehnen, gähnen; danach
+    Grundhöhe und Roll 0. Von außen aufgestellt: kein Strecken."""
+    b = brain(height_mm=90.0)
+    run(b, 0.0, 1.0, height_mm=90.0)
+    b._set_state("hoch", 1.0)
+    t, acts, evs = run(b, 1.0, 1.0 + b.cfg.settle_s + 0.2, height_mm=90.0)
+    assert b.state == "wach" and b._gesture is not None and b._gesture[0] == "strecken"
+    hs, rolls = [], []
+    t0 = t
+    while t < t0 + b.cfg.strecken_s + 0.5:
+        a = b.update(Sense(t=t, dt=0.05, height_mm=90.0))
+        evs += b.drain()
+        hs.append(a.height_mm)
+        rolls.append(b.roll_deg)
+        assert a.v == 0.0 and a.w == 0.0
+        t += 0.05
+    assert max(hs) == pytest.approx(90.0 + b.cfg.strecken_mm) and hs[-1] == pytest.approx(90.0)
+    assert max(rolls) == b.roll_mag and min(rolls) == -b.roll_mag and rolls[-1] == 0.0
+    assert rolls.index(max(rolls)) < rolls.index(min(rolls))           # erst links, dann rechts
+    assert ("emotion", "aufwachen", True) in evs and ("sound", "gaehnen", False) in evs
+    assert b._gesture is None and b.rolled                             # App richtet beim nächsten Fahren neu aus
+    b = brain(height_mm=90.0)                                          # von außen aufgestellt
+    run(b, 0.0, 1.0, balancing=False)
+    run(b, 1.0, 1.0 + b.cfg.settle_s + 1.0, height_mm=90.0)
+    assert b.state == "wach" and b._gesture is None
+    b = brain(height_mm=90.0, strecken=False)
+    run(b, 0.0, 1.0, height_mm=90.0)
+    b._set_state("hoch", 1.0)
+    run(b, 1.0, 1.0 + b.cfg.settle_s + 0.2, height_mm=90.0)
+    assert b._gesture is None
+
+
+def test_strecken_nie_ueber_height_max():
+    b = brain(height_mm=115.0)
+    run(b, 0.0, 1.0, height_mm=115.0)
+    b._set_state("hoch", 1.0)
+    t, _, _ = run(b, 1.0, 1.0 + b.cfg.settle_s + 0.2, height_mm=115.0)
+    a = b.update(Sense(t=t + 0.3, height_mm=115.0))
+    assert a.height_mm == b.rcfg.height_max_mm
+
+
+def test_atmen_im_stand_nur_in_ruhe():
+    b = brain(gestures=False, height_mm=90.0, atmen_mm=2.5, doze_s=1e9, summen_s=0.0, hicks_s=0.0)
+    t, acts, _ = run(b, 0.0, 12.0, height_mm=90.0)
+    hs = [a.height_mm for a in acts[60:]]
+    assert max(hs) == pytest.approx(92.5, abs=0.05) and min(hs) == pytest.approx(87.5, abs=0.05)
+    kreuz = sum(1 for a, c in zip(hs, hs[1:]) if (a < 90.0) != (c < 90.0))
+    assert 3 <= kreuz <= 6                                             # 0,25 Hz über 9 s
+    _, acts, _ = run(b, t, t + 3.0, who=lambda t: [seen("person", 1.5, t, vs=0)], height_mm=90.0)
+    assert all(a.height_mm == 90.0 for a in acts[5:])                  # mit Ziel: still
+    b = brain(gestures=False, height_mm=90.0)                          # Standard: aus
+    _, acts, _ = run(b, 0.0, 6.0, height_mm=90.0)
+    assert {a.height_mm for a in acts} == {90.0}
+    b = brain(gestures=False, height_mm=77.0, atmen_mm=3.0, doze_s=1e9, summen_s=0.0, hicks_s=0.0)
+    _, acts, _ = run(b, 0.0, 10.0, height_mm=77.0)
+    assert min(a.height_mm for a in acts) == b.duck_mm == 75.0         # gekappt: nie unter duck_mm (Minimum + 10 mm)
+    assert max(a.height_mm for a in acts) == pytest.approx(80.0, abs=0.05)

@@ -197,6 +197,8 @@ class PetBrain:
         self.gesicht_aus = False             # App: Gesichtserkennung pausieren (hungrig)
         self.n_kraul = self.n_zu = self.n_lob = self.n_tadel = self.n_pfiff = 0
         self.melodie: tuple | None = None    # (Zeit, Halbton-Kontur, Dauer s) der letzten gehörten Äußerung (Echo)
+        self._atem_ph = 0.0                  # Phase des Atmens (Höhe)
+        self._streck_due = False             # von selbst aufgestanden: nach dem Einpendeln strecken
         self.babbel: tuple = ("neutral", (), 0.0)   # (Stimmung, Kontur, Dauer) fürs nächste Brabbeln (App -> Emotions)
         self._hicks: list[float] = []        # anstehende Hickser (Zeiten)
         self._summ_t: float | None = None    # nächstes Summen
@@ -713,6 +715,12 @@ class PetBrain:
             minus = self.innen.hoehe_minus()
             act.height_mm = (self.base_h if minus <= 0.0 or self.base_h is None
                              else max(min(self.duck_mm, self.base_h), self.base_h - minus))
+            if (c.atmen_mm > 0 and act.height_mm is not None and self.state == "wach" and self.target is None
+                    and self.task is None and self._gesture is None and s.t - self._move_t > 2.0):
+                # Atmen im Stand: schneller bei Erregung, nie unter duck_mm
+                self._atem_ph += 2.0 * math.pi * c.atmen_hz * (1.0 + self.innen.erregung) * s.dt
+                act.height_mm = max(min(self.duck_mm, act.height_mm),
+                                    act.height_mm + c.atmen_mm * math.sin(self._atem_ph))
         self._akku_detektor()
         act.target_id = self.target.id if self.target is not None else None
         act.status = "pet: %s%s%s, Vertrauen %.2f" % (self.state, " " + self.zone if self.zone else "",
@@ -2092,7 +2100,7 @@ class PetBrain:
         """App beim Fahrbefehl: Kopfneigen beenden, Roll 0. True, wenn er schräg gestellt war (dann neu ausrichten)."""
         if not self.rolled:
             return False
-        if self._gesture is not None and self._gesture[0] == "kopf":
+        if self._gesture is not None and self._gesture[0] in ("kopf", "strecken"):
             self._gesture = None
         self.roll_deg = 0.0
         self.rolled = False
@@ -2102,10 +2110,20 @@ class PetBrain:
         c, t = self.cfg, s.t
         g = self._gesture
         if g is not None and t >= g[2]:
-            if g[0] == "kopf":
+            if g[0] in ("kopf", "strecken"):
                 self.roll_deg = 0.0
             self._gesture = g = None
         if not c.gestures:
+            return
+        if g is not None and g[0] == "strecken":
+            # 0–80 % hoch, dazwischen 30–50 % nach links, 50–70 % nach rechts gelehnt; danach zurück auf die Grundhöhe
+            u = (t - g[1]) / max(g[2] - g[1], 1e-3)
+            if u < 0.8 and self.base_h is not None:
+                act.height_mm = min(self.rcfg.height_max_mm, self.base_h + c.strecken_mm)
+            roll = self.roll_mag if 0.3 <= u < 0.5 else (-self.roll_mag if 0.5 <= u < 0.7 else 0.0)
+            if roll != 0.0:
+                self.rolled = True
+            self.roll_deg = roll
             return
         if g is not None:
             period = 0.2 if g[0] == "wackeln" else 0.6
@@ -2251,6 +2269,7 @@ class PetBrain:
         if s.balancing:
             self._react(t, "cute", "aufrappeln", urgent=True)
             self._blind_until = t + c.settle_s
+            self._streck_due = True
             self._set_state("settle", t)
         elif t - self._state_t > c.standup_timeout_s:
             log.warning("pet: Aufstehen fehlgeschlagen, kein zweiter Versuch")
@@ -2264,6 +2283,15 @@ class PetBrain:
             self._seen_t = s.t                 # Die Zeit im Liegen zählt nicht als allein, sonst setzt er sich gleich wieder ab
             self._home, self._last_pos = (self.x, self.y), None   # womöglich woanders hingestellt
             self._set_state("wach", s.t)
+            c = self.cfg
+            if self._streck_due and c.strecken and c.gestures:
+                # nach dem Aufwachen strecken: hoch, nach links und rechts lehnen, gähnen
+                log.info("pet: streckt sich")
+                self._gesture = ("strecken", s.t, s.t + c.strecken_s)
+                self._blind_until = s.t + c.strecken_s + 0.5       # Höhe ändert die Bodengeometrie
+                self._react(s.t, "aufwachen", None, urgent=True)
+                self._queue.append((s.t + 0.5, "sound", "gaehnen", False))
+            self._streck_due = False
         return Act()
 
     def _liegt(self, s: Sense) -> Act:

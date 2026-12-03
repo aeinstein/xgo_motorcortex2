@@ -272,6 +272,8 @@ All keys with comments: `PetCfg` in `xgonav/config.py`.
 | `eifersucht`, `eifersucht_repeat_s`, `spielzeug` | true, 120, true | jealousy with person and cat in view; ball/teddy as a target to look at |
 | `summen_s`, `hicks_s`, `niesen_p` | 240, 1800, 0.2 | humming, hiccups (mean interval, 0 = never), sneeze after waking up |
 | `lob_trust`, `tadel_trust` | 0.02, 0.02 | trust change on praise / scolding (`[stimme] ton`) |
+| `strecken`, `strecken_s`, `strecken_mm` | true, 3, 15 | stretch after standing up by himself: duration, extra height (≤ `[robot] height_max_mm`); leans by `roll_deg` |
+| `atmen_mm`, `atmen_hz` | 0, 0.25 | breathing while standing: height amplitude (0 = off) and rate |
 | `tonfall_echo`, `echo_s` | true, 8 | joining in sings the melody of the utterance heard at most this long ago ([audio.md](audio.md)) |
 
 ### `[ruhe]` (sleep mode, see [web-interface.md](web-interface.md#sleep-mode-ruhe))

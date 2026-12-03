@@ -1189,6 +1189,16 @@ class PetCfg:
     # Tonfall-Echo: Beim Mitreden singt er die Melodie der Äußerung nach, wenn sie höchstens echo_s alt ist
     tonfall_echo: bool = True
     echo_s: float = 8.0
+    # Körpersprache im Stand (bewegt den Körper, am Rider nur mit Beobachtung ansehen; nie gefahren):
+    # Strecken, nachdem er von selbst aufgestanden ist: strecken_mm höher (höchstens height_max_mm), Roll nach links
+    # und rechts (roll_deg), gähnen; dauert strecken_s.
+    strecken: bool = True
+    strecken_s: float = 3.0
+    strecken_mm: float = 15.0
+    # Atmen im Stand: Höhe ± atmen_mm mit atmen_hz (schneller bei Erregung), nur wach, ohne Ziel, Aufgabe und Fahrt.
+    # 0 = aus (Standard): Die Beinservos rastern mit 0,3–0,5 mm, ob das ruckt, ist ungemessen.
+    atmen_mm: float = 0.0
+    atmen_hz: float = 0.25
 
 
 @dataclass
