@@ -13,6 +13,11 @@
  *   rate N | blinzeln        Lidschläge je Minute (0 = keine eigenen) / sofort einer
  *   atmen 0|1                Atmen aus/an
  *   abbrechen                laufenden Ausdruck beenden
+ *   gross S                  Augengröße 0,7..1,3 (Licht, Erregung), Übergang ~0,3 s
+ *   traeg X Y                Anstoß -1..1: die Augen schwappen an einer Feder nach (Bremsen, Drehen)
+ *   symbol NAME [S] [blase]  Symbol rechts über den Augen für S s (Standard 1,5): frage ruf zzz note tropfen
+ *                            akku herz; "blase": mit Gedankenblase (Traum); "symbol aus" nimmt es weg
+ *   sprich S [HZ]            S s lang pulsieren die Augen im Silbentakt HZ (Standard 5) zur eigenen Stimme
  */
 #include "augen.h"
 
@@ -28,6 +33,15 @@
 #define LIDSCHLAG_S 0.26f
 #define VERFOLG_TAU 0.12f       /* kleine Blickänderungen */
 #define SAKKADE_AB 0.15f        /* größere springen */
+#define SCHIEL_AB 0.25f         /* näher als das: zusätzlich schielen */
+#define TRAEG_PX 12.0f          /* Ausschlag der Feder bei Auslenkung 1 */
+#define TRAEG_W 18.85f          /* Eigenfrequenz 3 Hz */
+#define TRAEG_D 0.35f           /* Dämpfung */
+#define SYM_X 276.0f            /* Symbol: Mitte rechts über den Augen */
+#define SYM_Y 44.0f
+#define SYM_SC 1.25f            /* Größe (1 = ~44 px hoch) */
+#define SYM_EIN 0.12f
+#define SYM_AUS 0.25f
 
 struct leben {
     uint32_t rng;
@@ -49,6 +63,13 @@ struct leben {
     double a_t0;
     float staerke;
     double t_last;
+    float gross, gross_ziel;
+    float tx, ty, tvx, tvy;             /* Feder der Trägheit: Auslenkung und Tempo */
+    int sym, sym_blase;
+    double sym_t0;
+    float sym_dauer;
+    double sprich_t0;
+    float sprich_dauer, sprich_hz;
 };
 
 static float zufall(leben_t *l)                 /* 0..1 */
@@ -100,6 +121,8 @@ leben_t *leben_neu(uint32_t seed)
     l->b_t0 = -10.0;
     l->b_naechst = 2.0;
     l->m_naechst = 1.0;
+    l->gross = l->gross_ziel = 1.0f;
+    l->sprich_t0 = -1e9;
     return l;
 }
 
@@ -168,6 +191,9 @@ int leben_befehl(leben_t *l, const char *zeile, double jetzt)
         l->sakkade = 0;
         l->nah = l->vg = 0.0f;
         l->lid = l->lid_ziel = 0.0f;
+        l->gross = l->gross_ziel = 1.0f;
+        l->tx = l->ty = l->tvx = l->tvy = 0.0f;
+        l->sprich_dauer = 0.0f;
     } else if (!strcmp(c, "ausdruck") && n >= 2) {
         int i = augen_ausdruck_index(tok[1]);
         if (i < 0) return 0;
@@ -212,6 +238,32 @@ int leben_befehl(leben_t *l, const char *zeile, double jetzt)
         l->b_t0 = jetzt;
     } else if (!strcmp(c, "atmen") && n >= 2 && zahl(tok[1], &a)) {
         l->atmen = a != 0;
+    } else if (!strcmp(c, "gross") && n >= 2 && zahl(tok[1], &a)) {
+        l->gross_ziel = klemm(a, 0.7f, 1.3f);
+    } else if (!strcmp(c, "traeg") && n >= 3 && zahl(tok[1], &a) && zahl(tok[2], &b)) {
+        /* Anstoß als Tempo: die Feder schwingt aus der Ruhe auf etwa die Auslenkung a bzw. b */
+        l->tvx += klemm(a, -1.0f, 1.0f) * TRAEG_W;
+        l->tvy += klemm(b, -1.0f, 1.0f) * TRAEG_W;
+    } else if (!strcmp(c, "symbol") && n >= 2) {
+        if (!strcmp(tok[1], "aus")) {
+            l->sym = 0;
+        } else {
+            int i = augen_symbol_index(tok[1]);
+            if (!i) return 0;
+            l->sym = i;
+            l->sym_t0 = jetzt;
+            l->sym_dauer = 1.5f;
+            l->sym_blase = 0;
+            for (int k = 2; k < n; k++) {
+                if (!strcmp(tok[k], "blase")) l->sym_blase = 1;
+                else if (zahl(tok[k], &a) && a > 0) l->sym_dauer = klemm(a, 0.3f, 30.0f);
+                else return 0;
+            }
+        }
+    } else if (!strcmp(c, "sprich") && n >= 2 && zahl(tok[1], &a) && a > 0) {
+        l->sprich_t0 = jetzt;
+        l->sprich_dauer = klemm(a, 0.0f, 10.0f);
+        l->sprich_hz = (n >= 3 && zahl(tok[2], &b) && b > 0) ? klemm(b, 1.0f, 12.0f) : 5.0f;
     } else {
         return 0;
     }
@@ -225,8 +277,39 @@ int leben_ausdruck_laeuft(const leben_t *l, double jetzt)
 
 double leben_naechstes(const leben_t *l, double jetzt)
 {
-    (void)jetzt;
-    return l->b_naechst < l->m_naechst ? l->b_naechst : l->m_naechst;
+    double n = l->b_naechst < l->m_naechst ? l->b_naechst : l->m_naechst;
+    if (l->sym) {                               /* stehendes Symbol: zum Ausblenden wecken */
+        double aus = l->sym_t0 + l->sym_dauer - SYM_AUS;
+        if (aus > jetzt && aus < n) n = aus;
+    }
+    return n;
+}
+
+/* Symbol ins Bild: aufploppen, stehen (zzz und note wandern), ausblenden nach oben. 1 = bewegt sich gerade. */
+static int symbol_dazu(leben_t *l, double jetzt, bild_t *b)
+{
+    b->sym = SYM_KEINS;
+    b->sym_x = b->sym_y = b->sym_a = b->sym_blase = 0.0f;
+    b->sym_sc = 1.0f;
+    if (!l->sym) return 0;
+    float t = (float)(jetzt - l->sym_t0), T = l->sym_dauer;
+    if (t < 0 || t >= T) {
+        l->sym = 0;
+        return 1;                               /* einmal ohne Symbol zeichnen */
+    }
+    float ein = glatt(t / SYM_EIN), aus = glatt((t - (T - SYM_AUS)) / SYM_AUS);
+    b->sym = l->sym;
+    b->sym_blase = l->sym_blase ? 1.0f : 0.0f;
+    b->sym_a = ein * (1.0f - aus);
+    b->sym_sc = SYM_SC * (0.6f + 0.4f * ein);
+    b->sym_x = SYM_X;
+    b->sym_y = SYM_Y - 6.0f * aus;
+    int wandert = (l->sym == SYM_ZZZ || l->sym == SYM_NOTE) && !l->sym_blase;
+    if (wandert) {
+        b->sym_y -= 8.0f * t / T;
+        b->sym_x += l->sym == SYM_NOTE ? 3.0f * sinf(2.0f * PI_F * 1.5f * t) : 0.0f;
+    }
+    return t < SYM_EIN || t > T - SYM_AUS || wandert;
 }
 
 static float lidschlag_form(double seit)       /* schnell zu, langsamer auf */
@@ -266,6 +349,7 @@ int leben_bild(leben_t *l, double jetzt, bild_t *b)
     if (!l->an) {
         if (aus_i < 0) return 0;
         augen_ausdruck_bild(aus_i, aus_t, b);    /* ohne lebende Augen: Ausdruck wie vorgerendert */
+        symbol_dazu(l, jetzt, b);                /* z. B. Traumblase über den REM-Augen */
         return 1;
     }
 
@@ -304,6 +388,7 @@ int leben_bild(leben_t *l, double jetzt, bild_t *b)
     if (fabsf(l->mx - omx) > 2e-3f || fabsf(l->my - omy) > 2e-3f) bewegt = 1;
     /* Vergenz und Lid */
     float vz = (l->nah > 0 && l->nah < 0.6f) ? klemm((0.6f - l->nah) / 0.45f, 0.0f, 1.0f) : 0.0f;
+    if (l->nah > 0 && l->nah < SCHIEL_AB) vz += 0.8f * klemm((SCHIEL_AB - l->nah) / 0.15f, 0.0f, 1.0f);   /* schielen */
     float ovg = l->vg, olid = l->lid;
     l->vg = folge(l->vg, vz, dt, 0.15f);
     l->lid = folge(l->lid, l->lid_ziel, dt, l->lid_tau);
@@ -321,6 +406,32 @@ int leben_bild(leben_t *l, double jetzt, bild_t *b)
     float bl = lidschlag_form(jetzt - l->b_t0);
     if (bl > 0) bewegt = 1;
     if (l->f_dauer > 0 && jetzt < l->f_t0 + l->f_dauer) bewegt = 1;
+    /* Größe */
+    float ogr = l->gross;
+    l->gross = folge(l->gross, l->gross_ziel, dt, 0.1f);
+    if (fabsf(l->gross - ogr) > 5e-4f) bewegt = 1;
+    /* Trägheit: gedämpfte Feder, in Teilschritten von höchstens 20 ms */
+    if (l->tx != 0 || l->ty != 0 || l->tvx != 0 || l->tvy != 0) {
+        int teile = (int)ceilf(dt / 0.02f);
+        if (teile < 1) teile = 1;
+        float h = dt / teile;
+        for (int k = 0; k < teile; k++) {
+            l->tvx += (-TRAEG_W * TRAEG_W * l->tx - 2.0f * TRAEG_D * TRAEG_W * l->tvx) * h;
+            l->tvy += (-TRAEG_W * TRAEG_W * l->ty - 2.0f * TRAEG_D * TRAEG_W * l->tvy) * h;
+            l->tx += l->tvx * h;
+            l->ty += l->tvy * h;
+        }
+        if (fabsf(l->tx) < 0.01f && fabsf(l->ty) < 0.01f && fabsf(l->tvx) < 0.2f && fabsf(l->tvy) < 0.2f)
+            l->tx = l->ty = l->tvx = l->tvy = 0.0f;
+        bewegt = 1;
+    }
+    /* eigene Stimme: Höhe pulsiert im Silbentakt */
+    float puls = 0.0f;
+    if (jetzt < l->sprich_t0 + l->sprich_dauer) {
+        float sp = sinf(2.0f * PI_F * l->sprich_hz * (float)(jetzt - l->sprich_t0));
+        puls = 0.07f * (sp > 0 ? sp : 0.0f);
+        bewegt = 1;
+    }
 
     /* lebendes Bild */
     bild_t lb;
@@ -328,15 +439,18 @@ int leben_bild(leben_t *l, double jetzt, bild_t *b)
     float x = l->x + l->mx, y = l->y + l->my;
     float atem = l->atmen ? 0.8f * sinf(2.0f * PI_F * 0.25f * (float)fmod(jetzt, 4.0)) : 0.0f;
     float zu = 1.0f - (1.0f - l->lid) * (1.0f - bl);
-    lb.l.dx = BLICK_PX * x + VERGENZ_PX * l->vg;
-    lb.r.dx = BLICK_PX * x - VERGENZ_PX * l->vg;
+    lb.l.dx = BLICK_PX * x + VERGENZ_PX * l->vg + TRAEG_PX * l->tx;
+    lb.r.dx = BLICK_PX * x - VERGENZ_PX * l->vg + TRAEG_PX * l->tx;
     lb.l.w = 78.0f * (1.0f - 0.10f * x);        /* Auge in Blickrichtung etwas breiter (tools/eyes.py) */
     lb.r.w = 78.0f * (1.0f + 0.10f * x);
-    lb.l.dy = lb.r.dy = BLICK_Y_PX * y + atem;
+    lb.l.dy = lb.r.dy = BLICK_Y_PX * y + atem + TRAEG_PX * l->ty;
     lb.l.blink = lb.r.blink = zu;
+    lb.l.sc = lb.r.sc = l->gross;
+    lb.l.h = lb.r.h = 96.0f * (1.0f - puls);
 
     if (aus_i < 0) {
         *b = lb;
+        if (symbol_dazu(l, jetzt, b)) bewegt = 1;
         return bewegt ? 1 : (l->atmen ? 2 : 3);
     }
     /* Ausdruck über die lebenden Augen: Blick bleibt dazu, Ein- und Ausblenden je 0,15 s */
@@ -353,6 +467,7 @@ int leben_bild(leben_t *l, double jetzt, bild_t *b)
     b->gy = lb.gy + (e.gy - lb.gy) * w;
     mische(&b->l, &lb.l, &e.l, w);
     mische(&b->r, &lb.r, &e.r, w);
+    symbol_dazu(l, jetzt, b);
     if (ende) lidschlag_planen(l, jetzt);
     return 1;
 }

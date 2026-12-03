@@ -77,7 +77,8 @@ class LcdOut:
                     os.close(self._fd)
                     self._fd = None
                 x, y, lid, nah, rate = ziel
-                self.augen.leben(x, y, lid, nah, rate, getattr(self.app.behavior, "augen", None))
+                self.augen.leben(x, y, lid, nah, rate, getattr(self.app.behavior, "augen", None),
+                                 getattr(self.app.behavior, "augen_gross", 1.0))
                 self._augen_an = True
                 time.sleep(1.0 / 24)
                 continue

@@ -135,9 +135,12 @@ def test_aus_zeichnet_nichts_und_ausdruck_wie_vorgerendert():
 def test_befehle():
     le = Leben()
     for z in ("an", "aus", "blick 0.5 -0.2", "nah 0.4", "lid 0.3", "lid 0.3 2", "farbe rot", "farbe #102030 1",
-              "rate 20", "blinzeln", "atmen 0", "ausdruck like", "ausdruck like 0.5", "abbrechen"):
+              "rate 20", "blinzeln", "atmen 0", "ausdruck like", "ausdruck like 0.5", "abbrechen",
+              "gross 1.2", "traeg 0.5 -0.3", "symbol frage", "symbol zzz 4", "symbol herz 3 blase", "symbol aus",
+              "sprich 1.2", "sprich 1.2 6"):
         assert le.befehl(z), z
-    for z in ("", "quatsch", "ausdruck gibtsnicht", "blick a b", "farbe 12345", "lid", "blick 1"):
+    for z in ("", "quatsch", "ausdruck gibtsnicht", "blick a b", "farbe 12345", "lid", "blick 1",
+              "symbol", "symbol gibtsnicht", "symbol frage x", "gross", "traeg 1", "sprich", "sprich 0"):
         assert not le.befehl(z), z
 
 
@@ -251,6 +254,139 @@ def test_ausdruck_ueber_lebenden_augen():
         art, b = le.bild()
     art, b = le.bild()
     assert art in (1, 2) and b.l.mix == pytest.approx(0.0)
+
+
+def _ruhig():
+    le = Leben()
+    for z in ("an", "rate 0", "atmen 0"):
+        le.befehl(z)
+    for _ in range(100):
+        art, b = le.bild()
+    assert art == 3
+    return le, b
+
+
+def test_symbol_namen_und_raster():
+    namen = [LIB.augen_symbol_name(i).decode() for i in range(1, LIB.augen_symbol_n() + 1)]
+    assert namen == ["frage", "ruf", "zzz", "note", "tropfen", "akku", "herz"]
+    assert LIB.augen_symbol_index(b"gibtsnicht") == 0
+    b = augenlib.Bild()
+    LIB.bild_neutral(ctypes.byref(b))
+    ohne = augenlib.raster(LIB, b)
+    flaechen = []
+    for i, name in enumerate(namen, 1):
+        assert LIB.augen_symbol_index(name.encode()) == i
+        b.sym, b.sym_x, b.sym_y, b.sym_sc, b.sym_a, b.sym_blase = i, 276.0, 44.0, 1.0, 1.0, 0.0
+        a = np.zeros((augenlib.H, augenlib.W), np.uint8)
+        r = LIB.augen_raster(ctypes.byref(b), a.ctypes.data_as(ctypes.POINTER(ctypes.c_uint8)))
+        mit = a.astype(np.float32) / 255.0
+        d = mit - ohne
+        assert d.min() >= -1e-6                                 # nur dazu, die Augen bleiben
+        ys, xs = np.nonzero(d > 0.5)
+        assert 60 < len(xs) < 1500, name                        # ein kleines, gefülltes Zeichen
+        assert xs.min() >= 276 - 46 and xs.max() <= 319 and ys.min() >= 0 and ys.max() <= 44 + 46, name
+        assert r.x1 >= xs.max() and r.y0 <= ys.min(), name      # Begrenzung schließt das Symbol ein
+        flaechen.append(len(xs))
+        b.sym_blase = 1.0
+        blase = augenlib.raster(LIB, b)
+        assert (blase - mit).sum() > 150, name                  # Ring und Bläschen kommen dazu
+        b.sym_a = 0.5
+        halb = augenlib.raster(LIB, b)
+        assert halb[ys, xs].max() <= 0.52
+    assert len(set(flaechen)) == len(flaechen)                  # verschiedene Formen
+
+
+def test_symbol_kommt_und_geht():
+    le, b = _ruhig()
+    assert b.sym == 0
+    le.befehl("symbol frage 1.0")
+    art, b = le.bild()
+    assert art == 1 and b.sym == LIB.augen_symbol_index(b"frage") and 0 < b.sym_a < 1
+    for _ in range(8):
+        art, b = le.bild()                                      # 0,36 s: steht
+    assert art == 3 and b.sym_a == pytest.approx(1.0) and b.sym_sc == pytest.approx(1.25)
+    assert LIB.leben_naechstes(le.p, le.t) == pytest.approx(le.t - 0.36 + 1.0 - 0.25, abs=0.05)
+    for _ in range(13):
+        art, b = le.bild()                                      # 0,88 s: blendet aus
+    assert art == 1 and 0 < b.sym_a < 1
+    for _ in range(6):
+        art, b = le.bild()
+    assert b.sym == 0 and art == 3
+    le.befehl("symbol zzz 5")                                   # zzz wandert: bleibt in Bewegung
+    for _ in range(25):
+        art, b = le.bild()
+    assert art == 1 and b.sym_y < 44.0
+    le.befehl("symbol aus")
+    le.bild()
+    assert le.bild()[1].sym == 0
+
+
+def test_symbol_ueber_ausdruck_ohne_lebende_augen():
+    """Traumblase über den REM-Augen im Ruhemodus (lebende Augen aus)."""
+    le = Leben()
+    le.befehl("symbol herz 3 blase")
+    assert le.bild()[0] == 0                                    # ohne Ausdruck weiter nichts
+    le.befehl("ausdruck rem")
+    le.befehl("symbol herz 3 blase")
+    for _ in range(10):
+        art, b = le.bild()
+    assert art == 1 and b.sym == LIB.augen_symbol_index(b"herz") and b.sym_blase == 1.0
+
+
+def test_gross_folgt():
+    le, b = _ruhig()
+    assert b.l.sc == pytest.approx(1.0)
+    le.befehl("gross 1.25")
+    art, b1 = le.bild()
+    assert art == 1 and 1.0 < b1.l.sc < 1.25
+    for _ in range(40):
+        art, b = le.bild()
+    assert b.l.sc == pytest.approx(1.25, abs=0.005) and b.r.sc == b.l.sc and art == 3
+    le.befehl("gross 5")
+    for _ in range(40):
+        _, b = le.bild()
+    assert b.l.sc == pytest.approx(1.3, abs=0.005)              # begrenzt
+
+
+def test_traeg_schwingt_aus():
+    le, b0 = _ruhig()
+    le.befehl("traeg 1 0")
+    xs = [le.bild()[1].l.dx - b0.l.dx for _ in range(60)]       # 2,4 s
+    assert 5.0 < max(xs) < 14.0                                 # schlägt in Stoßrichtung aus
+    assert min(xs) < -0.5                                       # und schwingt zurück über die Mitte
+    assert abs(xs[-1]) < 1.6                                    # ausgeschwungen (Rest: Mikrosakkaden)
+    assert 3 in [le.bild()[0] for _ in range(10)]               # danach steht das Bild wieder
+    le.befehl("traeg 0 -1")
+    ys = [le.bild()[1].l.dy - b0.l.dy for _ in range(10)]
+    assert min(ys) < -5.0
+    art, b = le.bild(0.2)                                       # großer Zeitschritt: bleibt stabil
+    assert abs(b.l.dy - b0.l.dy) < 14.0
+
+
+def test_sprich_pulsiert():
+    le, b0 = _ruhig()
+    le.befehl("sprich 1.0 5")
+    hs = []
+    for _ in range(24):
+        art, b = le.bild()
+        assert art == 1
+        hs.append(b.l.h)
+    assert min(hs) < 96.0 * 0.95 and max(hs) == pytest.approx(96.0, abs=0.5)
+    wechsel = sum(1 for a, c in zip(hs, hs[1:]) if (a < 95.0) != (c < 95.0))
+    assert 6 <= wechsel <= 12                                   # ~5 Silben in 1 s
+    for _ in range(3):
+        art, b = le.bild()
+    assert b.l.h == pytest.approx(96.0) and art == 3
+
+
+def test_schielen_ganz_nah():
+    le = Leben()
+    for z in ("an", "rate 0", "nah 0.15"):
+        le.befehl(z)
+    for _ in range(40):
+        _, b = le.bild()
+    voll = 2 * 9 * 1.0                                          # Vergenz allein bei 0,15 m
+    assert b.l.dx - b.r.dx == pytest.approx(voll * (1 + 0.8 * (0.10 / 0.15)), abs=1.5)
 
 
 def test_kosten_bericht(capsys):

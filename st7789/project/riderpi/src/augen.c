@@ -45,6 +45,9 @@ void auge_neutral(auge_t *a)
 void bild_neutral(bild_t *b)
 {
     b->tilt = b->gx = b->gy = 0.0f;
+    b->sym_x = b->sym_y = b->sym_a = b->sym_blase = 0.0f;
+    b->sym_sc = 1.0f;
+    b->sym = SYM_KEINS;
     auge_neutral(&b->l);
     auge_neutral(&b->r);
 }
@@ -168,6 +171,92 @@ static float sd_dreieck(float px, float py, const float *p)   /* Quilez sdTriang
     c = c < c2 ? c : c2;
     return -sqrtf(d) * (c > 0 ? 1.0f : -1.0f);
 }
+
+/* ---------------------------------------------------------------- Symbole über den Augen */
+/* Abstandsfunktionen im lokalen System des Symbols (Mitte 0/0, y nach unten, ~44 px hoch bei Maßstab 1).
+ * Gezeichnet in der Augenfarbe; keine Entsprechung in tools/eyes.py (kein Ausdruck benutzt sie). */
+static const char *const SYM_NAMEN[SYM_N] = {"", "frage", "ruf", "zzz", "note", "tropfen", "akku", "herz"};
+
+int augen_symbol_n(void) { return SYM_N - 1; }
+const char *augen_symbol_name(int sym) { return sym > 0 && sym < SYM_N ? SYM_NAMEN[sym] : 0; }
+int augen_symbol_index(const char *name)
+{
+    for (int i = 1; i < SYM_N; i++)
+        if (strcmp(name, SYM_NAMEN[i]) == 0) return i;
+    return 0;
+}
+
+static float linienzug(float x, float y, const float *p, int n)   /* n Punkte, Abstand zum Zug */
+{
+    float d = 1e9f;
+    for (int k = 0; k < n - 1; k++) {
+        float e = seg_abstand(x, y, p[2 * k], p[2 * k + 1], p[2 * k + 2], p[2 * k + 3]);
+        if (e < d) d = e;
+    }
+    return d;
+}
+
+static float z_abstand(float x, float y, float cx, float cy, float s)
+{
+    float p[8] = {cx - 7 * s, cy - 8 * s, cx + 7 * s, cy - 8 * s, cx - 7 * s, cy + 8 * s, cx + 7 * s, cy + 8 * s};
+    return linienzug(x, y, p, 4) - 2.6f * s;
+}
+
+static float symbol_abstand(int sym, float x, float y)
+{
+    float d, e;
+    switch (sym) {
+    case SYM_FRAGE: {
+        static const float P[] = {-9, -10, -7, -17, 0, -20, 7, -17, 9, -10, 6, -4, 0, 1, 0, 6};
+        d = linienzug(x, y, P, 8) - 3.2f;
+        e = sd_kreis(x, y, 0, 16, 4.0f);
+        return d < e ? d : e;
+    }
+    case SYM_RUF:
+        d = seg_abstand(x, y, 0, -19, 0, 5) - 3.8f;
+        e = sd_kreis(x, y, 0, 16, 4.2f);
+        return d < e ? d : e;
+    case SYM_ZZZ:
+        d = z_abstand(x, y, -10, 10, 1.0f);
+        e = z_abstand(x, y, 6, -6, 0.7f);
+        if (e < d) d = e;
+        e = z_abstand(x, y, 16, -17, 0.45f);
+        return d < e ? d : e;
+    case SYM_NOTE:
+        d = sd_kreis(x, y, -5, 13, 6.5f);
+        e = seg_abstand(x, y, 1, 13, 1, -18) - 1.8f;
+        if (e < d) d = e;
+        e = seg_abstand(x, y, 1, -18, 11, -10) - 2.5f;
+        return d < e ? d : e;
+    case SYM_TROPFEN: {
+        static const float T[6] = {-8.4f, 4.8f, 8.4f, 4.8f, 0, -18};
+        d = sd_kreis(x, y, 0, 8, 9.0f);
+        e = sd_dreieck(x, y, T);
+        return d < e ? d : e;
+    }
+    case SYM_AKKU:                              /* Rahmen, Pol rechts, ein Balken links (fast leer) */
+        d = fabsf(sd_rrect(x, y, 15, 9, 3)) - 1.6f;
+        e = sd_rrect(x - 17.5f, y, 2.0f, 4.0f, 1.0f);
+        if (e < d) d = e;
+        e = sd_rrect(x + 8.5f, y, 3.5f, 5.5f, 1.0f);
+        return d < e ? d : e;
+    case SYM_HERZ:
+        return herz_abstand(x / 34.0f, (y + 4.0f) / 34.0f) * 34.0f;
+    }
+    return 1e9f;
+}
+
+/* Gedankenblase um das Symbol: Ring und zwei Bläschen nach links unten (zum rechten Auge hin) */
+static float blase_abstand(float x, float y)
+{
+    float d = fabsf(sd_kreis(x, y, 0, 0, 31.0f)) - 1.8f;
+    float e = sd_kreis(x, y, -27, 30, 5.0f);
+    if (e < d) d = e;
+    e = sd_kreis(x, y, -37, 40, 3.0f);
+    return d < e ? d : e;
+}
+
+#define SYM_RAD 46.0f                           /* Begrenzung samt Blase, lokal */
 
 /* ---------------------------------------------------------------- Geometrie je Auge und Form */
 typedef struct {
@@ -451,6 +540,8 @@ typedef struct {
     augenform_t l, r;
     float ca, sa, gx, gy;            /* globales Kippen um die Bildmitte, dann verschieben */
     int gedreht;
+    int sym, blase;                  /* Symbol (0 = keins), im Bildsystem, nicht mitgekippt */
+    float sx, sy, ssc, sa_;
     rechteck_t rect;
 } szene_t;
 
@@ -480,6 +571,19 @@ static void szene_bauen(szene_t *z, const bild_t *b)
         if (qy < y0) y0 = qy;
         if (qy > y1) y1 = qy;
     }
+    z->sym = (b->sym > 0 && b->sym < SYM_N && b->sym_a > 0.004f && b->sym_sc > 0.05f) ? b->sym : 0;
+    if (z->sym) {
+        z->blase = b->sym_blase > 0.0f;
+        z->sx = b->sym_x;
+        z->sy = b->sym_y;
+        z->ssc = b->sym_sc;
+        z->sa_ = b->sym_a > 1.0f ? 1.0f : b->sym_a;
+        float r = SYM_RAD * z->ssc + 1.0f;
+        if (z->sx - r < x0) x0 = z->sx - r;
+        if (z->sx + r > x1) x1 = z->sx + r;
+        if (z->sy - r < y0) y0 = z->sy - r;
+        if (z->sy + r > y1) y1 = z->sy + r;
+    }
     int ix0 = (int)floorf(x0) - 1, iy0 = (int)floorf(y0) - 1, ix1 = (int)ceilf(x1) + 1, iy1 = (int)ceilf(y1) + 1;
     z->rect.x0 = ix0 < 0 ? 0 : ix0;
     z->rect.y0 = iy0 < 0 ? 0 : iy0;
@@ -497,7 +601,20 @@ static inline float szene_deckung(const szene_t *z, float X, float Y)
     }
     float a = augenform_deckung(&z->l, x, y);
     float b = augenform_deckung(&z->r, x, y);
-    return a > b ? a : b;
+    if (b > a) a = b;
+    if (z->sym) {
+        float lx = (X - z->sx) / z->ssc, ly = (Y - z->sy) / z->ssc;
+        if (lx * lx + ly * ly < SYM_RAD * SYM_RAD) {
+            float d = symbol_abstand(z->sym, lx, ly);
+            if (z->blase) {
+                float e = blase_abstand(lx, ly);
+                if (e < d) d = e;
+            }
+            float c = deck(d * z->ssc) * z->sa_;
+            if (c > a) a = c;
+        }
+    }
+    return a;
 }
 
 rechteck_t augen_raster(const bild_t *b, uint8_t *alpha)

@@ -46,6 +46,10 @@ from .verstaerkung import GainSwitch, bildwerte
 
 log = logging.getLogger(__name__)
 
+# pet-Ereignis -> Symbol der Traumblase (Augengenerator)
+TRAUM_ZU = {("emotion", "like"): "herz", ("emotion", "cute"): "herz", ("sound", "traellern"): "note",
+            ("emotion", "surprised"): "ruf", ("emotion", "vertigo"): "ruf", ("sound", "knurren"): "akku"}
+
 
 @dataclass
 class Snapshot:
@@ -257,6 +261,7 @@ class App:
         self.lade = Ladewaechter(self.cfg.pet)
         self._schnarch_t: float | None = None         # nächstes Schnarchen im Ruhemodus (None = nicht im Ruhemodus)
         self._rem_ab: float | None = None             # nächste REM-Phase im Ruhemodus (None = nicht im Ruhemodus)
+        self._traum: collections.deque = collections.deque(maxlen=6)   # Symbole des Tages (pet)
         self._rem_bis = -1e18                         # Ende der laufenden REM-Phase
         self._rem_aug_t = -1e18                       # nächstes "rem" der Augen in der Phase
         self._rem_mur_t = -1e18                       # nächstes Murmeln in der Phase
@@ -661,6 +666,9 @@ class App:
         if now >= self._rem_aug_t and now + 0.5 * self.REM_AUGEN_S <= self._rem_bis:
             self._rem_aug_t = now + self.REM_AUGEN_S
             self.emotions.play("rem")
+            if c.traum and self._traum and random.random() < 0.5:
+                # Traumblase über den REM-Augen: etwas vom Tag (Herz = jemanden getroffen, Note, Schreck)
+                self.emotions.express("symbol", "%s %.1f blase" % (random.choice(self._traum), self.REM_AUGEN_S - 1.0))
         if c.rem_murmel_s > 0 and now >= self._rem_mur_t:
             self._rem_mur_t = now + c.rem_murmel_s * random.uniform(0.7, 1.3)
             self.emotions.express("sound", "murmeln")       # nicht dringend: entfällt, wenn gerade etwas klingt
@@ -1758,6 +1766,7 @@ class App:
         w.ds, w.ds_measured = ds, self.odom_src == "räder"
         w.fw_mode = self.robot.state.mode
         w.height_mm = self.robot.height_mm
+        w.hell = self._luma
         w.map_ok = self.lmap is not None
         sch = self.ortung.last if self.ortung is not None else None
         if sch is not None:
@@ -1807,8 +1816,11 @@ class App:
             if det.max_hz != hz:
                 det.max_hz = hz
         if self.emotions is not None:
-            self.emotions.farbe = b.brain.augen       # Augenfarbe der erkannten Person (vor ihrer Begrüßung)
+            self.emotions.farbe = b.augen             # Augenfarbe: erkannte Person (vor ihrer Begrüßung) oder Stimmung
         for kind, name, urgent in b.brain.drain():
+            traum = TRAUM_ZU.get((kind, name))
+            if traum is not None and traum not in self._traum:
+                self._traum.append(traum)                 # Erlebtes für die Traumblase im Ruhemodus (_rem_tick)
             if self.emotions is not None:
                 try:
                     self.emotions.express(kind, name, urgent)

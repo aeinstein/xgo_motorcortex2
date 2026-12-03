@@ -3790,6 +3790,42 @@
        "typ": "float",
        "default": 0.5,
        "hilfe": "Persönlichkeit 0..1: 0,5 = Standard; höher vermisst er schneller"
+      },
+      {
+       "key": "symbole",
+       "typ": "bool",
+       "default": true,
+       "hilfe": "Augen (Augengenerator im Display-Daemon, augen_leben.c): Symbole über den Augen zu Ereignissen (frage bei Zweifel, ruf bei Schreck, zzz beim Dösen, tropfen festgefahren, akku hungrig), Größe nach Licht und Erregung, Schwappen beim Anfahren/Bremsen/Drehen, Tönung nach Stimmung (nur ohne Personenfarbe)"
+      },
+      {
+       "key": "augen_gross",
+       "typ": "bool",
+       "default": true,
+       "hilfe": ""
+      },
+      {
+       "key": "augen_traeg",
+       "typ": "bool",
+       "default": true,
+       "hilfe": ""
+      },
+      {
+       "key": "stimmungsfarbe",
+       "typ": "bool",
+       "default": true,
+       "hilfe": ""
+      },
+      {
+       "key": "blick_vor_s",
+       "typ": "float",
+       "default": 0.2,
+       "hilfe": "beim Hindrehen zu einem Geräusch führt der Blick: so lange vorher"
+      },
+      {
+       "key": "traum",
+       "typ": "bool",
+       "default": true,
+       "hilfe": "REM-Phase im Ruhemodus: ab und zu eine Traumblase (Symbol aus dem Tag)"
       }
      ]
     },

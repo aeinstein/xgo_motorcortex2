@@ -262,6 +262,8 @@ All keys with comments: `PetCfg` in `xgonav/config.py`.
 | `bettel_repeat_s`, `knurr_repeat_s` | 120, 180 | hungry: beg (person in view), stomach growl (alone) |
 | `muede_ab_m`, `muede_m`, `nacht_von`, `nacht_bis`, `nacht_energie` | 20, 60, 22, 7, 0.7 | tiredness from activity, night |
 | `gesellig_s`, `gesellig_freude`, `hoehe_muede_mm`, `verspielt`, `anhaenglich` | 600, 0.6, 6, 0.5, 0.5 | longing, reunion joy, tired height; personality (0.5 = factor 1) |
+| `symbole`, `augen_gross`, `augen_traeg`, `stimmungsfarbe`, `traum` | true | eye generator extras: symbols for events, size by light and arousal, slosh on speed changes, mood tint, dream bubble in the REM phase (`docs/display-emotions.md`) |
+| `blick_vor_s` | 0.2 | turning towards a sound starts this long after the gaze jumped |
 
 ### `[ruhe]` (sleep mode, see [web-interface.md](web-interface.md#sleep-mode-ruhe))
 | Key | Default | Meaning |

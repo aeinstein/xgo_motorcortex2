@@ -296,10 +296,11 @@ static void *augen_lesen(void *arg) {
 
 static int bild_gleich(const bild_t *a, const bild_t *b) {
     const float *pa = (const float *)a, *pb = (const float *)b;
-    // Felder bis auf kind sind float: tilt, gx, gy, dann zweimal auge_t
-    if (a->l.kind != b->l.kind || a->r.kind != b->r.kind) return 0;
+    // Felder bis auf kind und sym sind float: tilt, gx, gy, zweimal auge_t, Symbol
+    if (a->l.kind != b->l.kind || a->r.kind != b->r.kind || a->sym != b->sym) return 0;
     for (size_t k = 0; k < sizeof(bild_t) / sizeof(float); k++) {
-        if ((const void *)(pa + k) == (const void *)&a->l.kind || (const void *)(pa + k) == (const void *)&a->r.kind) continue;
+        if ((const void *)(pa + k) == (const void *)&a->l.kind || (const void *)(pa + k) == (const void *)&a->r.kind
+            || (const void *)(pa + k) == (const void *)&a->sym) continue;
         if (fabsf(pa[k] - pb[k]) > 1e-3f) return 0;
     }
     return 1;
@@ -453,6 +454,13 @@ static void augen_starten(void) {
     FILE *f = fopen(namen, "w");
     if (f) {
         for (int i = 0; i < augen_ausdruck_n(); i++) fprintf(f, "%s\n", augen_ausdruck_name(i));
+        fclose(f);
+        chmod(namen, 0644);
+    }
+    snprintf(namen, sizeof(namen), "%s.symbole", augen_fifo);
+    f = fopen(namen, "w");
+    if (f) {
+        for (int i = 1; i <= augen_symbol_n(); i++) fprintf(f, "%s\n", augen_symbol_name(i));
         fclose(f);
         chmod(namen, 0644);
     }

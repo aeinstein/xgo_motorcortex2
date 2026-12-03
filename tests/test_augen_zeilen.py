@@ -89,3 +89,29 @@ def test_emotions_nur_ueber_generator(tmp_path):
     e2 = Emotions(cfg, str(tmp_path / "lcd0"))
     assert not e2.enabled                                      # ohne Generator: aus
     e2.play("cute")                                            # tut nichts
+
+
+def test_groesse_und_ereignisse(tmp_path):
+    """gross nur, wenn sie einmal von 1 abwich; Symbol/Trägheit/Silbentakt als einzelne Zeilen über Emotions."""
+    f = tmp_path / "augen"
+    f.write_text("")
+    a = Augen(str(f))
+    assert a.ok
+    a.leben(0.0, 0.0, 0.0, 0.0, 15.0, None, 1.0)
+    assert not [z for z in _zeilen(f) if z.startswith("gross")]
+    n = len(_zeilen(f))
+    a.leben(0.0, 0.0, 0.0, 0.0, 15.0, "3c8cff", 1.12)
+    assert _zeilen(f, n) == ["farbe 3c8cff 0.4", "gross 1.12"]
+    n = len(_zeilen(f))
+    a.leben(0.0, 0.0, 0.0, 0.0, 15.0, "3c8cff", 1.13)          # unter der Schwelle
+    a.leben(0.0, 0.0, 0.0, 0.0, 15.0, "3c8cff", 1.0)
+    assert _zeilen(f, n) == ["gross 1.00"]
+    n = len(_zeilen(f))
+    e = Emotions(EmotionCfg(sound=False), str(tmp_path / "lcd0"), augen=a)
+    e.express("symbol", "frage 1.8")
+    e.express("traeg", "0.50 -1.00", True)
+    e.express("sprich", "1.2 5")
+    e.express("blinzeln", "")
+    assert _zeilen(f, n) == ["symbol frage 1.8", "traeg 0.50 -1.00", "sprich 1.2 5", "blinzeln"]
+    e2 = Emotions(EmotionCfg(sound=False), str(tmp_path / "lcd0"))
+    e2.express("symbol", "frage 1.8")                          # ohne Generator: nichts

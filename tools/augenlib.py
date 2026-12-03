@@ -17,7 +17,7 @@ import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "st7789", "project", "riderpi", "src")
-ABI = 1                                  # augen.h AUGEN_ABI
+ABI = 2                                  # augen.h AUGEN_ABI
 
 FELDER = ["dx", "dy", "w", "h", "r", "rot", "sc", "top", "tslope", "bot", "bcurve", "pupil", "ppx", "ppy", "hl",
           "mix", "spin", "tear", "blink"]
@@ -31,7 +31,9 @@ class Auge(ctypes.Structure):
 
 
 class Bild(ctypes.Structure):
-    _fields_ = [("tilt", ctypes.c_float), ("gx", ctypes.c_float), ("gy", ctypes.c_float), ("l", Auge), ("r", Auge)]
+    _fields_ = ([("tilt", ctypes.c_float), ("gx", ctypes.c_float), ("gy", ctypes.c_float), ("l", Auge), ("r", Auge)]
+                + [(f, ctypes.c_float) for f in ("sym_x", "sym_y", "sym_sc", "sym_a", "sym_blase")]
+                + [("sym", ctypes.c_int32)])
 
 
 class Rechteck(ctypes.Structure):
@@ -79,6 +81,12 @@ def laden():
     lib.leben_bild.argtypes = [ctypes.c_void_p, ctypes.c_double, P(Bild)]
     lib.leben_ausdruck_laeuft.argtypes = [ctypes.c_void_p, ctypes.c_double]
     lib.leben_farbe.argtypes = [ctypes.c_void_p, ctypes.c_double, P(ctypes.c_uint8)]
+    lib.leben_naechstes.argtypes = [ctypes.c_void_p, ctypes.c_double]
+    lib.leben_naechstes.restype = ctypes.c_double
+    lib.augen_symbol_n.restype = ctypes.c_int
+    lib.augen_symbol_name.argtypes = [ctypes.c_int]
+    lib.augen_symbol_name.restype = ctypes.c_char_p
+    lib.augen_symbol_index.argtypes = [ctypes.c_char_p]
     if lib.augen_abi() != ABI:
         raise RuntimeError(f"libxgoaugen.so ABI {lib.augen_abi()} statt {ABI}")
     return lib

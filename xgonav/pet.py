@@ -71,6 +71,9 @@ GAZE_CENTER = GAZE_BINS // 2
 BLINK_S = 0.4                        # Lidschlag über alle Lidstellungen; bei 24 Hz Regelschritt je ~42 ms eine Stufe
 GAZE_RANGE = math.radians(45.0)      # Peilung bei voll ausgelenktem Blick
 GAZE_LIDS = 5                        # Lidstufen von PetBrain.gaze, 0 = offen .. 4 = zu
+# Symbol des Augengenerators zu einem Ausdruck (Name, Dauer s); frage auch ohne Ausdruck beim ergebnislosen Horchen
+SYMBOL_ZU = {"doubt": ("frage", 1.8), "surprised": ("ruf", 1.2), "vertigo": ("ruf", 1.5)}
+TUERKIS, BLAU, WEISS = (0, 225, 210), (60, 140, 255), (235, 245, 255)   # Augenfarbe: Standard, traurig, erschrocken
 AUGEN_RATE, AUGEN_RATE_MUEDE = 15.0, 6.0   # Lidschläge je Minute im Augengenerator: wach, dösend/liegend
 LID_OPEN, LID_HALF, LID_SHUT = 0, 2, 4
 BEFEHL_TAUB_S = 3.0                  # nach einem Sprachbefehl Geräusche so lange überhören (es war der Befehl)
@@ -125,6 +128,7 @@ class Sense:
     fw_mode: int | None = 1
     floor_ok: bool = False           # Bodenmodell gültig und Merkkarte vorhanden
     height_mm: float | None = None
+    hell: float | None = None        # mittlere Bildhelligkeit 0..255 (4 Hz), None = nicht gemessen
     yaw: float = 0.0                 # Kurs rad, links + (World.yaw)
     free_center: float | None = None  # Freiraum im Zentrum (FreeSpace.center), None = Bodenmodell ungültig
     path_blocked: bool = False       # geradeaus mit drive_v laut Merkkarte blockiert (nur während einer Fahrt)
@@ -180,6 +184,9 @@ class PetBrain:
         # Augengenerator im Display-Daemon (xgonav/augen.py): (Blick x, Blick y je -1..1, Grundlid 0..1,
         # Abstand m, Lidschläge/min); stufenlos, Lidschlag und Sakkaden macht der Daemon selbst
         self.augen_ziel = (0.0, 0.0, 0.0, 0.0, AUGEN_RATE)
+        self.augen_gross = 1.0               # Augengröße (Licht, Erregung), 1 = normal
+        self._tr_v = self._tr_w = 0.0        # geglättetes Tempo / Drehrate fürs Schwappen der Augen
+        self._tr_t = -1e9
         self.roll_deg = 0.0
         self.rolled = False                  # Roll wurde benutzt: beim Verlassen neu ausrichten
         self.det_hz = cfg.active_hz
@@ -335,8 +342,48 @@ class PetBrain:
         at = t if urgent else t + self.rng.uniform(0.2, 0.6)
         if emotion:
             self._queue.append((at, "emotion", emotion, urgent))
+            if emotion in SYMBOL_ZU:
+                self._symbol(at, *SYMBOL_ZU[emotion])
         if sound:
             self._queue.append((at, "sound", sound, urgent))
+
+    def _symbol(self, at: float, name: str, dauer_s: float = 1.5) -> None:
+        """Symbol über den Augen (Augengenerator): frage ruf zzz note tropfen akku herz."""
+        if self.cfg.symbole:
+            self._queue.append((at, "symbol", "%s %.1f" % (name, dauer_s), False))
+
+    @property
+    def augen_farbe(self) -> str | None:
+        """Farbe für den Augengenerator: die der erkannten Person, sonst nach Stimmung getönt (traurig bläulich,
+        erschrocken blass) als RRGGBB; None = Türkis. In 5-%-Stufen, damit selten gesendet wird."""
+        if self.augen is not None or not self.cfg.stimmungsfarbe:
+            return self.augen
+        blau = round(clamp((0.5 - self.innen.stimmung) * 1.6, 0.0, 0.6) * 20) / 20
+        blass = round(clamp(self.fright * 0.5, 0.0, 0.5) * 20) / 20
+        if blau <= 0.0 and blass <= 0.0:
+            return None
+        rgb = [a + (b - a) * blau for a, b in zip(TUERKIS, BLAU)]
+        rgb = [a + (b - a) * blass for a, b in zip(rgb, WEISS)]
+        return "%02x%02x%02x" % tuple(int(round(x)) for x in rgb)
+
+    def _traegheit(self, s: Sense, dyaw: float) -> None:
+        """Augen schwappen: Ändert sich Tempo oder Drehrate schnell, bekommt die Feder im Daemon einen Anstoß
+        (gegen die Beschleunigung: beim Bremsen nach unten, beim Andrehen gegen die Drehrichtung). Höchstens alle
+        0,4 s eine Zeile."""
+        if not self.cfg.augen_traeg or not s.balancing or not s.ds_measured or s.dt <= 0:
+            self._tr_v = self._tr_w = 0.0
+            return
+        v, w = s.ds / s.dt, dyaw / s.dt
+        k = 1.0 - math.exp(-s.dt / 0.3)
+        dv, dw = v - self._tr_v, w - self._tr_w
+        self._tr_v += dv * k
+        self._tr_w += dw * k
+        if (abs(dv) > 0.12 or abs(dw) > 0.6) and s.t - self._tr_t >= 0.4:
+            self._tr_t = s.t
+            # links vom Rider ist rechts im Bild: Linksdrehung (w > 0) beginnt -> Augen bleiben rechts vom Rider
+            # zurück = links im Bild (x < 0)
+            self.events.append(("traeg", "%.2f %.2f" % (clamp(-dw / 1.5, -1.0, 1.0) + 0.0,     # + 0.0: kein "-0.00"
+                                                        clamp(-dv / 0.3, -1.0, 1.0) + 0.0), True))
 
     def _flush(self, t: float) -> None:
         keep = []
@@ -377,6 +424,7 @@ class PetBrain:
         dyaw = _wrap(s.yaw - self.yaw) if s.balancing else 0.0
         self.innen.update(s.dt, self.akku.stufe, s.ds if s.balancing else 0.0, dyaw, person_da, person_nah,
                           self.fright, self.trust, s.stunde)
+        self._traegheit(s, dyaw)
         alone = s.t - self._seen_t if self._seen_t is not None else 0.0
         self.neugier = clamp(alone / max(1e-3, self.cfg.roam_after_s * self.innen.f_streifen()), 0.0, 1.0)
 
@@ -450,12 +498,14 @@ class PetBrain:
             if self._ready("betteln", t, c.bettel_repeat_s):
                 log.info("pet: hungrig, bettelt")
                 self._react(t, "grievance", "wimmern")
+                self._symbol(t + 0.6, "akku", 3.0)
                 if c.gestures and self.roll_mag > 0 and self.task is None:
                     self._gesture = ("kopf", t, t + c.tilt_s)
                     self.roll_deg = self.rng.choice((-1.0, 1.0)) * self.roll_mag
                     self.rolled = True
         elif tg is None and self._ready("knurren", t, c.knurr_repeat_s):
             self._react(t, None, "knurren")
+            self._symbol(t + 0.4, "akku", 3.0)
 
     def _odom(self, s: Sense) -> None:
         """Eigene Stelle aus Rädern und Kurs; liegend zählt nichts (getragen, Aufstehen rollt vor)."""
@@ -1065,6 +1115,8 @@ class PetBrain:
     def _hear_drehen(self, s: Sense, act: Act) -> None:
         c, t = self.cfg, s.t
         err = _wrap(self._yaw_goal - self.yaw)
+        if c.gestures and t - self._phase_t < c.blick_vor_s:
+            return                                           # erst schauen (Blick springt sofort), dann drehen
         w = dreh_auf_kurs(err, 6.0, t - self._phase_t, 8.0, c.turn_kp, c.turn_w if self._ear_fast else c.look_w,
                           self.rcfg) if c.gestures else None
         if w is not None:
@@ -1253,6 +1305,7 @@ class PetBrain:
                 self.zone = None
                 self._task_reset(t)
                 self._react(t, "sleep", "seufzen")
+                self._symbol(t + 2.5, "zzz", 4.0)
             return True
         if (c.look and c.gestures and self.task is None and alone >= c.roam_after_s * fs
                 and t >= self._roam_t + c.roam_repeat_s * fs):
@@ -1737,6 +1790,8 @@ class PetBrain:
                    self._no_drive(s, self._task_left) or ("Zeit" if t > self._drive_t_max else None)
                    or ("Radius" if self._out_of_radius() else None))
             if why is not None:
+                if why == "festgefahren":
+                    self._symbol(t, "tropfen", 2.5)
                 self._halt(s, why, rest)
             return                                           # gefahren wird in Pet
         if rest <= stop:
@@ -2134,6 +2189,14 @@ class PetBrain:
             lid = base + int(round((LID_SHUT - base) * closing))
         self.gaze = (int(gx), int(lid))
         self.augen_ziel = self._augen_ziel(s, xf, fix)
+        if self.cfg.augen_gross:
+            # groß bei Freude, Tier oder Spielzeug im Blick und im Dunkeln; klein bei Schreck und in grellem Licht
+            g = 1.0 + 0.12 * self.innen.freude - 0.18 * min(1.0, self.fright)
+            if tg is not None and tg.cls != "person":
+                g += 0.08
+            if s.hell is not None:
+                g += 0.08 if s.hell < 40.0 else (-0.05 if s.hell > 190.0 else 0.0)
+            self.augen_gross = round(clamp(g, 0.8, 1.25) * 50) / 50
 
     def _augen_ziel(self, s: Sense, xf: float, fix: bool) -> tuple:
         """Augengenerator: Blick x/y, Grundlid ohne Lidschlag (den macht der Daemon), Abstand fürs Schielen,
@@ -2210,7 +2273,8 @@ class Pet(Behavior):
         self.want_idle = False
         self.want_ruhe: str | None = None   # App._pet_tick: absetzen und Ruhemodus (Akku)
         self.augen_ziel = self.brain.augen_ziel   # lcd.py liest das aus seinem Thread (Tupel, atomar ersetzt)
-        self.augen: str | None = None        # Augenfarbe (brain.augen): lcd.py und App -> Emotions.farbe
+        self.augen: str | None = None        # Augenfarbe (brain.augen_farbe): lcd.py und App -> Emotions.farbe
+        self.augen_gross = 1.0               # Augengröße (brain.augen_gross): lcd.py
         # Folgen: genau die Routine des Modus follow (Nutzer 2026-11-22), solange die Aufgabe folgen läuft
         self.follow_drive: Follow | None = None
         self._f_seek = self._f_found = 0     # Suchfahrten/Wiederfunde früherer Folgen (info)
@@ -2506,7 +2570,7 @@ class Pet(Behavior):
             heard = Heard(sch.t, math.radians(sch.winkel_deg), sch.pegel_db, age, getattr(sch, "dauer_s", 1.0))
         s = Sense(t=w.t, dt=w.dt, balancing=w.balancing, battery=w.battery, seen=self.sense_tracks(w),
                   ds=w.ds, ds_measured=w.ds_measured, tilt=w.tilt, fw_mode=w.fw_mode,
-                  floor_ok=w.map_ok and w.free is not None and bool(w.free.valid), height_mm=w.height_mm,
+                  floor_ok=w.map_ok and w.free is not None and bool(w.free.valid), height_mm=w.height_mm, hell=w.hell,
                   yaw=w.yaw, free_center=w.free.center if w.free is not None and w.free.valid else None,
                   path_blocked=w.path_blocked, heard=heard, stimmen=w.stimmen, befehl=w.befehl,
                   anker=w.anker and w.pose is not None and w.goal is not None,
@@ -2543,7 +2607,8 @@ class Pet(Behavior):
         if b.want_ruhe:
             b.want_ruhe, self.want_ruhe = None, b.want_ruhe
         self.augen_ziel = b.augen_ziel
-        self.augen = b.augen
+        self.augen = b.augen_farbe
+        self.augen_gross = b.augen_gross
 
     def _heim(self, w: World) -> Command | None:
         """Heimfahrt des Gehirns (Aufgabe heim, Phase extern) mit behaviors.Home fahren: Planer, Vorpunkt, gerade

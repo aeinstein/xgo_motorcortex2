@@ -88,9 +88,9 @@ send text lines, nothing is pre-rendered for it. On the Rider since 2026-11-28, 
 
 | Item | Value |
 |---|---|
-| Source | `st7789/project/riderpi/src/augen.c` (raster), `augen_ausdruck.c` (the 16 expressions, ported line by line), `augen_leben.c` (autonomous layer, commands), `augen.h` (ABI 1) |
+| Source | `st7789/project/riderpi/src/augen.c` (raster), `augen_ausdruck.c` (the 16 expressions, ported line by line), `augen_leben.c` (autonomous layer, commands), `augen.h` (ABI 2) |
 | Input | FIFO `/tmp/lcd0.augen` (created by the daemon, root:video 0660), one command per line (< 128 bytes, atomic) |
-| Names | `/tmp/lcd0.augen.namen`: expressions the daemon knows (`emotion.sh` uses the generator only for these) |
+| Names | `/tmp/lcd0.augen.namen`: expressions the daemon knows (`emotion.sh` uses the generator only for these); `/tmp/lcd0.augen.symbole`: symbols |
 | Raster | signed distance per pixel inside the eye rectangles, coverage `clamp(0.65 − d)` (cv2 LINE_AA draws ~0.15 px larger), strokes +0.1 px; sampled at (i + 0.375, j + 0.375) like INTER_AREA of the 4× mask |
 | Match with `tools/eyes.py` | mean ≤ 0.13 %, area ≤ 2 %, summed ≤ 2 % (kimmy 2026-11-28) |
 | Frame rate | 25 fps while something moves (expression, saccade, blink, colour fade), 10 fps while only breathing, without breathing only at the next blink or microsaccade (≤ 1 s), none when off |
@@ -110,6 +110,13 @@ send text lines, nothing is pre-rendered for it. On the Rider since 2026-11-28, 
 | `rate N` / `blinzeln` | blinks per minute (0 = none; random, ≥ 1.2 s apart, 10 % double blinks) / one blink now |
 | `atmen 0\|1` | breathing ±0.8 px at 0.25 Hz |
 | `abbrechen` | end the running expression |
+| `gross S` | eye size 0.7..1.3 (τ 0.1 s) |
+| `traeg X Y` | kick −1..1 for a damped spring (3 Hz, damping 0.35, 12 px at 1): the eyes slosh and settle within ~0.5 s |
+| `symbol NAME [S] [blase]` | symbol above the right eye for S s (default 1.5, 0.3..30): `frage`, `ruf`, `zzz`, `note`, `tropfen`, `akku`, `herz`; pops in 0.12 s, fades 0.25 s, `zzz`/`note` drift up; `blase` draws a thought bubble around it; `symbol aus` removes it. Eye colour (one colour table), not tilted with the eyes; also over an expression without living eyes |
+| `sprich S [HZ]` | for S s the eye height pulses 7 % at HZ (default 5, 1..12): own voice |
+
+Since 2026-12-03 (ABI 2): `gross`, `traeg`, `symbol`, `sprich`, and squinting below 0.25 m (vergence up to 1.8×). Symbols have no
+counterpart in `tools/eyes.py` (no expression uses them). Tested on kimmy (`tests/test_augen.py`), not yet seen on the Rider.
 
 Always on: microsaccades every 1–3 s (≤ 1.4 px).
 
@@ -119,6 +126,17 @@ changes (≤ 24 lines/s). x stepless from the bearing (no hysteresis); y: standi
 (`eyes_fix_lid` / 4) and when dozing or lying (rate 6/min), 1 in `nap`/set down (rate 0), `lugen` opens over
 `eyes_open_s`; awake rate 15/min. Person colour (`gruss.json` `augen`) as `farbe NAME`. Leaving pet, Wi-Fi setup,
 sleep mode → `aus`.
+
+pet, eye extras since 2026-12-03 (`[pet] symbole`, `augen_gross`, `augen_traeg`, `stimmungsfarbe`, `blick_vor_s`, `traum`; unit tests only):
+
+| Extra | Rule | Cost on the Pi |
+|---|---|---|
+| Symbols | `doubt` → `frage` 1.8 s, `surprised`/`vertigo` → `ruf`, dozing → `zzz` 4 s, hungry (begging, rumbling) → `akku` 3 s, stuck on a planned path → `tropfen`, dum-di-dum → `note` | one line per event |
+| Size | 1 + 0.12 × joy − 0.18 × fright, + 0.08 with an animal in view, + 0.08 below brightness 40, − 0.05 above 190; 0.8..1.25 in steps of 0.02 | one line per change |
+| Slosh | speed change > 0.12 m/s or yaw-rate change > 0.6 rad/s against a 0.3 s mean (wheel odometry only): `traeg`, against the acceleration (braking = down, left turn starting = left in the image), ≤ 1 per 0.4 s | a few floats per control step |
+| Mood colour | without a person's colour: towards blue below mood 0.5 (up to 60 %), towards white with fright (up to 50 %), sent as `RRGGBB` in 5 % steps; at rest exactly turquoise | one line per step change |
+| Gaze leads | turning towards a sound starts `blick_vor_s` 0.2 s after the gaze jumped | 0 |
+| Dream | REM phase in sleep mode: with 50 % per `rem` round a thought bubble with something from the day (`herz` after `like`/`cute`, `note`, `ruf`, `akku`; last 6) | one line per ~6 s in the phase |
 
 | Test / tool | Content |
 |---|---|

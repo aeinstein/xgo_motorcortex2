@@ -13,11 +13,13 @@
 
 #include <stdint.h>
 
-#define AUGEN_ABI 1
+#define AUGEN_ABI 2
 #define AUGEN_W 320
 #define AUGEN_H 240
 
 enum { ART_EYE = 0, ART_HEART, ART_HAPPY, ART_CLOSED, ART_SPIRAL, ART_CHEV };
+/* Symbole über den Augen (augen_symbol_name), 0 = keins */
+enum { SYM_KEINS = 0, SYM_FRAGE, SYM_RUF, SYM_ZZZ, SYM_NOTE, SYM_TROPFEN, SYM_AKKU, SYM_HERZ, SYM_N };
 
 /* Ein Auge, Felder wie NEUTRAL in tools/eyes.py (Bildschirm-Pixel bzw. Anteile). */
 typedef struct {
@@ -32,6 +34,10 @@ typedef struct {
 typedef struct {
     float tilt, gx, gy;
     auge_t l, r;
+    /* Symbol in der Augenfarbe (nicht mitgekippt): Mitte in Bildschirm-Pixeln, Maßstab (1 = ~44 px hoch),
+     * Deckkraft 0..1, blase > 0: Gedankenblase darum (Traum) */
+    float sym_x, sym_y, sym_sc, sym_a, sym_blase;
+    int32_t sym;                        /* SYM_* */
 } bild_t;
 
 /* Begrenzungsrechteck in Bildschirm-Pixeln, einschließlich; leer: x0 > x1. */
@@ -49,6 +55,9 @@ rechteck_t augen_raster(const bild_t *b, uint8_t *alpha);
 /* Wie augen_raster, schreibt aber gleich RGB565 (Farbtabelle lut, 256 Einträge) ins Bild 320 x 240. */
 rechteck_t augen_raster565(const bild_t *b, const uint16_t *lut, uint16_t *bild);
 void augen_lut(uint8_t r, uint8_t g, uint8_t b, uint16_t *lut);
+int augen_symbol_n(void);                       /* Anzahl der Symbole (ohne "keins") */
+const char *augen_symbol_name(int sym);         /* SYM_FRAGE.. -> "frage"..; sonst NULL */
+int augen_symbol_index(const char *name);       /* SYM_* oder 0: unbekannt */
 
 /* ---- augen_ausdruck.c */
 int augen_ausdruck_n(void);

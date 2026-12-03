@@ -141,6 +141,9 @@ class Dudler:
         return True
 
 
+AUGEN_EREIGNISSE = ("symbol", "traeg", "sprich", "blinzeln")   # Zeilen des Augengenerators (augen_leben.c)
+
+
 class Emotions:
     """Emotionen über den Augengenerator, Geräusche über aplay; Emotionen aus ohne Generator (z. B. am PC)."""
 
@@ -206,6 +209,9 @@ class Emotions:
         if kind == "emotion":
             if urgent or not active(self.fifo):
                 self.play(name)
+        elif kind in AUGEN_EREIGNISSE:                # Symbol, Trägheit, Silbentakt: eine Zeile an den Generator
+            if self.enabled:
+                self.augen.zeile(kind, name)
         elif self.sound_enabled and (urgent or self._snd_proc is None or self._snd_proc.poll() is not None):
             self.sound(name)
 
@@ -216,4 +222,6 @@ class Emotions:
             self.trigger.update(now, mode, person, battery, fw_mode)
         if (self.sound_enabled and self.cfg.dudeln and "dudeln" in self.pet_sounds
                 and self.dudler.update(now, sucht or mode in self.cfg.dudeln_modes)):
+            if not self.klingt():
+                self.express("symbol", "note 2.5")
             self.express("sound", "dudeln")         # nicht dringend: entfällt, wenn gerade etwas klingt

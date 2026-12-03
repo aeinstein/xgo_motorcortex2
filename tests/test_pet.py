@@ -1761,3 +1761,112 @@ def test_pet_kommt_zu_erkanntem_gesicht_naeher():
     assert p.follow_drive.servo.want == cfg.pet.follow_bekannt_m and max(vs) > 0.0 and min(vs) >= 0.0
     p, vs = lauf(None)
     assert p.follow_drive.servo.want == cfg.behavior.follow_dist_m and max(vs) == 0.0 and min(vs) == 0.0
+
+
+# ---- Augen: Symbole, Größe, Trägheit, Stimmungsfarbe (PET-IDEEN A3–A7) -------------------------------------
+def test_symbol_zum_ausdruck():
+    """doubt bringt ein Fragezeichen, surprised ein Ausrufezeichen über die Augen; mit symbole = False nichts."""
+    b = brain()
+    b._react(1.0, "doubt", None, urgent=True)
+    b._react(1.0, "surprised", "quiek", urgent=True)
+    b._react(1.0, "cute", None, urgent=True)
+    b._flush(1.0)
+    assert b.drain() == [("emotion", "doubt", True), ("symbol", "frage 1.8", False),
+                         ("emotion", "surprised", True), ("symbol", "ruf 1.2", False), ("sound", "quiek", True),
+                         ("emotion", "cute", True)]
+    b = brain(symbole=False)
+    b._react(1.0, "doubt", None, urgent=True)
+    b._flush(1.0)
+    assert b.drain() == [("emotion", "doubt", True)]
+
+
+def test_symbol_zzz_beim_doesen_und_akku_bei_hunger():
+    b = brain(gestures=False)
+    t, _, evs = run(b, 0.0, b.cfg.doze_s + 5.0)
+    assert ("symbol", "zzz 4.0", False) in evs
+    b = brain(gestures=False)
+    t, _, evs = run(b, 0.0, 200.0, battery=30)
+    assert b.akku.stufe == "hungrig" and ("sound", "knurren", False) in evs and ("symbol", "akku 3.0", False) in evs
+
+
+def test_augen_schwappen_beim_anfahren_bremsen_drehen():
+    """Tempo- und Drehratenwechsel stoßen die Feder im Daemon an: Bremsen nach unten, Linksdrehung beginnt ->
+    links im Bild; gleichmäßige Fahrt und Stillstand nichts; höchstens alle 0,4 s."""
+    b = brain(gestures=False)
+    t, _, evs = run(b, 0.0, 2.0)
+    assert not [e for e in evs if e[0] == "traeg"]
+    t, _, evs = run(b, t, t + 2.0, ds=0.3 * 0.05)                      # fährt mit 0,3 m/s an
+    st = [e for e in evs if e[0] == "traeg"]
+    assert st and st[0] == ("traeg", "0.00 -1.00", True)               # Augen bleiben zurück: nach oben
+    assert len(st) <= 3
+    t, _, evs = run(b, t, t + 3.0, ds=0.3 * 0.05)                      # gleichmäßig: Ruhe
+    assert not [e for e in evs if e[0] == "traeg"]
+    t, _, evs = run(b, t, t + 1.0)                                     # bremst
+    st = [e for e in evs if e[0] == "traeg"]
+    assert st and st[0][1] == "0.00 1.00"
+    t, _, _ = run(b, t, t + 3.0)
+    evs, yaw = [], 0.0
+    for _ in range(20):                                                # dreht links mit 1,5 rad/s an
+        yaw += 1.5 * 0.05
+        b.update(Sense(t=t, dt=0.05, yaw=yaw))
+        evs += b.drain()
+        t += 0.05
+    st = [e for e in evs if e[0] == "traeg"]
+    assert st and st[0][1].startswith("-1.00 ")
+    b = brain(gestures=False, augen_traeg=False)
+    _, _, evs = run(b, 0.0, 2.0, ds=0.3 * 0.05)
+    assert not [e for e in evs if e[0] == "traeg"]
+    b = brain(gestures=False)
+    _, _, evs = run(b, 0.0, 2.0, ds=0.3 * 0.05, ds_measured=False)      # ohne Räder (aus dem Fahrbefehl): nichts
+    assert not [e for e in evs if e[0] == "traeg"]
+
+
+def test_augen_groesse_nach_licht_und_schreck():
+    b = brain(gestures=False)
+    run(b, 0.0, 1.0)
+    assert b.augen_gross == 1.0 and b.augen_farbe is None              # ausgeruht, hell genug: alles Standard
+    run(b, 1.0, 2.0, hell=20.0)
+    assert b.augen_gross == pytest.approx(1.08)                        # dunkel: groß
+    run(b, 2.0, 3.0, hell=220.0)
+    assert b.augen_gross == pytest.approx(0.96, abs=0.011)             # grell: klein
+    b.fright = 1.0
+    b.update(Sense(t=3.0, hell=120.0))
+    assert b.augen_gross == pytest.approx(0.82, abs=0.011)             # Schreck: klein
+    assert b.augen_farbe is not None and len(b.augen_farbe) == 6       # und blass
+    run(b, 3.05, 4.0, who=lambda t: [seen("cat", 1.5, t)], hell=120.0)
+    b.fright = 0.0
+    b.update(Sense(t=4.0, seen=[seen("cat", 1.5, 4.0)], hell=120.0))
+    assert b.augen_gross >= 1.08                                       # Tier im Blick: groß
+    b = brain(gestures=False, augen_gross=False, stimmungsfarbe=False)
+    b.fright = 1.0
+    b.update(Sense(t=0.0, hell=20.0))
+    assert b.augen_gross == 1.0 and b.augen_farbe is None
+
+
+def test_stimmungsfarbe_traurig_blau_person_hat_vorrang():
+    b = brain(gestures=False)
+    b.innen.stimmung = 0.2
+    f = b.augen_farbe
+    r, g, bl = int(f[0:2], 16), int(f[2:4], 16), int(f[4:6], 16)
+    assert bl > 210 and g < 225 and r > 0                              # von Türkis Richtung Blau
+    b.innen.stimmung = 0.19
+    assert b.augen_farbe == f                                          # Stufen: kleine Änderung, gleiche Farbe
+    b.augen = "rosa"
+    assert b.augen_farbe == "rosa"
+    b.augen, b.innen.stimmung = None, 0.7
+    assert b.augen_farbe is None
+
+
+def test_blick_fuehrt_die_drehung_beim_horchen():
+    """Beim Hindrehen zu einem Geräusch springt der Blick sofort, gedreht wird erst nach blick_vor_s."""
+    b = brain(blick_vor_s=0.2)
+    run(b, 0.0, 2.0)
+    b.task = "horchen"
+    b._hear_turn(Sense(t=2.0), math.radians(60))
+    ws = []
+    for i in range(8):
+        a = b.update(Sense(t=2.0 + 0.05 * i, dt=0.05))
+        ws.append(a.w)
+        if i == 0:
+            assert b.augen_ziel[0] > 0.5                               # schaut schon in Drehrichtung
+    assert ws[:4] == [0.0] * 4 and ws[5] > 0.0

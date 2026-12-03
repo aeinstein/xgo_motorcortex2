@@ -76,8 +76,9 @@ class Augen:
         self._sent[key] = wert
         return True
 
-    def leben(self, x: float, y: float, lid: float, nah: float, rate: float, farbe: str | None) -> bool:
-        """Lebende Augen (Modus pet): nur Geändertes senden."""
+    def leben(self, x: float, y: float, lid: float, nah: float, rate: float, farbe: str | None,
+              gross: float = 1.0) -> bool:
+        """Lebende Augen (Modus pet): nur Geändertes senden. farbe: Name oder RRGGBB."""
         zeilen = []
         if self._neu("modus", "an"):
             zeilen.append("an")
@@ -90,6 +91,9 @@ class Augen:
             zeilen.append(f"lid {lid:.3f}")
         if self._neu("nah", (nah,), 0.03):
             zeilen.append(f"nah {nah:.2f}")
+        if self._neu("gross", (gross,), 0.02) and (gross != 1.0 or "gross_an" in self._sent):
+            self._sent["gross_an"] = True        # Größe 1 erst senden, wenn sie einmal anders war
+            zeilen.append(f"gross {gross:.2f}")
         if self._neu("blick", (x, y), 0.02):
             zeilen.append(f"blick {x:.3f} {y:.3f}")
         ok = self.send(*zeilen)
@@ -110,6 +114,10 @@ class Augen:
             self._sent["modus"] = "aus"
             if farbe_zurueck:
                 self._sent["farbe"] = STANDARD_FARBE
+
+    def zeile(self, befehl: str, wert: str = "") -> bool:
+        """Einmaliges Ereignis an den Generator: symbol NAME [S] [blase], traeg X Y, sprich S [HZ], blinzeln."""
+        return self.send(f"{befehl} {wert}".strip())
 
     def ausdruck(self, name: str, farbe: str | None = None) -> bool:
         """Einen der Ausdrücke abspielen (tools/eyes.py EMOTIONS); False: kein Generator."""

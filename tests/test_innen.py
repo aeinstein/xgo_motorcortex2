@@ -244,7 +244,7 @@ def test_rem_phase_im_ruhemodus():
                                 express=lambda k, n, urgent=False: ereignisse.append((t_jetzt[0], k, n)))
     app = types.SimpleNamespace(cfg=Config.neutral(), ruhe=False, lade=Ladewaechter(PetCfg()), _schnarch_t=None,
                                 _rem_ab=None, _rem_bis=-1e18, _rem_aug_t=-1e18, _rem_mur_t=-1e18,
-                                emotions=emo, REM_AUGEN_S=App.REM_AUGEN_S)
+                                emotions=emo, REM_AUGEN_S=App.REM_AUGEN_S, _traum=[])
     c = app.cfg.pet
     t_jetzt = [0.0]
 
@@ -310,3 +310,25 @@ def test_app_schlaf_befehl_weckt_nicht_beim_laden():
     assert app.ruhe and app.mode == "idle"
     app.stop()
     th.join(timeout=5)
+
+
+def test_traumblase_in_der_rem_phase():
+    """Traum: In der REM-Phase erscheint ab und zu eine Gedankenblase mit etwas vom Tag; ohne Erlebtes keine."""
+    import types
+    from xgonav.app import App, TRAUM_ZU
+    assert TRAUM_ZU[("emotion", "like")] == "herz"
+    for traum, erwartet in (([], False), (["herz"], True)):
+        ereignisse = []
+        emo = types.SimpleNamespace(play=lambda n: ereignisse.append(("augen", n)),
+                                    express=lambda k, n, urgent=False: ereignisse.append((k, n)))
+        app = types.SimpleNamespace(cfg=Config.neutral(), ruhe=True, _rem_ab=None, _rem_bis=-1e18, _rem_aug_t=-1e18,
+                                    _rem_mur_t=-1e18, emotions=emo, REM_AUGEN_S=App.REM_AUGEN_S, _traum=traum)
+        for t in range(0, 7200):
+            App._rem_tick(app, float(t))
+        blasen = [n for k, n in ereignisse if k == "symbol"]
+        assert bool(blasen) == erwartet
+        assert all(n == "herz 5.0 blase" for n in blasen)
+        if erwartet:                                                   # nur zusammen mit den REM-Augen, nicht jedes Mal
+            rem = [i for i, e in enumerate(ereignisse) if e == ("augen", "rem")]
+            assert all(ereignisse[i - 1] == ("augen", "rem") for i, e in enumerate(ereignisse) if e[0] == "symbol")
+            assert len(blasen) < len(rem)

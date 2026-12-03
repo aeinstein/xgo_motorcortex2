@@ -1146,6 +1146,15 @@ class PetCfg:
     hoehe_muede_mm: float = 6.0        # müde: Grundhöhe bis so viel tiefer (nie unter duck_mm)
     verspielt: float = 0.5             # Persönlichkeit 0..1: 0,5 = Standard; höher streift er früher
     anhaenglich: float = 0.5           # Persönlichkeit 0..1: 0,5 = Standard; höher vermisst er schneller
+    # Augen (Augengenerator im Display-Daemon, augen_leben.c): Symbole über den Augen zu Ereignissen (frage bei
+    # Zweifel, ruf bei Schreck, zzz beim Dösen, tropfen festgefahren, akku hungrig), Größe nach Licht und Erregung,
+    # Schwappen beim Anfahren/Bremsen/Drehen, Tönung nach Stimmung (nur ohne Personenfarbe)
+    symbole: bool = True
+    augen_gross: bool = True
+    augen_traeg: bool = True
+    stimmungsfarbe: bool = True
+    blick_vor_s: float = 0.2           # beim Hindrehen zu einem Geräusch führt der Blick: so lange vorher
+    traum: bool = True                 # REM-Phase im Ruhemodus: ab und zu eine Traumblase (Symbol aus dem Tag)
 
 
 @dataclass
