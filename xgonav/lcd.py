@@ -57,6 +57,10 @@ class LcdOut:
             self.augen.aus(farbe_zurueck=farbe)
             self._augen_an = False
 
+    def _brille(self, an: bool) -> None:
+        if self.augen is not None and self.app.cfg.emotion.brille:
+            self.augen.brille(an)
+
     def _run(self) -> None:
         while not self.app.running:
             time.sleep(0.1)
@@ -66,9 +70,12 @@ class LcdOut:
                 # Ruhemodus: am Display stehen die Schlafaugen (api.php), nichts schreiben. Das FIFO bleibt
                 # offen, dann wartet der Daemon im read() statt nachzusehen.
                 self._augen_aus(farbe=False)
+                self._brille(False)
                 time.sleep(1.0)
                 continue
             wlan = self.app.wlan
+            # Bildverarbeitung gestoppt: er sieht nichts, also Sonnenbrille auf ([emotion] brille)
+            self._brille(not self.app.pipeline_on and wlan is None)
             ziel = getattr(self.app.behavior, "augen_ziel", None)
             if self.augen is not None and ziel is not None and wlan is None and self.augen.ok:
                 # pet mit Augengenerator: die Augen leben im Daemon, hier nur die Ziele (auch während eines

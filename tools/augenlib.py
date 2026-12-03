@@ -17,7 +17,7 @@ import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "st7789", "project", "riderpi", "src")
-ABI = 2                                  # augen.h AUGEN_ABI
+ABI = 3                                  # augen.h AUGEN_ABI
 
 FELDER = ["dx", "dy", "w", "h", "r", "rot", "sc", "top", "tslope", "bot", "bcurve", "pupil", "ppx", "ppy", "hl",
           "mix", "spin", "tear", "blink"]
@@ -33,7 +33,8 @@ class Auge(ctypes.Structure):
 class Bild(ctypes.Structure):
     _fields_ = ([("tilt", ctypes.c_float), ("gx", ctypes.c_float), ("gy", ctypes.c_float), ("l", Auge), ("r", Auge)]
                 + [(f, ctypes.c_float) for f in ("sym_x", "sym_y", "sym_sc", "sym_a", "sym_blase")]
-                + [("sym", ctypes.c_int32)])
+                + [("sym", ctypes.c_int32)]
+                + [(f, ctypes.c_float) for f in ("brille", "brille_y", "brille_glanz")])
 
 
 class Rechteck(ctypes.Structure):

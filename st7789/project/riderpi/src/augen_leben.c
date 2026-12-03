@@ -18,6 +18,8 @@
  *   symbol NAME [S] [blase]  Symbol rechts über den Augen für S s (Standard 1,5): frage ruf zzz note tropfen
  *                            akku herz; "blase": mit Gedankenblase (Traum); "symbol aus" nimmt es weg
  *   sprich S [HZ]            S s lang pulsieren die Augen im Silbentakt HZ (Standard 5) zur eigenen Stimme
+ *   brille an|aus            Sonnenbrille über den Augen (er sieht nichts): gleitet von oben herein und bleibt,
+ *                            auch ohne lebende Augen und über "aus" hinweg; gelegentlich ein Glanzstreifen
  */
 #include "augen.h"
 
@@ -42,6 +44,10 @@
 #define SYM_SC 1.25f            /* Größe (1 = ~44 px hoch) */
 #define SYM_EIN 0.12f
 #define SYM_AUS 0.25f
+#define BRILLE_EIN 0.4f         /* Aufsetzen, danach 0,4 s Nachwippen */
+#define BRILLE_AUS 0.3f
+#define BRILLE_WEG 170.0f       /* so weit oben beginnt sie (außerhalb des Bilds) */
+#define BRILLE_GLANZ 0.5f       /* Dauer eines Glanzstreifens */
 
 struct leben {
     uint32_t rng;
@@ -70,6 +76,8 @@ struct leben {
     float sym_dauer;
     double sprich_t0;
     float sprich_dauer, sprich_hz;
+    int brille_an, brille_da;           /* gewünscht; sichtbar (auch noch beim Absetzen) */
+    double brille_t0, glanz_t0;         /* letzter Wechsel; nächster Glanzstreifen */
 };
 
 static float zufall(leben_t *l)                 /* 0..1 */
@@ -264,6 +272,16 @@ int leben_befehl(leben_t *l, const char *zeile, double jetzt)
         l->sprich_t0 = jetzt;
         l->sprich_dauer = klemm(a, 0.0f, 10.0f);
         l->sprich_hz = (n >= 3 && zahl(tok[2], &b) && b > 0) ? klemm(b, 1.0f, 12.0f) : 5.0f;
+    } else if (!strcmp(c, "brille") && n >= 2 && (!strcmp(tok[1], "an") || !strcmp(tok[1], "aus"))) {
+        int an = tok[1][1] == 'n';
+        if (an != l->brille_an) {
+            l->brille_an = an;
+            l->brille_t0 = jetzt;
+            if (an) {
+                l->brille_da = 1;
+                l->glanz_t0 = jetzt + 1.2;       /* einmal gleich nach dem Aufsetzen */
+            }
+        }
     } else {
         return 0;
     }
@@ -277,7 +295,9 @@ int leben_ausdruck_laeuft(const leben_t *l, double jetzt)
 
 double leben_naechstes(const leben_t *l, double jetzt)
 {
-    double n = l->b_naechst < l->m_naechst ? l->b_naechst : l->m_naechst;
+    /* ohne lebende Augen gibt es weder Lidschlag noch Mikrosakkade */
+    double n = !l->an ? 1e18 : (l->b_naechst < l->m_naechst ? l->b_naechst : l->m_naechst);
+    if (l->brille_da && l->brille_an && l->glanz_t0 > jetzt && l->glanz_t0 < n) n = l->glanz_t0;
     if (l->sym) {                               /* stehendes Symbol: zum Ausblenden wecken */
         double aus = l->sym_t0 + l->sym_dauer - SYM_AUS;
         if (aus > jetzt && aus < n) n = aus;
@@ -310,6 +330,43 @@ static int symbol_dazu(leben_t *l, double jetzt, bild_t *b)
         b->sym_x += l->sym == SYM_NOTE ? 3.0f * sinf(2.0f * PI_F * 1.5f * t) : 0.0f;
     }
     return t < SYM_EIN || t > T - SYM_AUS || wandert;
+}
+
+/* Sonnenbrille ins Bild. 0 = keine, 1 = bewegt sich (Aufsetzen, Absetzen, Glanz), 3 = sitzt und steht. */
+static int brille_dazu(leben_t *l, double jetzt, bild_t *b)
+{
+    b->brille = b->brille_y = 0.0f;
+    b->brille_glanz = -1.0f;
+    if (!l->brille_da) return 0;
+    float t = (float)(jetzt - l->brille_t0);
+    if (!l->brille_an) {
+        if (t >= BRILLE_AUS) {
+            l->brille_da = 0;
+            return 1;                           /* einmal ohne Brille zeichnen */
+        }
+        float a = glatt(t / BRILLE_AUS);
+        b->brille = 1.0f - a;
+        b->brille_y = -BRILLE_WEG * a;
+        return 1;
+    }
+    float e = glatt(t / BRILLE_EIN);
+    int bewegt = t < BRILLE_EIN + 0.4f;
+    b->brille = e;
+    b->brille_y = -BRILLE_WEG * (1.0f - e);
+    if (t >= BRILLE_EIN && bewegt) {            /* sitzt: kurz nachwippen */
+        float s = t - BRILLE_EIN;
+        b->brille_y = 5.0f * sinf(PI_F * s / 0.13f) * expf(-s / 0.09f);
+    }
+    if (jetzt >= l->glanz_t0) {
+        float g = (float)(jetzt - l->glanz_t0) / BRILLE_GLANZ;
+        if (g < 1.0f) {
+            b->brille_glanz = g;
+            bewegt = 1;
+        } else {
+            l->glanz_t0 = jetzt + 6.0 + 4.0 * zufall(l);
+        }
+    }
+    return bewegt ? 1 : 3;
 }
 
 static float lidschlag_form(double seit)       /* schnell zu, langsamer auf */
@@ -347,9 +404,15 @@ int leben_bild(leben_t *l, double jetzt, bild_t *b)
         }
     }
     if (!l->an) {
-        if (aus_i < 0) return 0;
+        if (aus_i < 0) {
+            if (!l->brille_da) return 0;
+            bild_neutral(b);                     /* nur die Brille: dahinter die Augen in Ruhe */
+            int sy = symbol_dazu(l, jetzt, b), br = brille_dazu(l, jetzt, b);
+            return (sy || br == 1) ? 1 : 3;
+        }
         augen_ausdruck_bild(aus_i, aus_t, b);    /* ohne lebende Augen: Ausdruck wie vorgerendert */
         symbol_dazu(l, jetzt, b);                /* z. B. Traumblase über den REM-Augen */
+        brille_dazu(l, jetzt, b);
         return 1;
     }
 
@@ -451,6 +514,7 @@ int leben_bild(leben_t *l, double jetzt, bild_t *b)
     if (aus_i < 0) {
         *b = lb;
         if (symbol_dazu(l, jetzt, b)) bewegt = 1;
+        if (brille_dazu(l, jetzt, b) == 1) bewegt = 1;
         return bewegt ? 1 : (l->atmen ? 2 : 3);
     }
     /* Ausdruck über die lebenden Augen: Blick bleibt dazu, Ein- und Ausblenden je 0,15 s */
@@ -468,6 +532,7 @@ int leben_bild(leben_t *l, double jetzt, bild_t *b)
     mische(&b->l, &lb.l, &e.l, w);
     mische(&b->r, &lb.r, &e.r, w);
     symbol_dazu(l, jetzt, b);
+    brille_dazu(l, jetzt, b);
     if (ende) lidschlag_planen(l, jetzt);
     return 1;
 }

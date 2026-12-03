@@ -48,6 +48,8 @@ void bild_neutral(bild_t *b)
     b->sym_x = b->sym_y = b->sym_a = b->sym_blase = 0.0f;
     b->sym_sc = 1.0f;
     b->sym = SYM_KEINS;
+    b->brille = b->brille_y = 0.0f;
+    b->brille_glanz = -1.0f;
     auge_neutral(&b->l);
     auge_neutral(&b->r);
 }
@@ -257,6 +259,35 @@ static float blase_abstand(float x, float y)
 }
 
 #define SYM_RAD 46.0f                           /* Begrenzung samt Blase, lokal */
+
+/* ---------------------------------------------------------------- Sonnenbrille */
+/* Zwei gefüllte Gläser (oben kantig, unten rund), Steg, Bügelansätze; in der Augenfarbe, nicht mitgekippt.
+ * glanz: Lage eines schrägen, ausgesparten Doppelstreifens in px quer zum Glas (< -900: keiner). */
+#define BR_CY 116.0f
+#define BR_BW 54.0f
+#define BR_BH 40.0f
+#define BR_X0 18.0f                             /* Begrenzung (ohne Versatz) */
+#define BR_X1 302.0f
+#define BR_Y0 70.0f
+#define BR_Y1 158.0f
+#define BR_GLANZ_WEG 75.0f                      /* der Streifen läuft von -WEG bis +WEG */
+
+static float brille_abstand(float x, float y, float glanz)
+{
+    float lx = x < AUGEN_W / 2.0f ? x - CX_L : x - CX_R, ly = y - BR_CY;
+    float d = sd_rrect(lx, ly, BR_BW, BR_BH, ly < 0 ? 10.0f : 28.0f);
+    if (glanz > -900.0f) {
+        float s = (lx + 0.6f * ly) * 0.8575f - glanz;           /* 1 / sqrt(1 + 0,6^2) */
+        float c = 5.0f - fabsf(s), c2 = 2.2f - fabsf(s - 13.0f);
+        if (c2 > c) c = c2;
+        if (c > d) d = c;
+    }
+    float mx = fabsf(x - AUGEN_W / 2.0f);
+    float e = seg_abstand(mx, y, 0.0f, 93.0f, 10.0f, 93.0f) - 4.5f;      /* Steg */
+    if (e < d) d = e;
+    e = seg_abstand(mx, y, 114.0f, 84.0f, 137.0f, 76.0f) - 4.0f;         /* Bügelansatz */
+    return e < d ? e : d;
+}
 
 /* ---------------------------------------------------------------- Geometrie je Auge und Form */
 typedef struct {
@@ -542,6 +573,8 @@ typedef struct {
     int gedreht;
     int sym, blase;                  /* Symbol (0 = keins), im Bildsystem, nicht mitgekippt */
     float sx, sy, ssc, sa_;
+    int brille, augen;               /* Brille da; Augen noch sichtbar (blenden hinter der Brille aus) */
+    float by, bg, ba;                /* Versatz, Glanz in px, Deckkraft der Augen */
     rechteck_t rect;
 } szene_t;
 
@@ -561,7 +594,18 @@ static void szene_bauen(szene_t *z, const bild_t *b)
     float bx0 = z->l.bx0 < z->r.bx0 ? z->l.bx0 : z->r.bx0, bx1 = z->l.bx1 > z->r.bx1 ? z->l.bx1 : z->r.bx1;
     float by0 = z->l.by0 < z->r.by0 ? z->l.by0 : z->r.by0, by1 = z->l.by1 > z->r.by1 ? z->l.by1 : z->r.by1;
     float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
-    for (int k = 0; k < 4; k++) {
+    z->brille = b->brille > 0.004f;
+    z->ba = z->brille ? 1.0f - (b->brille > 1.0f ? 1.0f : b->brille) : 1.0f;
+    z->augen = z->ba > 0.004f;
+    if (z->brille) {
+        z->by = b->brille_y;
+        z->bg = b->brille_glanz >= 0.0f ? (2.0f * b->brille_glanz - 1.0f) * BR_GLANZ_WEG : -1000.0f;
+        x0 = BR_X0;
+        x1 = BR_X1;
+        y0 = BR_Y0 + z->by;
+        y1 = BR_Y1 + z->by;
+    }
+    for (int k = 0; z->augen && k < 4; k++) {
         float px = (k & 1) ? bx1 : bx0, py = (k & 2) ? by1 : by0;
         float vx = px - AUGEN_W / 2.0f, vy = py - AUGEN_H / 2.0f;
         float qx = z->ca * vx + z->sa * vy + AUGEN_W / 2.0f + z->gx;
@@ -599,9 +643,20 @@ static inline float szene_deckung(const szene_t *z, float X, float Y)
         x = z->ca * vx - z->sa * vy + AUGEN_W / 2.0f;
         y = z->sa * vx + z->ca * vy + AUGEN_H / 2.0f;
     }
-    float a = augenform_deckung(&z->l, x, y);
-    float b = augenform_deckung(&z->r, x, y);
-    if (b > a) a = b;
+    float a = 0.0f;
+    if (z->augen) {
+        a = augenform_deckung(&z->l, x, y);
+        float b = augenform_deckung(&z->r, x, y);
+        if (b > a) a = b;
+    }
+    if (z->brille) {
+        a *= z->ba;
+        float yb = Y - z->by;
+        if (X >= BR_X0 && X <= BR_X1 && yb >= BR_Y0 && yb <= BR_Y1) {
+            float c = deck(brille_abstand(X, yb, z->bg));
+            if (c > a) a = c;
+        }
+    }
     if (z->sym) {
         float lx = (X - z->sx) / z->ssc, ly = (Y - z->sy) / z->ssc;
         if (lx * lx + ly * ly < SYM_RAD * SYM_RAD) {

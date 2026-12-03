@@ -114,6 +114,7 @@ send text lines, nothing is pre-rendered for it. On the Rider since 2026-11-28, 
 | `traeg X Y` | kick −1..1 for a damped spring (3 Hz, damping 0.35, 12 px at 1): the eyes slosh and settle within ~0.5 s |
 | `symbol NAME [S] [blase]` | symbol above the right eye for S s (default 1.5, 0.3..30): `frage`, `ruf`, `zzz`, `note`, `tropfen`, `akku`, `herz`; pops in 0.12 s, fades 0.25 s, `zzz`/`note` drift up; `blase` draws a thought bubble around it; `symbol aus` removes it. Eye colour (one colour table), not tilted with the eyes; also over an expression without living eyes |
 | `sprich S [HZ]` | for S s the eye height pulses 7 % at HZ (default 5, 1..12): own voice |
+| `brille an` / `brille aus` | sunglasses over the eyes (two filled lenses, bridge, temple stubs; eye colour): slide in from the top in 0.4 s, eyes behind fade out, a glint stripe crosses the lenses every 6–10 s (0.5 s); off: slide up in 0.3 s. A state, kept across `aus` and without living eyes; expressions run hidden behind them. Sent by xgonav while image processing is stopped (`[emotion] brille`, default on; not in rest mode). Since 2026-12-03 (ABI 3) |
 
 Since 2026-12-03 (ABI 2): `gross`, `traeg`, `symbol`, `sprich`, and squinting below 0.25 m (vergence up to 1.8×). Symbols have no
 counterpart in `tools/eyes.py` (no expression uses them). Tested on kimmy (`tests/test_augen.py`), not yet seen on the Rider.

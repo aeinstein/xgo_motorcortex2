@@ -134,6 +134,15 @@ class Augen:
             if farbe_zurueck:
                 self._sent["farbe"] = STANDARD_FARBE
 
+    def brille(self, an: bool) -> None:
+        """Sonnenbrille über den Augen (Bildverarbeitung gestoppt: er sieht nichts); nur bei Änderung gesendet,
+        nach einem Neustart des Daemons erneut."""
+        self._daemon_neu()
+        if self._sent.get("brille") == an:
+            return
+        if self.send("brille an" if an else "brille aus"):
+            self._sent["brille"] = an
+
     def zeile(self, befehl: str, wert: str = "") -> bool:
         """Einmaliges Ereignis an den Generator: symbol NAME [S] [blase], traeg X Y, sprich S [HZ], blinzeln."""
         return self.send(f"{befehl} {wert}".strip())

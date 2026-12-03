@@ -136,3 +136,22 @@ def test_daemon_neustart_sendet_alles_neu(tmp_path):
     a._next_marke = 0.0
     a.leben(0.0, 0.0, 0.0, 0.0, 15.0, None)
     assert _zeilen(f, n)[0] == "an" and len(_zeilen(f, n)) == 6
+
+
+def test_brille_nur_bei_aenderung(tmp_path):
+    f = tmp_path / "augen"
+    f.write_text("")
+    namen = tmp_path / "augen.namen"
+    namen.write_text("neutral\n")
+    a = Augen(str(f))
+    assert a.ok
+    a.brille(False)
+    a.brille(False)
+    a.brille(True)
+    a.brille(True)
+    assert _zeilen(f) == ["brille aus", "brille an"]
+    st = os.stat(namen)                                       # Daemon neu gestartet: Brille wieder auf
+    os.utime(namen, ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000_000))
+    a._next_marke = 0.0
+    a.brille(True)
+    assert _zeilen(f, 2) == ["brille an"]

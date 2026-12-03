@@ -13,7 +13,7 @@
 
 #include <stdint.h>
 
-#define AUGEN_ABI 2
+#define AUGEN_ABI 3
 #define AUGEN_W 320
 #define AUGEN_H 240
 
@@ -38,6 +38,10 @@ typedef struct {
      * Deckkraft 0..1, blase > 0: Gedankenblase darum (Traum) */
     float sym_x, sym_y, sym_sc, sym_a, sym_blase;
     int32_t sym;                        /* SYM_* */
+    /* Sonnenbrille (Bildverarbeitung gestoppt: er sieht nichts): 0 = keine .. 1 = sitzt, die Augen dahinter
+     * blenden mit 1 - brille aus; brille_y: Versatz in px (gleitet von oben herein), brille_glanz: Lage des
+     * Glanzstreifens 0..1 quer über die Gläser, < 0 = keiner */
+    float brille, brille_y, brille_glanz;
 } bild_t;
 
 /* Begrenzungsrechteck in Bildschirm-Pixeln, einschließlich; leer: x0 > x1. */

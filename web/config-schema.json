@@ -4076,6 +4076,12 @@
        "hilfe": ""
       },
       {
+       "key": "brille",
+       "typ": "bool",
+       "default": true,
+       "hilfe": "Sonnenbrille über den Augen, solange die Bildverarbeitung gestoppt ist (er sieht nichts); zeichnet der Display-Daemon (\"brille an|aus\"), nicht im Ruhemodus (Schlafaugen). CM4: eine Zeile bei jedem Wechsel."
+      },
+      {
        "key": "dudeln",
        "typ": "bool",
        "default": true,

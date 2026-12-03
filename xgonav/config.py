@@ -499,6 +499,9 @@ class EmotionCfg:
     # Die Datei liegt im RAM (tmpfs), gerechnet wird in einem eigenen Thread. "" = fertige WAVs wie vorher.
     babbel_datei: str = "/dev/shm/xgonav-babbel.wav"
     babbel_gain: float = 0.5
+    # Sonnenbrille über den Augen, solange die Bildverarbeitung gestoppt ist (er sieht nichts); zeichnet der
+    # Display-Daemon ("brille an|aus"), nicht im Ruhemodus (Schlafaugen). CM4: eine Zeile bei jedem Wechsel.
+    brille: bool = True
     # „Dum-di-dum-di-dum“ (pet_dudeln_*.wav), solange er kartiert oder sucht: in diesen Modi sowie in pet
     # beim Suchen und Streifen. Erst nach dudeln_start_s, dann etwa alle dudeln_s (±30 %), nie über ein
     # anderes Geräusch.

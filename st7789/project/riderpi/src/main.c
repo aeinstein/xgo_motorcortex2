@@ -296,7 +296,7 @@ static void *augen_lesen(void *arg) {
 
 static int bild_gleich(const bild_t *a, const bild_t *b) {
     const float *pa = (const float *)a, *pb = (const float *)b;
-    // Felder bis auf kind und sym sind float: tilt, gx, gy, zweimal auge_t, Symbol
+    // Felder bis auf kind und sym sind float: tilt, gx, gy, zweimal auge_t, Symbol, Brille
     if (a->l.kind != b->l.kind || a->r.kind != b->r.kind || a->sym != b->sym) return 0;
     for (size_t k = 0; k < sizeof(bild_t) / sizeof(float); k++) {
         if ((const void *)(pa + k) == (const void *)&a->l.kind || (const void *)(pa + k) == (const void *)&a->r.kind

@@ -405,3 +405,91 @@ def test_kosten_bericht(capsys):
         with capsys.disabled():
             print(f"\n  {name:10s} {us:7.0f} µs  {(r.x1 - r.x0 + 1) * (r.y1 - r.y0 + 1)} px")
     assert math.isfinite(us)
+
+
+def _brille_bild(brille=1.0, y=0.0, glanz=-1.0):
+    b = augenlib.Bild()
+    LIB.bild_neutral(ctypes.byref(b))
+    b.brille, b.brille_y, b.brille_glanz = brille, y, glanz
+    return b
+
+
+def test_brille_raster():
+    """Sonnenbrille: zwei gefüllte Gläser mit Steg, die Augen dahinter sind weg, auch groß und zur Seite geschaut."""
+    b = _brille_bild()
+    a = np.zeros((augenlib.H, augenlib.W), np.uint8)
+    r = LIB.augen_raster(ctypes.byref(b), a.ctypes.data_as(ctypes.POINTER(ctypes.c_uint8)))
+    voll = a > 127
+    ys, xs = np.nonzero(voll)
+    assert (r.x0, r.x1) == (17, 303) and r.y0 <= ys.min() and r.y1 >= ys.max()
+    assert xs.min() < 30 and xs.max() > 290 and 70 <= ys.min() <= 74 and 154 <= ys.max() <= 158
+    assert voll[116, 50:150].all() and voll[116, 170:270].all()         # Gläser gefüllt
+    assert not voll[116, 154:166].any() and voll[93, 152:168].all()     # Lücke, darüber der Steg
+    assert (voll ^ voll[:, ::-1]).sum() < 100                           # ohne Glanz spiegelgleich (bis auf den Abtastversatz)
+    assert 15000 < voll.sum() < 19000
+    for dx, sc in ((34.0, 1.3), (-34.0, 1.3)):                          # Augen dahinter egal
+        c = _brille_bild()
+        c.l.dx = c.r.dx = dx
+        c.l.sc = c.r.sc = sc
+        c.l.dy = c.r.dy = 22.0
+        assert np.array_equal(augenlib.raster(LIB, c) > 0.5, voll)
+    halb = augenlib.raster(LIB, _brille_bild(0.5, -85.0))               # beim Aufsetzen: Augen halb, Brille höher
+    assert halb[150, 98] == pytest.approx(0.5, abs=0.01) and halb[116 - 85, 98] == 1.0
+    g = augenlib.raster(LIB, _brille_bild(glanz=0.5)) > 0.5             # Glanzstreifen: ausgespart, nur im Glas
+    weg = voll & ~g
+    assert 500 < weg.sum() < 3500 and not (g & ~voll).any()
+    assert not weg[:, 152:168].any()
+    ohne = _brille_bild(0.0)
+    ohne.brille_y, ohne.brille_glanz = -50.0, 0.5                       # ohne Brille: die Augen wie immer
+    neutral = augenlib.Bild()
+    LIB.bild_neutral(ctypes.byref(neutral))
+    assert np.array_equal(augenlib.raster(LIB, ohne), augenlib.raster(LIB, neutral))
+
+
+def test_brille_kommt_bleibt_und_geht():
+    le = Leben()
+    assert le.bild()[0] == 0
+    assert le.befehl("brille an") and not le.befehl("brille vielleicht")
+    art, b = le.bild()
+    assert art == 1 and 0 < b.brille < 1 and b.brille_y < -100          # gleitet von oben herein
+    for _ in range(10):
+        art, b = le.bild()                                              # 0,44 s: sitzt, wippt nach
+    assert art == 1 and b.brille == pytest.approx(1.0) and abs(b.brille_y) < 6
+    for _ in range(12):
+        art, b = le.bild()                                              # 0,92 s: steht
+    assert art == 3 and b.brille_y == 0.0 and b.brille_glanz < 0
+    assert LIB.leben_naechstes(le.p, le.t) == pytest.approx(1.2 + 0.04, abs=0.01)   # erster Glanz
+    glanz = []
+    for _ in range(25):
+        art, b = le.bild()
+        if b.brille_glanz >= 0:
+            assert art == 1
+            glanz.append(b.brille_glanz)
+    assert 10 <= len(glanz) <= 13 and glanz == sorted(glanz) and art == 3
+    n = LIB.leben_naechstes(le.p, le.t)
+    assert 5.0 < n - le.t < 10.5                                        # bis zum nächsten Glanz schläft der Daemon
+    le.befehl("aus")                                                    # "aus" nimmt sie nicht ab
+    assert le.bild()[0] == 3
+    le.befehl("ausdruck like")                                          # Ausdruck läuft dahinter
+    art, b = le.bild()
+    assert art == 1 and b.brille == pytest.approx(1.0) and augenlib.ART_NAME[b.l.kind] == "heart"
+    le.befehl("abbrechen")
+    le.befehl("brille aus")
+    art, b = le.bild()
+    assert art == 1 and 0 < b.brille < 1 and b.brille_y < 0
+    for _ in range(8):
+        art, b = le.bild()
+    assert b.brille == 0.0
+    assert le.bild()[0] == 0                                            # wieder nichts zu zeichnen
+
+
+def test_brille_ueber_lebenden_augen():
+    le, b = _ruhig()
+    le.befehl("brille an")
+    for _ in range(25):
+        art, b = le.bild()
+    assert art == 3 and b.brille == pytest.approx(1.0)
+    le.befehl("brille aus")
+    for _ in range(10):
+        art, b = le.bild()
+    assert art == 3 and b.brille == 0.0 and b.l.w == pytest.approx(78.0, abs=0.5)
