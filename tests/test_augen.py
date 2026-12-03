@@ -471,6 +471,13 @@ def test_akku_symbol_dauernd_und_pulsierend():
     assert min(a) < 0.35 and max(a) > 0.95
     le.befehl("akku aus")
     assert le.bild()[1].sym == 0
+    le.befehl("akku an")                                                # ohne lebende Augen: nach "akku aus" + "aus"
+    le.bild()                                                          # bliebe das letzte Bild mit Symbol stehen
+    le.befehl("akku aus")
+    le.befehl("aus")
+    art, b = le.bild()
+    assert art == 1 and b.sym == 0                                     # einmal ohne Symbol zeichnen
+    assert le.bild()[0] == 0                                           # danach wieder Ruhe
 
 
 def test_brille_kommt_bleibt_und_geht():

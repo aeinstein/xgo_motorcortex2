@@ -82,6 +82,7 @@ struct leben {
     double sprich_t0;
     float sprich_dauer, sprich_hz;
     int akku;                           /* dauerndes Akku-Symbol: 0 aus, 1 an, 2 pulsiert */
+    int akku_weg;                       /* eben abgeschaltet: noch ein Bild ohne Symbol zeichnen */
     double akku_t0;
     int brille_an, brille_da;           /* gewünscht; sichtbar (auch noch beim Absetzen) */
     double brille_t0, glanz_t0;         /* letzter Wechsel; nächster Glanzstreifen */
@@ -278,6 +279,9 @@ int leben_befehl(leben_t *l, const char *zeile, double jetzt)
     } else if (!strcmp(c, "akku") && n >= 2 && (!strcmp(tok[1], "an") || !strcmp(tok[1], "puls") || !strcmp(tok[1], "aus"))) {
         int z = !strcmp(tok[1], "an") ? 1 : !strcmp(tok[1], "puls") ? 2 : 0;
         if (z && !l->akku) l->akku_t0 = jetzt;       /* neu: aufploppen; an <-> puls ohne Sprung */
+        /* Ohne lebende Augen bleibt das letzte Bild stehen (2026-12-03 stand das Symbol nach "akku aus" + "aus"
+         * weiter da): einmal ohne Symbol zeichnen */
+        if (!z && l->akku) l->akku_weg = 1;
         l->akku = z;
     } else if (!strcmp(c, "sprich") && n >= 2 && zahl(tok[1], &a) && a > 0) {
         l->sprich_t0 = jetzt;
@@ -436,6 +440,12 @@ int leben_bild(leben_t *l, double jetzt, bild_t *b)
     }
     if (!l->an) {
         if (aus_i < 0) {
+            if (!l->brille_da && l->akku_weg) {  /* Akku-Symbol eben weg: Augen in Ruhe, einmal */
+                l->akku_weg = 0;
+                bild_neutral(b);
+                return 1;
+            }
+            l->akku_weg = 0;
             if (!l->brille_da) return 0;
             bild_neutral(b);                     /* nur die Brille: dahinter die Augen in Ruhe */
             int sy = symbol_dazu(l, jetzt, b), br = brille_dazu(l, jetzt, b);
