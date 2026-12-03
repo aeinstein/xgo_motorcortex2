@@ -79,6 +79,21 @@ Stage 1 (2026-12-01): speaker-dependent keyword matching against own templates, 
 | Web | `GET /befehle` (templates per command, training state, last attempt with distance and runner-up); pet info `befehle`, `befehl`, `platz`; status `ortung.stimme.befehle` |
 | Cost | in `pet` the VAD runs on every block (a few comparisons, as while parroting); per utterance features + DTW against ≤ 5 × 3 templates in thread `stimme` (CM4 ≈ 2 ms each, ~30 ms total). Nothing in the frame loop |
 
+## Tone of voice (`stimme.tonfall`, mode `pet`)
+
+Since 2026-12-03. Unit tests with synthetic tones only (C++ equal to numpy on kimmy); never heard on the Rider, all thresholds estimated.
+
+| Item | Value |
+|---|---|
+| When | mode `pet`, `[stimme] ton`: the recorder listens all the time (also without a person in view and without command templates); one extra FFT pass per finished utterance in the thread `stimme` |
+| Core | `st_kontur` (`stimmfast.cpp`, ABI 6) / `_PyKern.kontur`: per 10 ms frame pitch (autocorrelation, lag 40..228 = 400..70 Hz, shortest lag reaching 90 % of the maximum, 0 = unvoiced or quiet), energy, strongest spectral line from 312 Hz, its share of the energy in ±3 bins |
+| Whistle | share ≥ `pfiff_anteil` 0.6 between `pfiff_lo` 900 and `pfiff_hi` 4000 Hz for ≥ `pfiff_s` 0.5 s, wandering ≤ `pfiff_st` 3 semitones → like the command „komm“ |
+| Praise | median pitch ≥ `lob_hz` 260 Hz, 10th–90th percentile ≥ `lob_st` 5 semitones, ≥ `lob_s` 0.6 s → `cute`, trill, wiggle, trust + `[pet] lob_trust` 0.02 |
+| Scolding | median ≤ `tadel_hz` 170 Hz, ≤ `tadel_s` 0.8 s, ≥ `tadel_laut` 1.8 × the usual loudness (running mean of utterance RMS) → `shy`, whimper, ducks 1.5 s, trust − `tadel_trust` 0.02 |
+| Melody | up to 12 semitone values relative to the median, kept by pet for the tone echo (`PetBrain.melodie`) |
+| Limits | pitch above 400 Hz is not measured (children, squealing); a pure tone gives the autocorrelation subharmonics, so frames with a dominant line do not count as voice; after a recognised voice command pet ignores the tone for 3 s |
+| Status | `GET /status` → `stimme.ton` (last: `art`, `dauer`, `hz`, `laut`), `stimme.toene`; `pet.gelobt`, `getadelt`, `pfiffe` |
+
 ## Mixer state (as found, not changed)
 
 | Control | Value |

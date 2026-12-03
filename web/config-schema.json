@@ -3930,6 +3930,18 @@
        "typ": "float",
        "default": 0.2,
        "hilfe": "nach dem Aufwachen mit dieser Wahrscheinlichkeit niesen"
+      },
+      {
+       "key": "lob_trust",
+       "typ": "float",
+       "default": 0.02,
+       "hilfe": "Tonfall der Stimme ([stimme] ton): Lob freut ihn (Vertrauen + lob_trust), Tadel beschämt (duckt sich, Vertrauen - tadel_trust), ein Pfiff ruft ihn wie der Befehl „komm“"
+      },
+      {
+       "key": "tadel_trust",
+       "typ": "float",
+       "default": 0.02,
+       "hilfe": ""
       }
      ]
     },
@@ -4471,6 +4483,78 @@
        "key": "per_min",
        "typ": "float",
        "default": 0.5,
+       "hilfe": ""
+      },
+      {
+       "key": "ton",
+       "typ": "bool",
+       "default": true,
+       "hilfe": "Tonfall (seit 2026-12-03, alle Schwellen geschätzt, an synthetischen Tönen geprüft, am Rider nie gehört): je Äußerung in pet Grundtonverlauf und Spektralspitze (st_kontur). Pfiff: reiner Ton (Anteil der stärksten Linie >= pfiff_anteil) zwischen pfiff_lo und pfiff_hi Hz, mindestens pfiff_s lang und höchstens pfiff_st Halbtöne schwankend -> wie Befehl „komm“. Lob: hoch (Median >= lob_hz) und bewegt (>= lob_st Halbtöne zwischen 10. und 90. Perzentil), >= lob_s lang. Tadel: tief (Median <= tadel_hz), kurz (<= tadel_s) und lauter als das tadel_laut-fache der üblichen Lautstärke (gleitendes Mittel über die Äußerungen)."
+      },
+      {
+       "key": "pfiff_lo",
+       "typ": "float",
+       "default": 900.0,
+       "hilfe": ""
+      },
+      {
+       "key": "pfiff_hi",
+       "typ": "float",
+       "default": 4000.0,
+       "hilfe": ""
+      },
+      {
+       "key": "pfiff_s",
+       "typ": "float",
+       "default": 0.5,
+       "hilfe": ""
+      },
+      {
+       "key": "pfiff_anteil",
+       "typ": "float",
+       "default": 0.6,
+       "hilfe": ""
+      },
+      {
+       "key": "pfiff_st",
+       "typ": "float",
+       "default": 3.0,
+       "hilfe": ""
+      },
+      {
+       "key": "lob_hz",
+       "typ": "float",
+       "default": 260.0,
+       "hilfe": ""
+      },
+      {
+       "key": "lob_st",
+       "typ": "float",
+       "default": 5.0,
+       "hilfe": ""
+      },
+      {
+       "key": "lob_s",
+       "typ": "float",
+       "default": 0.6,
+       "hilfe": ""
+      },
+      {
+       "key": "tadel_hz",
+       "typ": "float",
+       "default": 170.0,
+       "hilfe": ""
+      },
+      {
+       "key": "tadel_s",
+       "typ": "float",
+       "default": 0.8,
+       "hilfe": ""
+      },
+      {
+       "key": "tadel_laut",
+       "typ": "float",
+       "default": 1.8,
        "hilfe": ""
       },
       {

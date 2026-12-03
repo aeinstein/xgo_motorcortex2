@@ -131,6 +131,7 @@ class Sense:
     height_mm: float | None = None
     hell: float | None = None        # mittlere Bildhelligkeit 0..255 (4 Hz), None = nicht gemessen
     gekrault: bool = False           # Kraul-Taste eben kurz gedrückt
+    ton: dict | None = None          # Tonfall der eben gehörten Äußerung (stimme.tonfall): art, dauer, hz, kontur
     yaw: float = 0.0                 # Kurs rad, links + (World.yaw)
     free_center: float | None = None  # Freiraum im Zentrum (FreeSpace.center), None = Bodenmodell ungültig
     path_blocked: bool = False       # geradeaus mit drive_v laut Merkkarte blockiert (nur während einer Fahrt)
@@ -193,7 +194,8 @@ class PetBrain:
         self._zu_t = -1e9
         self._hell_alt: float | None = None  # letzte Helligkeitsprobe
         self.gesicht_aus = False             # App: Gesichtserkennung pausieren (hungrig)
-        self.n_kraul = self.n_zu = 0
+        self.n_kraul = self.n_zu = self.n_lob = self.n_tadel = self.n_pfiff = 0
+        self.melodie: tuple | None = None    # (Zeit, Halbton-Kontur, Dauer s) der letzten gehörten Äußerung (Echo)
         self._hicks: list[float] = []        # anstehende Hickser (Zeiten)
         self._summ_t: float | None = None    # nächstes Summen
         self._hicks_t: float | None = None   # nächster Schluckauf
@@ -524,6 +526,39 @@ class PetBrain:
             log.info("pet: Augen zugehalten (%.0f -> %.0f)", alt, s.hell)
             self._react(t, "doubt", "horch", urgent=True)
 
+    def _tonfall(self, s: Sense) -> None:
+        """Tonfall der eben gehörten Äußerung: Pfiff = komm, Lob freut, Tadel beschämt; die Melodie merkt er sich
+        fürs Mitreden (Tonfall-Echo). Nach einem Sprachbefehl taub wie fürs Hören (BEFEHL_TAUB_S)."""
+        tf, t, c = s.ton, s.t, self.cfg
+        if tf is None or t - self._befehl_t < BEFEHL_TAUB_S or self.state not in ("wach", "liegt"):
+            return
+        if tf.get("kontur"):
+            self.melodie = (t, tuple(tf["kontur"]), float(tf.get("dauer", 1.0)))
+        art = tf.get("art")
+        if art == "pfiff" and self._ready("pfiff", t, 3.0):
+            self.n_pfiff += 1
+            erg = self._bef_komm(s)
+            log.info("pet: Pfiff: %s", erg or "kommt")
+            self.notizen.append("Pfiff: %s" % (erg or "kommt"))
+            if erg:
+                self._react(t, "doubt", None)
+        elif art == "lob" and self._ready("lob", t, 5.0):
+            self.n_lob += 1
+            self.trust = clamp(self.trust + c.lob_trust, 0.0, 1.0)
+            self.innen.freude = max(self.innen.freude, 0.7)
+            self._seen_t = t
+            log.info("pet: gelobt (Vertrauen %.2f)", self.trust)
+            self._react(t, "cute", "traellern")
+            if c.gestures and self.state == "wach" and self.task is None and self._gesture is None:
+                self._gesture = ("wackeln", t, t + c.wiggle_s)
+        elif art == "tadel" and self._ready("tadel", t, 5.0):
+            self.n_tadel += 1
+            self.trust = clamp(self.trust - c.tadel_trust, 0.0, 1.0)
+            log.info("pet: getadelt (Vertrauen %.2f)", self.trust)
+            self._react(t, "shy", "wimmern", urgent=True)
+            if self.state == "wach":
+                self._flinch_until = t + 1.5             # duckt sich
+
     @property
     def dunkel_geduld(self) -> float:
         """Dunkelangst: Mit einer vertrauten Person in Sicht wartet er länger (Faktor auf [dunkel] dark_s)."""
@@ -663,6 +698,7 @@ class PetBrain:
             self._akku_tick(s)
             self._kraulen(s)
         self._zuhalten(s)
+        self._tonfall(s)
         self._laute(s)
         self._ausbruch(s)
         act = {"wach": self._wach, "schreck": self._schreck, "drohen": self._drohen, "ab": self._ab, "nap": self._nap,
@@ -2356,7 +2392,8 @@ class PetBrain:
                 "gehoert": self.n_heard, "gerufen": self.n_called, "mitgeredet": self.n_talk, "gekommen": self.n_come,
                 "nachgeplappert": self.n_parrot, "proben": len(self._parrot_ids),
                 "befehle": self.n_befehl, "befehl": self.befehl_letzt, "platz": self._platz,
-                "gekrault": self.n_kraul, "zugehalten": self.n_zu}
+                "gekrault": self.n_kraul, "zugehalten": self.n_zu, "gelobt": self.n_lob, "getadelt": self.n_tadel,
+                "pfiffe": self.n_pfiff}
 
 
 def _wide(tr) -> bool:
@@ -2690,7 +2727,7 @@ class Pet(Behavior):
         s = Sense(t=w.t, dt=w.dt, balancing=w.balancing, battery=w.battery, seen=self.sense_tracks(w),
                   ds=w.ds, ds_measured=w.ds_measured, tilt=w.tilt, fw_mode=w.fw_mode,
                   floor_ok=w.map_ok and w.free is not None and bool(w.free.valid), height_mm=w.height_mm, hell=w.hell,
-                  gekrault=w.gekrault,
+                  gekrault=w.gekrault, ton=w.ton,
                   yaw=w.yaw, free_center=w.free.center if w.free is not None and w.free.valid else None,
                   path_blocked=w.path_blocked, heard=heard, stimmen=w.stimmen, befehl=w.befehl,
                   anker=w.anker and w.pose is not None and w.goal is not None,

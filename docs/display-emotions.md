@@ -209,6 +209,7 @@ Started by hand (web UI „Haustier“, `--mode pet`). Not run on the Rider yet,
 | awake, alone, no task, mood ≥ 0.5, on average every `summen_s` 240 s / (0.5 + `gespraechig`) | hums (`summen`, gain 0.3), symbol `note` |
 | awake, alone, on average every `hicks_s` 1800 s | hiccups: 3–5 × `hicks` 1.2–2 s apart, eyes blink each time |
 | after waking up, with `niesen_p` 0.2 | sneeze (`niesen`) 3–5 s later |
+| tone of voice ([audio.md](audio.md), since 2026-12-03, unit tests only): whistle / praise / scolding | whistle: comes like the command „komm“ (lying: `doubt`); praise: `cute`, trill, wiggle, trust +; scolding: `shy`, whimper, ducks, trust − |
 | person < ~0.5 m | `shy`, ducks; names in `nah_ok` (Kerk) never |
 | person < ~0.5 m, trust < `drohen_trust` 0.2 | threatens: body to max height, `Angry`, `grollen`; blind backwards up to `drohen_abstand_m` 1.0 m, at most `drohen_m` 0.5 m (wheels needed); every `drohen_cooldown_s` 10 s; unit tests only (2026-11-30) |
 | box top free and < 1.9 m (kneeling, sitting, child) | `cute` (`like` only greets known faces, [faces.md](faces.md)) |

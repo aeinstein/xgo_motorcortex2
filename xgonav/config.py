@@ -1177,6 +1177,10 @@ class PetCfg:
     summen_s: float = 240.0            # allein und wach: im Mittel so oft leise summen (0 = nie)
     hicks_s: float = 1800.0            # im Mittel so oft Schluckauf (3–5 Hickser, Augen zucken; 0 = nie)
     niesen_p: float = 0.2              # nach dem Aufwachen mit dieser Wahrscheinlichkeit niesen
+    # Tonfall der Stimme ([stimme] ton): Lob freut ihn (Vertrauen + lob_trust), Tadel beschämt (duckt sich,
+    # Vertrauen - tadel_trust), ein Pfiff ruft ihn wie der Befehl „komm“
+    lob_trust: float = 0.02
+    tadel_trust: float = 0.02
 
 
 @dataclass
@@ -1292,6 +1296,24 @@ class StimmeCfg:
     voiced_min: float = 0.4
     flat_max: float = 0.3
     per_min: float = 0.5
+    # Tonfall (seit 2026-12-03, alle Schwellen geschätzt, an synthetischen Tönen geprüft, am Rider nie gehört): je
+    # Äußerung in pet Grundtonverlauf und Spektralspitze (st_kontur). Pfiff: reiner Ton (Anteil der stärksten Linie
+    # >= pfiff_anteil) zwischen pfiff_lo und pfiff_hi Hz, mindestens pfiff_s lang und höchstens pfiff_st Halbtöne
+    # schwankend -> wie Befehl „komm“. Lob: hoch (Median >= lob_hz) und bewegt (>= lob_st Halbtöne zwischen 10. und
+    # 90. Perzentil), >= lob_s lang. Tadel: tief (Median <= tadel_hz), kurz (<= tadel_s) und lauter als das
+    # tadel_laut-fache der üblichen Lautstärke (gleitendes Mittel über die Äußerungen).
+    ton: bool = True
+    pfiff_lo: float = 900.0
+    pfiff_hi: float = 4000.0
+    pfiff_s: float = 0.5
+    pfiff_anteil: float = 0.6
+    pfiff_st: float = 3.0
+    lob_hz: float = 260.0
+    lob_st: float = 5.0
+    lob_s: float = 0.6
+    tadel_hz: float = 170.0
+    tadel_s: float = 0.8
+    tadel_laut: float = 1.8
     # Vergleich: DTW über 13 MFCC (Mittelwert abgezogen), Kosten je Schritt; Längen höchstens len_ratio verschieden.
     # match_dist aus Windows-Sprachausgabe mit Raumrauschen (2026-11-19): derselbe Satz, andere Sprechrate 2..4,
     # andere Sätze ab 14. Beschriftete Aufnahme am Rider (tools/stimme.py strom, trim_db 12): derselbe Satz 5,1-8,2,

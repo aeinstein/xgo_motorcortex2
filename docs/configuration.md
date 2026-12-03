@@ -271,6 +271,7 @@ All keys with comments: `PetCfg` in `xgonav/config.py`.
 | `gesicht_hunger_aus` | true | from battery stage hungry on: no face recognition |
 | `eifersucht`, `eifersucht_repeat_s`, `spielzeug` | true, 120, true | jealousy with person and cat in view; ball/teddy as a target to look at |
 | `summen_s`, `hicks_s`, `niesen_p` | 240, 1800, 0.2 | humming, hiccups (mean interval, 0 = never), sneeze after waking up |
+| `lob_trust`, `tadel_trust` | 0.02, 0.02 | trust change on praise / scolding (`[stimme] ton`) |
 
 ### `[ruhe]` (sleep mode, see [web-interface.md](web-interface.md#sleep-mode-ruhe))
 | Key | Default | Meaning |
@@ -307,6 +308,8 @@ All keys with comments: `PetCfg` in `xgonav/config.py`.
 | `vad_on_db`, `vad_off_db`, `vad_hang_s`, `vad_pre_s`, `min_s`, `max_s` | 6, 4, 0.6, 0.3, 0.3, 3 | utterance detection on the ortung level (pre-roll, hang-over) |
 | `trim_db`, `laut_db` | 12, 10 | features only within trim_db of the loudest frame; voicing counted within laut_db |
 | `voiced_min`, `flat_max`, `per_min` | 0.4, 0.3, 0.5 | share of voiced frames; voiced = flatness below and pitch strength above |
+| `ton`, `pfiff_lo`, `pfiff_hi`, `pfiff_s`, `pfiff_anteil`, `pfiff_st` | true, 900, 4000, 0.5, 0.6, 3 | tone of voice in `pet` ([audio.md](audio.md)); whistle = pure tone in this band, this long, wandering at most this many semitones |
+| `lob_hz`, `lob_st`, `lob_s`, `tadel_hz`, `tadel_s`, `tadel_laut` | 260, 5, 0.6, 170, 0.8, 1.8 | praise: high and moving; scolding: low, short, louder than usual. Estimated |
 | `match_dist`, `dtw_band`, `len_ratio` | 8, 0.25, 1.6 | DTW match (labelled recording on the Rider: same phrase 5.1–8.2, different ≥ 8.8) |
 | `gate_db`, `knee_db` | 12, 6 | noise gate before the filter |
 | `pitch_st`, `speed`, `band_lo`, `band_hi`, `vibrato_hz`, `vibrato_ms`, `drive`, `peak_db` | 12, 1.0, 1000, 5000, 25, 0.3, 2, −3 | budgie filter: semitones higher at the same tempo, extra tempo factor (> 1 = higher and faster), band, vibrato, drive, peak |

@@ -238,6 +238,11 @@ def test_native_gleich_numpy():
     assert len(ta) == len(tb) and np.abs(ta - tb).max() < 1e-6
     da, db = P.dehne(ta, 2.0), N.dehne(ta, 2.0)
     assert len(da) == len(db) and np.abs(da - db).max() < 1e-6 * np.abs(da).max()
+    for sig in (a, P.mono16k(pfiff(1500.0, 0.8)), P.mono16k(aeusserung(LOB, 1.2, seed=3))):
+        ka, kb = P.kontur(sig), N.kontur(sig)
+        assert ka.shape == kb.shape and len(ka) > 20
+        assert np.array_equal(ka[:, 0], kb[:, 0]) and np.array_equal(ka[:, 2], kb[:, 2])     # Lag und Bin gleich
+        assert np.allclose(ka[:, 1], kb[:, 1], rtol=1e-9) and np.abs(ka[:, 3] - kb[:, 3]).max() < 1e-9
 
 
 def test_rauschtor_schneidet_rauschen_ab():
@@ -527,3 +532,80 @@ def test_befehle_web(tmp_path):
     finally:
         srv.shutdown()
         st.close()
+
+
+# ---- Tonfall: Pfiff, Lob, Tadel (PET-IDEEN F4, F6) -------------------------------------------------------
+LOB = [240, 330, 260, 380, 250, 360]
+TADEL = [150, 120]
+
+
+def pfiff(hz, dur, amp=6000.0, seed=5):
+    n = int(dur * R)
+    t = np.arange(n) / R
+    x = amp * np.sin(2 * np.pi * hz * t) * np.minimum(1.0, np.minimum(t, dur - t) / 0.03)
+    x = x + np.random.default_rng(seed).normal(0, 30, n)
+    return np.stack([x, x], 1).astype(np.int16)
+
+
+def _tf(pcm, laut=1.0, **kw):
+    k = stimme.make_kern(0.3, native=False)
+    c = dataclasses.replace(Config.neutral().stimme, **kw)
+    return stimme.tonfall(k.kontur(k.mono16k(pcm)), c, laut)
+
+
+def test_kontur_grundton_und_spektralspitze():
+    k = stimme.make_kern(0.3, native=False)
+    ko = k.kontur(k.mono16k(aeusserung([200, 200], 1.0)))
+    f0 = ko[ko[:, 0] > 0, 0]
+    assert len(f0) > 40 and abs(np.median(f0) - 200.0) < 6.0
+    ko = k.kontur(k.mono16k(pfiff(1500.0, 0.8)))
+    assert len(ko) > 60
+    mitte = ko[10:-10]
+    assert np.all(np.abs(mitte[:, 2] - 1500.0) < 40.0) and mitte[:, 3].min() > 0.9      # eine Linie trägt fast alles
+    assert len(k.kontur(np.zeros(100))) == 0
+
+
+def test_tonfall_pfiff_lob_tadel():
+    p = _tf(pfiff(1500.0, 0.8))
+    assert p["art"] == "pfiff" and abs(p["hz"] - 1500) < 40 and p["dauer"] >= 0.6
+    assert _tf(pfiff(1500.0, 0.3)) is None                              # zu kurz
+    assert _tf(pfiff(600.0, 0.8)) is None                               # zu tief für einen Pfiff
+    n = int(0.8 * R)                                                    # Triller über eine Oktave: kein Pfiff
+    t = np.arange(n) / R
+    x = 6000.0 * np.sin(2 * np.pi * np.cumsum(1300.0 * 2.0 ** (0.6 * np.sin(2 * np.pi * 3 * t))) / R)
+    assert _tf(np.stack([x, x], 1).astype(np.int16)) is None
+    lob = _tf(aeusserung(LOB, 1.2, seed=3))
+    assert lob["art"] == "lob" and lob["hz"] >= 260 and 1 <= len(lob["kontur"]) <= 12
+    assert max(lob["kontur"]) - min(lob["kontur"]) >= 4.0               # die Melodie steckt in der Kontur
+    assert _tf(aeusserung([300, 305], 1.2))["art"] is None              # hoch, aber eintönig
+    assert _tf(aeusserung(LOB, 0.4, seed=3))["art"] is None             # zu kurz für ein Lob
+    assert _tf(aeusserung(TADEL, 0.5), laut=2.5)["art"] == "tadel"
+    assert _tf(aeusserung(TADEL, 0.5), laut=1.0)["art"] is None         # nicht lauter als sonst
+    assert _tf(aeusserung(TADEL, 1.5), laut=2.5)["art"] is None         # lang: kein Tadel
+    assert _tf(stille(1.0)) is None
+
+
+def test_tonfall_in_lerne_und_drain(tmp_path):
+    """Tonfall nur, wenn er an ist (App: pet); ohne Nachplappern wird nichts abgelegt."""
+    st = stimmen(tmp_path)
+    assert st.lerne(pfiff(1500.0, 0.8), nachplappern=False, ton=False) == "kein" and st.drain_ton() is None
+    assert st.lerne(pfiff(1500.0, 0.8), nachplappern=False, ton=True) == "kein"
+    assert st.drain_ton()["art"] == "pfiff" and st.drain_ton() is None
+    assert st.lerne(aeusserung(WORT_A, 1.0, amp=3000.0), nachplappern=False, ton=True) == "kein"   # übliche Lautstärke
+    assert st.drain_ton()["art"] is None
+    assert st.lerne(aeusserung(TADEL, 0.5), nachplappern=False, ton=True) == "kein"
+    assert st.drain_ton()["art"] == "tadel"
+    assert st.status()["toene"] == 3 and st.status()["ton"]["art"] == "tadel"
+    assert not os.listdir(os.path.join(str(tmp_path), "kandidaten")) if os.path.isdir(os.path.join(str(tmp_path), "kandidaten")) else True
+
+
+def test_horcht_fuer_tonfall_in_pet(tmp_path):
+    st = stimmen(tmp_path)
+    assert not st.horcht
+    st.befehle_an = True                                               # App: Modus pet
+    assert st.horcht and st.status()["ton_an"]
+    st.befehle_an = False
+    assert not st.horcht
+    st2 = stimmen(tmp_path, ton=False)
+    st2.befehle_an = True
+    assert not st2.horcht                                              # ohne Tonfall und ohne Vorlagen: kein Mitschnitt

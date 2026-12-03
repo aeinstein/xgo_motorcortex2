@@ -1782,6 +1782,7 @@ class App:
         if self.stimmen is not None:
             w.stimmen = (self.stimmen.ids, self.stimmen.drain_neu())
             w.befehl = self.stimmen.drain_befehl()
+            w.ton = self.stimmen.drain_ton()
         fr = self._imu_frame                  # Roll/Nick roh zur Bildzeit; ungültig (zu alt) = kein Wert
         if fr is not None and fr.frisch:
             w.tilt = (fr.roll_raw_deg, fr.pitch_raw_deg)

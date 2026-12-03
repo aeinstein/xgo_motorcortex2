@@ -2028,3 +2028,42 @@ def test_notizen_fuers_tagebuch():
     b._set_state("nap", 2.0)
     b._set_state("nap", 2.1)
     assert b.notizen == ["-> nap"]
+
+
+# ---- Tonfall: Pfiff, Lob, Tadel (PET-IDEEN F4, F6) -----------------------------------------------------------
+def test_lob_und_tadel():
+    b = brain(gestures=False)
+    t, _, _ = run(b, 0.0, 2.0, who=lambda t: [seen("person", 1.5, t, vs=0)])
+    v0 = b.trust
+    b.update(Sense(t=t, seen=[seen("person", 1.5, t, vs=0)], ton={"art": "lob", "dauer": 1.2, "hz": 300,
+                                                                  "kontur": [0.0, 3.0, -2.0]}))
+    t2, _, evs = run(b, t + 0.05, t + 1.0, who=lambda t: [seen("person", 1.5, t, vs=0)])
+    assert ("emotion", "cute", False) in evs and b.trust == pytest.approx(v0 + b.cfg.lob_trust, abs=0.011)
+    assert b.n_lob == 1 and b.melodie[1] == (0.0, 3.0, -2.0) and b.melodie[2] == 1.2
+    v1 = b.trust
+    a = b.update(Sense(t=t2 + 6.0, seen=[seen("person", 1.5, t2 + 6.0, vs=0)], ton={"art": "tadel", "dauer": 0.4,
+                                                                                  "hz": 130, "kontur": [0.0]}))
+    evs = b.drain()
+    assert ("emotion", "shy", True) in evs and ("sound", "wimmern", True) in evs
+    assert b.trust == pytest.approx(v1 - b.cfg.tadel_trust, abs=0.011) and b.n_tadel == 1
+
+
+def test_pfiff_ruft_wie_komm():
+    b = brain()
+    wer = lambda t: [seen("person", 2.5, t, vs=0)]
+    t, _, _ = run(b, 0.0, 2.0, who=wer, floor_ok=True, free_center=3.0)
+    b.update(Sense(t=t, seen=wer(t), floor_ok=True, free_center=3.0, ton={"art": "pfiff", "dauer": 0.8, "hz": 1500,
+                                                                         "kontur": []}))
+    assert b.n_pfiff == 1 and b.task == "kommen"
+    b = brain()                                                        # liegend: geht nicht, Zweifel
+    t, _, _ = run(b, 0.0, 1.0, balancing=False)
+    b.update(Sense(t=t, balancing=False, ton={"art": "pfiff", "dauer": 0.8, "hz": 1500, "kontur": []}))
+    b._flush(t + 1.0)
+    assert ("emotion", "doubt", False) in b.drain() and b.task is None
+
+
+def test_tonfall_taub_nach_befehl():
+    b = brain(gestures=False)
+    t, _, _ = run(b, 0.0, 2.0)
+    b.update(Sense(t=t, befehl="stopp", ton={"art": "lob", "dauer": 1.0, "hz": 300, "kontur": [1.0]}))
+    assert b.n_lob == 0 and b.melodie is None

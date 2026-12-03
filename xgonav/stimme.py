@@ -53,7 +53,8 @@ from . import fastlib
 
 log = logging.getLogger(__name__)
 
-_STIMM_ABI = 5
+_STIMM_ABI = 6
+SP_LO, SP_BREIT = 10, 3              # Spektralspitze: ab Bin 10 (312 Hz), Anteil in +-3 Bins (wie stimmfast.cpp)
 RATE_IN, RATE, RATE_OUT = 48000, 16000, 48000
 FRAME, HOP, NFFT, NMEL, NCEP = 400, 160, 512, 24, 13
 FIR_N, FIR_FC = 31, 7000.0
@@ -84,6 +85,8 @@ def _lib():
             L.st_free.argtypes = [p]
             L.st_mfcc.restype = i
             L.st_mfcc.argtypes = [p, p, i, p, i, p]
+            L.st_kontur.restype = i
+            L.st_kontur.argtypes = [p, p, i, p, i]
             L.st_dtw.restype = d
             L.st_dtw.argtypes = [p, i, p, i, i, d]
             L.st_dehne.restype = i
@@ -178,6 +181,41 @@ class _PyKern:
         logE = np.log(np.maximum(P @ self.fb.T, 1e-10))
         c = logE @ self.dct.T
         return c - c.mean(axis=0), voiced
+
+    def kontur(self, x: np.ndarray) -> np.ndarray:
+        """Tonfall (Rahmen, 4): Grundton Hz (0 = nicht stimmhaft oder leise), Energie, stärkste Spektrallinie ab
+        SP_LO (Hz), ihr Anteil an der Energie (reiner Ton: nahe 1). Rahmen und Ränder wie mfcc."""
+        if len(x) < FRAME:
+            return np.zeros((0, 4))
+        y = np.empty_like(x)
+        y[0] = x[0]
+        y[1:] = x[1:] - 0.97 * x[:-1]
+        m = 1 + (len(y) - FRAME) // HOP
+        idx = np.arange(m)[:, None] * HOP + np.arange(FRAME)[None, :]
+        P = np.abs(np.fft.rfft(y[idx] * self.win, NFFT, axis=1)) ** 2
+        e = P.sum(axis=1)
+        if e.max() <= 0:
+            return np.zeros((0, 4))
+        drin = e >= self.trim * e.max()
+        a, b = int(np.argmax(drin)), m - int(np.argmax(drin[::-1]))
+        laut = e[a:b] >= self.laut * e.max()
+        P, e = P[a:b], e[a:b]
+        r = np.fft.irfft(P, NFFT, axis=1)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            q = r[:, LAG_LO:LAG_HI + 1] / r[:, :1] / self.rw
+        ok = laut & (r[:, 0] > 0)
+        q = np.where(ok[:, None], q, -np.inf)
+        per = q.max(axis=1)
+        # kürzester Lag, der 90 % des Maximums erreicht: Bei 2, 3, ... Perioden ist die Autokorrelation gleich hoch,
+        # das reine Maximum sprang deshalb zwischen den Oktaven (300 Hz eintönig: 300/150/100)
+        lag = LAG_LO + (q >= 0.9 * per[:, None]).argmax(axis=1)
+        f0 = np.where(ok & (per > self.per_min), RATE / lag, 0.0)
+        kb = SP_LO + P[:, SP_LO:].argmax(axis=1)
+        cs = np.concatenate([np.zeros((len(P), 1)), np.cumsum(P, axis=1)], axis=1)
+        lo, hi = np.maximum(kb - SP_BREIT, 0), np.minimum(kb + SP_BREIT + 1, P.shape[1])
+        n = np.arange(len(P))
+        sp = cs[n, hi] - cs[n, lo]
+        return np.stack([f0, e, kb * RATE / NFFT, np.where(e > 0, sp / np.maximum(e, 1e-300), 0.0)], axis=1)
 
     @staticmethod
     def dtw(a: np.ndarray, b: np.ndarray, band: float) -> float:
@@ -339,6 +377,13 @@ class _NativeKern:
         k = self._L.st_mfcc(self._h, x.ctypes.data, len(x), out.ctypes.data, mx, ctypes.byref(self._v))
         return out[:k].copy(), float(self._v.value)
 
+    def kontur(self, x: np.ndarray) -> np.ndarray:
+        x = np.ascontiguousarray(x, dtype=np.float64)
+        mx = max(1, len(x) // HOP + 1)
+        out = np.empty((mx, 4))
+        k = self._L.st_kontur(self._h, x.ctypes.data, len(x), out.ctypes.data, mx)
+        return out[:k].copy()
+
     def dtw(self, a: np.ndarray, b: np.ndarray, band: float) -> float:
         a = np.ascontiguousarray(a, dtype=np.float64)
         b = np.ascontiguousarray(b, dtype=np.float64)
@@ -425,6 +470,39 @@ class VollFehler(RuntimeError):
     """Alle Plätze sind mit hochgeladenen (festen) Proben belegt."""
 
 
+def tonfall(k: np.ndarray, cfg, laut: float = 1.0) -> dict | None:
+    """Tonfall einer Äußerung aus kern.kontur(): {"art": "pfiff"|"lob"|"tadel"|None, "dauer": s, "hz": Median,
+    "kontur": bis 12 Halbtonwerte relativ zum Median (Melodie fürs Tonfall-Echo)}. laut: Lautstärke gegen das
+    Übliche (1 = wie sonst). None: weder Pfiff noch genug Grundton."""
+    if len(k) == 0:
+        return None
+    dt = HOP / RATE
+    # reiner Ton: eine Linie trägt fast alles. Der „Grundton“ taugt hier nicht (die Autokorrelation findet bei einem
+    # Pfiff Teilerfrequenzen, z. B. 250 Hz bei 1500 Hz), Sprache hat ihre Energie auf viele Obertöne verteilt
+    rein = (k[:, 3] >= cfg.pfiff_anteil) & (k[:, 2] >= cfg.pfiff_lo) & (k[:, 2] <= cfg.pfiff_hi)
+    if rein.sum() * dt >= cfg.pfiff_s:
+        hz = k[rein, 2]
+        st = 12.0 * np.log2(np.percentile(hz, 90) / np.percentile(hz, 10))
+        if st <= cfg.pfiff_st:
+            return {"art": "pfiff", "dauer": round(float(rein.sum() * dt), 2), "hz": round(float(np.median(hz))),
+                    "kontur": []}
+    f0 = k[(k[:, 0] > 0) & (k[:, 3] < cfg.pfiff_anteil), 0]     # reine Töne haben keinen brauchbaren Grundton
+    if len(f0) < 15:                                   # weniger als 0,15 s Grundton: nichts zu sagen
+        return None
+    med = float(np.median(f0))
+    st = 12.0 * np.log2(f0 / med)
+    spanne = float(np.percentile(st, 90) - np.percentile(st, 10))
+    dauer = len(k) * dt
+    art = None
+    if med >= cfg.lob_hz and spanne >= cfg.lob_st and dauer >= cfg.lob_s:
+        art = "lob"
+    elif med <= cfg.tadel_hz and dauer <= cfg.tadel_s and laut >= cfg.tadel_laut:
+        art = "tadel"
+    n = min(12, len(st))
+    kontur = [round(float(np.median(c)), 1) for c in np.array_split(np.clip(st, -12.0, 12.0), n)]
+    return {"art": art, "dauer": round(dauer, 2), "hz": round(med), "kontur": kontur}
+
+
 class Stimmen:
     """Mitschnitt (block, im Ortungs-Thread), Lernen (eigener Thread) und Ablage."""
 
@@ -442,6 +520,11 @@ class Stimmen:
         self._bef_n: dict[str, int] = self._befehle_auf_platte()   # Befehl -> Vorlagen auf der Platte
         self._vorlagen: dict[str, list[np.ndarray]] = {}           # Befehl -> Merkmale (nach laden)
         self._befehle_an = False
+        self._ton_an = False                 # Tonfall auswerten (App: Modus pet)
+        self._ton_neu: deque = deque()       # (Tonfall, Zeit) für pet
+        self._rms_mittel = 0.0               # übliche Lautstärke der Äußerungen (gleitend)
+        self.letzter_ton: dict | None = None
+        self.n_ton = 0
         self._anlern: dict | None = None     # {"name", "bis", "x": [16 kHz], "feat": [...]} während des Anlernens
         self._anlern_ende: dict | None = None   # Ergebnis des letzten Anlernens (Web)
         self._bef_neu: deque = deque()       # (Befehl, Zeit) für pet
@@ -491,6 +574,7 @@ class Stimmen:
     @befehle_an.setter
     def befehle_an(self, on: bool) -> None:
         self._befehle_an = bool(on and self.ok and self.cfg.enabled and self.cfg.befehle)
+        self._ton_an = bool(on and self.ok and self.cfg.enabled and self.cfg.ton)   # Tonfall: in pet immer
         self._horcht_pruefen()
 
     @property
@@ -499,7 +583,7 @@ class Stimmen:
         return self._horcht
 
     def _horcht_pruefen(self) -> None:
-        on = self._aufnahme or (self._befehle_an and bool(self._bef_n)) or self._anlern is not None
+        on = self._aufnahme or (self._befehle_an and bool(self._bef_n)) or self._ton_an or self._anlern is not None
         if on != self._horcht:
             self._reset_tor()
             self._horcht = on
@@ -519,7 +603,8 @@ class Stimmen:
                 "fest": len(self._fest), "segmente": self.n_segmente, "verworfen": self.n_verworfen,
                 "wieder": self.n_wieder, "fehler": self.fehler, "horcht": self._horcht,
                 "befehle": {n: k for n, k in self._bef_n.items()}, "befehle_an": self._befehle_an,
-                "befehle_erkannt": self.n_befehle}
+                "befehle_erkannt": self.n_befehle, "ton_an": self._ton_an, "ton": self.letzter_ton,
+                "toene": self.n_ton}
 
     def close(self) -> None:
         self._ende = True
@@ -602,7 +687,7 @@ class Stimmen:
         self.n_segmente += 1
         # nur die neueste zählt; wofür sie mitgeschnitten wurde, gilt zur Zeit des Mitschnitts (nur für Befehle
         # mitgeschnitten, ohne Person in Sicht: nicht nachplappern)
-        self._slot = (pcm, self._aufnahme or not self._befehle_an, self._befehle_an)
+        self._slot = (pcm, self._aufnahme or not (self._befehle_an or self._ton_an), self._befehle_an, self._ton_an)
         self._thread_an()
         self._ev.set()
 
@@ -627,19 +712,45 @@ class Stimmen:
                     if seg is None:
                         self._verfall()
                         continue
-                    self.lerne(seg[0], nachplappern=seg[1], befehle=seg[2])
+                    self.lerne(seg[0], nachplappern=seg[1], befehle=seg[2], ton=seg[3])
             except Exception as e:                      # darf nie etwas anderes stören
                 self.fehler = str(e)
                 log.warning("Stimmen: %s", e)
 
     # ------------------------------------------------------------------ Lernen (Thread stimme, Tests direkt)
-    def lerne(self, pcm: np.ndarray, nachplappern: bool = True, befehle: bool = False) -> str:
+    def _ton(self, x: np.ndarray) -> None:
+        """Tonfall der Äußerung für pet (Pfiff, Lob, Tadel, Melodie); eine FFT-Runde je Äußerung."""
+        rms = float(np.sqrt(np.mean(x * x))) if len(x) else 0.0
+        laut = rms / self._rms_mittel if self._rms_mittel > 0 else 1.0
+        tf = tonfall(self.kern.kontur(x), self.cfg, laut)
+        if tf is None:
+            return
+        if tf["art"] != "pfiff":                        # Pfiffe zählen nicht zur üblichen Sprechlautstärke
+            self._rms_mittel = rms if self._rms_mittel <= 0 else 0.8 * self._rms_mittel + 0.2 * rms
+        self.n_ton += 1
+        self.letzter_ton = dict(tf, t=self.clock(), laut=round(laut, 2))
+        self._ton_neu.append((tf, self.clock()))
+        if tf["art"]:
+            log.info("Stimmen: Tonfall %s (%.2f s, %d Hz, laut %.1f)", tf["art"], tf["dauer"], tf["hz"], laut)
+
+    def drain_ton(self) -> dict | None:
+        """Neuester Tonfall, höchstens BEFEHL_ALTER_S alt (pet, je Regelschritt)."""
+        out = None
+        while self._ton_neu:
+            tf, t = self._ton_neu.popleft()
+            if self.clock() - t <= BEFEHL_ALTER_S:
+                out = tf
+        return out
+
+    def lerne(self, pcm: np.ndarray, nachplappern: bool = True, befehle: bool = False, ton: bool = False) -> str:
         """Eine Äußerung (int16 (n, 2), 48 kHz). Rückgabe: "verworfen" | "wieder" | "kandidat" | "bestaetigt" |
         "befehl" | "vorlage" (beim Anlernen) | "kein" (nur Befehle gesucht, keiner getroffen)."""
         c = self.cfg
         self.laden()
         self._verfall()
         x = self.kern.mono16k(pcm)
+        if ton and self._anlern is None:
+            self._ton(x)                                # vor der Stimmhaft-Prüfung: auch Verworfenes hat einen Tonfall
         feat, voiced = self.kern.mfcc(x)
         if len(feat) * HOP / RATE < 0.5 * c.min_s or voiced < c.voiced_min:
             self.n_verworfen += 1

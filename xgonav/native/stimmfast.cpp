@@ -22,7 +22,8 @@
 
 namespace {
 
-const int kStimmAbi = 5;
+const int kStimmAbi = 6;
+const int kSpLo = 10, kSpBreit = 3;                    // Spektralspitze: ab Bin 10 (312 Hz), Anteil in +-3 Bins
 const double kPi = 3.14159265358979323846;
 const int kRateIn = 48000, kRate = 16000, kRateOut = 48000;
 const int kFrame = 400, kHop = 160, kNfft = 512, kNbin = kNfft / 2 + 1, kNmel = 24, kNcep = 13;
@@ -270,6 +271,77 @@ XGO_API int st_mfcc(void* h, const double* x, int n, double* out, int max_frames
         for (int q = 0; q < kNcep; q++) out[(size_t)f * kNcep + q] -= mean[q];
     *voiced = nlaut ? (double)nvoiced / nlaut : 0.0;
     return nf;
+}
+
+// Tonfall einer Äußerung (x: n Werte mit 16 kHz), Rahmen und Ränder wie st_mfcc. out: max_frames x 4 je Rahmen:
+// Grundton Hz (0 = nicht stimmhaft oder leise; aus der Autokorrelation, Lag kLagLo..kLagHi), Energie (Summe des
+// Leistungsspektrums), Frequenz der stärksten Spektrallinie ab Bin kSpLo (Hz), ihr Anteil an der Energie in
+// +-kSpBreit Bins (reiner Ton, z. B. Pfeifen: nahe 1). Rückgabe: Rahmen.
+XGO_API int st_kontur(void* h, const double* x, int n, double* out, int max_frames) {
+    Stimm* o = static_cast<Stimm*>(h);
+    if (n < kFrame) return 0;
+    const int m = 1 + (n - kFrame) / kHop;
+    if (m > max_frames) return 0;
+    std::vector<double> P((size_t)m * kNbin), e(m);
+    double emax = 0.0;
+    for (int f = 0; f < m; f++) {
+        const int s = f * kHop;
+        for (int i = 0; i < kNfft; i++) {
+            if (i < kFrame) {
+                const int t = s + i;
+                const double y = t == 0 ? x[0] : x[t] - 0.97 * x[t - 1];
+                o->zr[i] = y * o->win[i];
+            } else {
+                o->zr[i] = 0.0;
+            }
+            o->zi[i] = 0.0;
+        }
+        fft(*o);
+        double es = 0.0;
+        double* p = &P[(size_t)f * kNbin];
+        for (int k = 0; k < kNbin; k++) {
+            p[k] = o->zr[k] * o->zr[k] + o->zi[k] * o->zi[k];
+            es += p[k];
+        }
+        e[f] = es;
+        if (es > emax) emax = es;
+    }
+    if (emax <= 0.0) return 0;
+    const double thr = o->trim * emax, thr_laut = o->laut * emax;
+    int a = 0, b = m;
+    while (a < m && e[a] < thr) a++;
+    while (b > a && e[b - 1] < thr) b--;
+    if (a >= b) return 0;
+    for (int f = a; f < b; f++) {
+        const double* p = &P[(size_t)f * kNbin];
+        double* q = &out[(size_t)(f - a) * 4];
+        int kb = kSpLo;
+        for (int k = kSpLo + 1; k < kNbin; k++)
+            if (p[k] > p[kb]) kb = k;
+        double sp = 0.0;
+        for (int k = kb - kSpBreit; k <= kb + kSpBreit; k++)
+            if (k >= 0 && k < kNbin) sp += p[k];
+        q[1] = e[f];
+        q[2] = (double)kb * kRate / kNfft;
+        q[3] = e[f] > 0.0 ? sp / e[f] : 0.0;
+        q[0] = 0.0;
+        if (e[f] >= thr_laut) {
+            autokorr(*o, p);
+            if (o->zr[0] > 0.0) {
+                double per = -std::numeric_limits<double>::infinity();
+                for (int l = kLagLo; l <= kLagHi; l++) {
+                    const double v = o->zr[l] / o->zr[0] / o->rw[l - kLagLo];
+                    if (v > per) per = v;
+                }
+                // kürzester Lag mit 90 % des Maximums (sonst springt der Grundton zwischen den Oktaven)
+                int lb = kLagLo;
+                for (int l = kLagLo; l <= kLagHi; l++)
+                    if (o->zr[l] / o->zr[0] / o->rw[l - kLagLo] >= 0.9 * per) { lb = l; break; }
+                if (per > o->per_min) q[0] = (double)kRate / lb;
+            }
+        }
+    }
+    return b - a;
 }
 
 XGO_API double st_dtw(const double* a, int na, const double* b, int nb, int dim, double band) {
