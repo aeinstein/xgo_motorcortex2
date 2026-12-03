@@ -26,6 +26,24 @@ class Augen:
         self._sent: dict[str, object] = {}
         self._lock = threading.Lock()
         self._gemeldet = False
+        self._daemon = None              # Startmarke des Daemons (mtime von <fifo>.namen)
+        self._next_marke = 0.0
+
+    def _daemon_neu(self) -> None:
+        """Daemon neu gestartet (er schreibt <fifo>.namen beim Start)? Dann kennt er nichts mehr: alles neu senden.
+        Der Schreiber merkt es sonst nicht, das FIFO bleibt dasselbe. Kosten: ein stat alle 2 s."""
+        now = time.monotonic()
+        if now < self._next_marke:
+            return
+        self._next_marke = now + 2.0
+        try:
+            marke = os.stat(self.fifo + ".namen").st_mtime_ns
+        except OSError:
+            return
+        if self._daemon is not None and marke != self._daemon:
+            log.info("Augen: Display-Daemon neu gestartet, sende alles neu")
+            self._sent.clear()
+        self._daemon = marke
 
     @property
     def ok(self) -> bool:
@@ -79,6 +97,7 @@ class Augen:
     def leben(self, x: float, y: float, lid: float, nah: float, rate: float, farbe: str | None,
               gross: float = 1.0) -> bool:
         """Lebende Augen (Modus pet): nur Geändertes senden. farbe: Name oder RRGGBB."""
+        self._daemon_neu()
         zeilen = []
         if self._neu("modus", "an"):
             zeilen.append("an")

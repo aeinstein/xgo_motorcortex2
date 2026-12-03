@@ -115,3 +115,24 @@ def test_groesse_und_ereignisse(tmp_path):
     assert _zeilen(f, n) == ["symbol frage 1.8", "traeg 0.50 -1.00", "sprich 1.2 5", "blinzeln"]
     e2 = Emotions(EmotionCfg(sound=False), str(tmp_path / "lcd0"))
     e2.express("symbol", "frage 1.8")                          # ohne Generator: nichts
+
+
+def test_daemon_neustart_sendet_alles_neu(tmp_path):
+    """Der Daemon schreibt beim Start <fifo>.namen: ändert sich die Marke, kennt er nichts mehr (2026-12-03: nach
+    dem Tausch des Daemons blieben die Augen aus, xgonav schickte nur Änderungen)."""
+    f = tmp_path / "augen"
+    f.write_text("")
+    namen = tmp_path / "augen.namen"
+    namen.write_text("neutral\n")
+    a = Augen(str(f))
+    assert a.ok
+    a.leben(0.0, 0.0, 0.0, 0.0, 15.0, None)
+    n = len(_zeilen(f))
+    a._next_marke = 0.0
+    a.leben(0.0, 0.0, 0.0, 0.0, 15.0, None)                  # Marke gleich: nichts
+    assert _zeilen(f, n) == []
+    st = os.stat(namen)
+    os.utime(namen, ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000_000))
+    a._next_marke = 0.0
+    a.leben(0.0, 0.0, 0.0, 0.0, 15.0, None)
+    assert _zeilen(f, n)[0] == "an" and len(_zeilen(f, n)) == 6
