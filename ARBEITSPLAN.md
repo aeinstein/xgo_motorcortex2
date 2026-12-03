@@ -430,6 +430,16 @@ Die Pi-Seite (Treiber `/proc`, `Robot`, pet: F2 Klaps, F3 Hochheben, E4/E5, E6) 
 
 Schwelle vorläufig 0,25 g, Sperrzeit 150 ms (beides geraten bis zur Messung); Konsole `!knock G [MS]` nur im RAM.
 
+Nachtrag der Firmware-Sitzung nach dem Bau (2026-12-03, Firmware 8b493ca0 gebaut, nicht geflasht, am Rider nicht
+gelaufen; 0x1a Byte 1 = 0xF7):
+- Der Klopfzähler springt erst ~30 ms nach der Überschreitung (so lange wird die Spitze gesammelt); Byte 29 ist dann
+  endgültig.
+- Scharf (Flags bit0) erst, wenn 0,3 s lang kein Fahrbefehl, keine Aktion, keine Roll-/Höhenwelle lief und beide
+  Räder unter 100 mm/s waren; balancierend und liegend.
+- Hebeschutz bit7 = „greift“ (Detektor aktiv und Schutz eingeschaltet), nicht der Detektor allein.
+- Pi-Seite offen: `docs/LED.md` (Satz „LED effects are the client's business“, Register 0x13), `web/api.php` (lässt
+  nur Aktionen 1..6 zu), `FW_ACTIONS`.
+
 **LED-Effekt, Register 0x13 schreiben, genau 7 Byte:**
 
 | Byte | Inhalt |
