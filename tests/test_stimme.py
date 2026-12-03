@@ -609,3 +609,56 @@ def test_horcht_fuer_tonfall_in_pet(tmp_path):
     st2 = stimmen(tmp_path, ton=False)
     st2.befehle_an = True
     assert not st2.horcht                                              # ohne Tonfall und ohne Vorlagen: kein Mitschnitt
+
+
+# ---- Babbelsprache (PET-IDEEN B1–B3) -----------------------------------------------------------------------
+def test_babbel_stimmung_setzt_hoehe_und_tempo():
+    from xgonav import babbel
+    froh = [babbel.synth("froh", seed=s) for s in range(6)]
+    trau = [babbel.synth("traurig", seed=s) for s in range(6)]
+    for y, hz in froh + trau:
+        assert 0.15 < len(y) / babbel.RATE < 3.0 and np.abs(y).max() == pytest.approx(1.0) and np.isfinite(y).all()
+    f = np.median([babbel.grundton(y) for y, _ in froh])
+    t = np.median([babbel.grundton(y) for y, _ in trau])
+    assert f > 1.3 * t                                                  # froh höher
+    assert np.median([hz for _, hz in froh]) > 1.3 * np.median([hz for _, hz in trau])    # und schneller
+    a, _ = babbel.synth("neutral", seed=1)
+    b, _ = babbel.synth("neutral", seed=2)
+    c, _ = babbel.synth("neutral", seed=1)
+    assert len(a) != len(b) and np.array_equal(a, c)                    # jede anders, gleicher Keim gleich
+    y, _ = babbel.synth("gibtsnicht", seed=3)                          # unbekannt: neutral
+    assert len(y) > 0
+
+
+def test_babbel_frage_steigt_und_echo_folgt_der_melodie():
+    from xgonav import babbel
+    n = int(0.1 * babbel.RATE)
+
+    def anfang_ende(y):                                                # Grundton der ersten und letzten 0,1 s
+        return babbel.grundton(y[:n]), babbel.grundton(y[-n - int(0.03 * babbel.RATE):-int(0.03 * babbel.RATE)])
+    hoch = 0
+    for s in range(8):
+        a, e = anfang_ende(babbel.synth("frage", seed=s)[0])
+        hoch += e > 1.15 * a
+    assert hoch >= 6                                                   # endet oben
+    auf, _ = babbel.synth("neutral", kontur=[-6, -3, 0, 3, 6], dauer=1.2, seed=4)
+    ab, _ = babbel.synth("neutral", kontur=[6, 3, 0, -3, -6], dauer=1.2, seed=4)
+    (a0, a1), (b0, b1) = anfang_ende(auf), anfang_ende(ab)
+    assert a1 > 1.3 * a0 and b1 < 0.77 * b0                            # das Echo folgt der gehörten Melodie
+    kurz, _ = babbel.synth("neutral", kontur=[0, 2], dauer=0.4, seed=4)
+    lang, hz = babbel.synth("neutral", kontur=[0, 2, 0, 2, 0, 2], dauer=3.0, seed=4)
+    assert len(lang) > 1.5 * len(kurz) and 1.5 < hz < 8.0
+
+
+def test_babbel_stimmung_von_und_datei(tmp_path):
+    from xgonav import babbel
+    assert babbel.stimmung_von(0.6, 1.0, 0.7, 0.0) == "angst"
+    assert babbel.stimmung_von(0.0, 0.3, 0.7, 1.0) == "muede"
+    assert babbel.stimmung_von(0.0, 1.0, 0.2, 0.0) == "traurig"
+    assert babbel.stimmung_von(0.0, 1.0, 0.7, 0.8) == "froh"
+    assert babbel.stimmung_von(0.0, 1.0, 0.7, 0.0) == "neutral"
+    y, _ = babbel.synth("froh", seed=1)
+    p = str(tmp_path / "b.wav")
+    babbel.schreibe(p, y, 0.5)
+    x, rate = stimme.read_wav(p)
+    assert rate == babbel.RATE and len(x) == len(y) and 0.45 * 32767 < np.abs(x).max() <= 0.5 * 32767 + 1

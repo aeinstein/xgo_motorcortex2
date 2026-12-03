@@ -494,6 +494,11 @@ class EmotionCfg:
     sound_found: str = "freude.wav"
     sound_lost: str = "trauer.wav"
     sound_device: str = ""
+    # Babbelsprache (xgonav/babbel.py, seit 2026-12-03): Der Ton „brabbeln“ des Modus pet wird je Äußerung neu
+    # erzeugt (Silben aus Vokal-Formanten, Stimmung, Melodie des Gehörten) statt aus pet_brabbeln_*.wav gespielt.
+    # Die Datei liegt im RAM (tmpfs), gerechnet wird in einem eigenen Thread. "" = fertige WAVs wie vorher.
+    babbel_datei: str = "/dev/shm/xgonav-babbel.wav"
+    babbel_gain: float = 0.5
     # „Dum-di-dum-di-dum“ (pet_dudeln_*.wav), solange er kartiert oder sucht: in diesen Modi sowie in pet
     # beim Suchen und Streifen. Erst nach dudeln_start_s, dann etwa alle dudeln_s (±30 %), nie über ein
     # anderes Geräusch.
@@ -1181,6 +1186,9 @@ class PetCfg:
     # Vertrauen - tadel_trust), ein Pfiff ruft ihn wie der Befehl „komm“
     lob_trust: float = 0.02
     tadel_trust: float = 0.02
+    # Tonfall-Echo: Beim Mitreden singt er die Melodie der Äußerung nach, wenn sie höchstens echo_s alt ist
+    tonfall_echo: bool = True
+    echo_s: float = 8.0
 
 
 @dataclass

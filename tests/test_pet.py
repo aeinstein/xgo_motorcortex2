@@ -2067,3 +2067,62 @@ def test_tonfall_taub_nach_befehl():
     t, _, _ = run(b, 0.0, 2.0)
     b.update(Sense(t=t, befehl="stopp", ton={"art": "lob", "dauer": 1.0, "hz": 300, "kontur": [1.0]}))
     assert b.n_lob == 0 and b.melodie is None
+
+
+# ---- Babbelsprache und Tonfall-Echo (PET-IDEEN B1–B3) ------------------------------------------------------
+def test_brabbeln_mit_stimmung_und_echo():
+    """Zum Ton brabbeln gibt das Gehirn Stimmung und Melodie mit (App reicht sie an Emotions): Echo nur, solange die
+    gehörte Melodie frisch ist."""
+    b = brain(parrot=False)
+    assert b._babble_sound(1.0) == "brabbeln" and b.babbel[0] in ("neutral", "frage") and b.babbel[1] == ()
+    b.melodie = (10.0, (0.0, 3.0, -2.0), 1.4)
+    assert b._babble_sound(12.0) == "brabbeln" and b.babbel == ("neutral", (0.0, 3.0, -2.0), 1.4)
+    assert b._babble_sound(10.0 + b.cfg.echo_s + 1.0) == "brabbeln" and b.babbel[1] == ()
+    b.fright = 0.8
+    b._babble_sound(30.0)
+    assert b.babbel[0] == "angst"
+    b = brain(parrot=False, tonfall_echo=False)
+    b.melodie = (10.0, (0.0, 3.0), 1.0)
+    b._babble_sound(11.0)
+    assert b.babbel[1] == ()
+
+
+def test_emotions_babbelt_in_die_ram_datei(tmp_path, monkeypatch):
+    """Emotions.sound("brabbeln") erzeugt die Äußerung im Thread, schreibt die Datei und startet aplay; die Augen
+    bekommen den Silbentakt. Ohne babbel_datei: die fertige WAV wie vorher."""
+    import os, subprocess, time as _t
+    from xgonav.config import EmotionCfg
+    from xgonav.emotion import Emotions
+    snd = tmp_path / "sounds"
+    snd.mkdir()
+    for n in ("freude.wav", "trauer.wav", "pet_brabbeln_1.wav"):
+        (snd / n).write_bytes(b"RIFF")
+    gestartet, zeilen = [], []
+
+    class P:
+        def __init__(self, cmd, **kw):
+            gestartet.append(cmd)
+
+        def poll(self):
+            return 0
+
+        def terminate(self):
+            pass
+    monkeypatch.setattr(subprocess, "Popen", P)
+    monkeypatch.setattr("shutil.which", lambda n: "/usr/bin/aplay")
+    augen = type("A", (), {"zeile": lambda self, b, w="": zeilen.append((b, w)) or True,
+                           "ausdruck": lambda self, n, f=None: True})()
+    datei = str(tmp_path / "babbel.wav")
+    e = Emotions(EmotionCfg(sound_dir=str(snd), babbel_datei=datei), str(tmp_path / "lcd0"), augen=augen)
+    assert e.sound_enabled
+    e.babbel_param = ("froh", (0.0, 4.0, 2.0), 1.0)
+    e.express("sound", "brabbeln")
+    for _ in range(200):
+        if gestartet and not e._babbel_busy:
+            break
+        _t.sleep(0.01)
+    assert gestartet == [["/usr/bin/aplay", "-q", datei]] and os.path.getsize(datei) > 5000
+    assert zeilen and zeilen[0][0] == "sprich" and 0.3 < float(zeilen[0][1].split()[0]) < 3.0
+    e2 = Emotions(EmotionCfg(sound_dir=str(snd), babbel_datei=""), str(tmp_path / "lcd0"), augen=augen)
+    e2.express("sound", "brabbeln")
+    assert gestartet[-1][-1].endswith("pet_brabbeln_1.wav")

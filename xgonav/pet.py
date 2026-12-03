@@ -45,6 +45,7 @@ from dataclasses import dataclass, field, replace
 from .behaviors import Behavior, Command, Follow, Home, PathFollower, World, _wrap, clamp, dreh_auf_kurs, dreh_w, fahrzeit_s
 from .mathe import polar
 from .config import ExploreCfg, HomeCfg, PetCfg, RobotCfg
+from .babbel import stimmung_von
 from .gedaechtnis import Gedaechtnis
 from .innen import Akku, Innenleben
 from .planner import path_length
@@ -196,6 +197,7 @@ class PetBrain:
         self.gesicht_aus = False             # App: Gesichtserkennung pausieren (hungrig)
         self.n_kraul = self.n_zu = self.n_lob = self.n_tadel = self.n_pfiff = 0
         self.melodie: tuple | None = None    # (Zeit, Halbton-Kontur, Dauer s) der letzten gehörten Äußerung (Echo)
+        self.babbel: tuple = ("neutral", (), 0.0)   # (Stimmung, Kontur, Dauer) fürs nächste Brabbeln (App -> Emotions)
         self._hicks: list[float] = []        # anstehende Hickser (Zeiten)
         self._summ_t: float | None = None    # nächstes Summen
         self._hicks_t: float | None = None   # nächster Schluckauf
@@ -955,6 +957,13 @@ class PetBrain:
         c, ids = self.cfg, self._parrot_ids
         if (not c.parrot or not ids or t < self._cool.get("nachplappern", -1e9)
                 or self.rng.random() >= c.parrot_p):
+            # Babbelsprache: Stimmung aus dem Innenleben; hat er eben eine Melodie gehört, singt er sie nach
+            m = self.melodie
+            echo = c.tonfall_echo and m is not None and t - m[0] <= c.echo_s
+            st = stimmung_von(self.fright, self.innen.energie, self.innen.stimmung, self.innen.freude)
+            if not echo and st == "neutral" and self.rng.random() < 0.3:
+                st = "frage"
+            self.babbel = (st, m[1] if echo else (), m[2] if echo else 0.0)
             return "brabbeln"
         wenig = min(self._parrot_n.get(nn, 0) for nn in ids)
         nn = self.rng.choice([x for x in ids if self._parrot_n.get(x, 0) == wenig])

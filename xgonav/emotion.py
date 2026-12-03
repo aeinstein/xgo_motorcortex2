@@ -15,9 +15,11 @@ import os
 import random
 import shutil
 import subprocess
+import threading
 import time
 from typing import Callable
 
+from . import babbel
 from .config import EmotionCfg
 
 log = logging.getLogger(__name__)
@@ -155,6 +157,10 @@ class Emotions:
         self._aplay = shutil.which("aplay")
         self.stimme_datei = None                     # NN -> Pfad (stimme.Stimmen.datei), von __main__ gesetzt
         self.farbe: str | None = None                # Augenfarbe (pet, erkannte Person), None = Türkis
+        # Babbelsprache: (Stimmung, Kontur, Dauer s) der nächsten Äußerung, von App aus PetBrain.babbel gesetzt
+        self.babbel_param: tuple | None = None
+        self._babbel_busy = False                    # Thread rechnet oder startet gerade aplay
+        self._babbel_n = 0
         self.sounds = {"gefunden": os.path.join(cfg.sound_dir, cfg.sound_found),
                        "verloren": os.path.join(cfg.sound_dir, cfg.sound_lost)}
         self.sound_enabled = bool(cfg.sound and self._aplay
@@ -175,6 +181,8 @@ class Emotions:
     def sound(self, event: str) -> None:
         """Geräusch im eigenen Prozess; ein noch laufendes wird abgebrochen. "stimme:NN" spielt eine gelernte
         Stimmprobe (stimme.Stimmen, Datei über self.stimme_datei)."""
+        if event == "brabbeln" and self.cfg.babbel_datei and self._aplay:
+            return self._babbeln()
         if event.startswith("stimme:"):
             f = self.stimme_datei(event[7:]) if self.stimme_datei is not None else None
             if not f or not os.path.isfile(f):
@@ -191,9 +199,38 @@ class Emotions:
         self._snd_proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                           stderr=subprocess.DEVNULL)
 
+    def _babbeln(self) -> None:
+        """Babbelsprache: Äußerung im eigenen Thread erzeugen (babbel.synth), in die RAM-Datei schreiben, abspielen;
+        dazu der Silbentakt an die Augen (sprich). Läuft schon eine, entfällt die neue."""
+        if self._babbel_busy:
+            return
+        self._babbel_busy = True
+        st, kontur, dauer = self.babbel_param or ("neutral", (), 0.0)
+        self._babbel_n += 1
+        threading.Thread(target=self._babbel_lauf, args=(st, kontur, dauer, random.getrandbits(31)),
+                         name="babbel", daemon=True).start()
+
+    def _babbel_lauf(self, st: str, kontur, dauer: float, seed: int) -> None:
+        try:
+            y, silben_hz = babbel.synth(st, kontur, dauer, seed)
+            babbel.schreibe(self.cfg.babbel_datei, y, self.cfg.babbel_gain)
+            if self._snd_proc is not None and self._snd_proc.poll() is None:
+                self._snd_proc.terminate()
+            log.info("Geräusch brabbeln (%s%s, %.1f s)", st, ", Echo" if kontur else "", len(y) / babbel.RATE)
+            cmd = ([self._aplay, "-q"] + (["-D", self.cfg.sound_device] if self.cfg.sound_device else [])
+                   + [self.cfg.babbel_datei])
+            self._snd_proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                              stderr=subprocess.DEVNULL)
+            if self.enabled:
+                self.augen.zeile("sprich", "%.1f %.1f" % (len(y) / babbel.RATE, silben_hz))
+        except Exception as e:                        # Ton darf nie etwas anderes stören
+            log.warning("Babbeln: %s", e)
+        finally:
+            self._babbel_busy = False
+
     def klingt(self) -> bool:
         """Spielt gerade ein eigener Ton? (Die Schallortung hört dann weg.)"""
-        return self._snd_proc is not None and self._snd_proc.poll() is None
+        return self._babbel_busy or (self._snd_proc is not None and self._snd_proc.poll() is None)
 
     def play(self, name: str) -> None:
         if not self.enabled:
@@ -212,7 +249,7 @@ class Emotions:
         elif kind in AUGEN_EREIGNISSE:                # Symbol, Trägheit, Silbentakt: eine Zeile an den Generator
             if self.enabled:
                 self.augen.zeile(kind, name)
-        elif self.sound_enabled and (urgent or self._snd_proc is None or self._snd_proc.poll() is not None):
+        elif self.sound_enabled and (urgent or not self.klingt()):
             self.sound(name)
 
     def update(self, now: float, mode: str, person: bool | None, battery: int | None,

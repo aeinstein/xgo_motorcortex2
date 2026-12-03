@@ -1827,6 +1827,7 @@ class App:
         if self.gesichter is not None:
             self.gesichter.pause = b.brain.gesicht_aus    # ab hungrig: keine Gesichtserkennung
         if self.emotions is not None:
+            self.emotions.babbel_param = b.brain.babbel   # Stimmung und Melodie fürs nächste Brabbeln
             self.emotions.farbe = b.augen             # Augenfarbe: erkannte Person (vor ihrer Begrüßung) oder Stimmung
         if b.brain.notizen:
             jetzt = self.wanduhr() if self.wanduhr is not None else time.time()

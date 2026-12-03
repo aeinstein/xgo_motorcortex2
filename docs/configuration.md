@@ -205,7 +205,7 @@ Floor boundary from FloorNet only (`xgonav/freespace.py`, `docs/floornet.md`). T
 
 ### `[emotion]`
 `enabled` true, `fifo` `/tmp/lcd0` (only `.owner`), `augen_fifo` `/tmp/lcd0.augen` (eye generator in the display daemon, the only way to show eyes and emotions; `""` = none, [display-emotions.md](display-emotions.md#eye-generator-in-the-display-daemon)); `dir` removed 2026-11-28 (warning), `gap_s` 5, `lost_s` 2, `battery_low` 20 %, `battery_repeat_s` 300.
-Sounds: `sound` true, `sound_dir` `/opt/xgonav/sounds`, `sound_found` `freude.wav`, `sound_lost` `trauer.wav`, `sound_device` `""` (ALSA default).
+Sounds: `sound` true, `sound_dir` `/opt/xgonav/sounds`, `sound_found` `freude.wav`, `sound_lost` `trauer.wav`, `sound_device` `""` (ALSA default). Babble: `babbel_datei` `/dev/shm/xgonav-babbel.wav`, `babbel_gain` 0.5 (the `pet` sound `brabbeln` is generated per utterance into this RAM file, [audio.md](audio.md); `""` = the fixed files).
 
 ### `[pet]` (mode `pet`, see [display-emotions.md](display-emotions.md))
 All keys with comments: `PetCfg` in `xgonav/config.py`.
@@ -272,6 +272,7 @@ All keys with comments: `PetCfg` in `xgonav/config.py`.
 | `eifersucht`, `eifersucht_repeat_s`, `spielzeug` | true, 120, true | jealousy with person and cat in view; ball/teddy as a target to look at |
 | `summen_s`, `hicks_s`, `niesen_p` | 240, 1800, 0.2 | humming, hiccups (mean interval, 0 = never), sneeze after waking up |
 | `lob_trust`, `tadel_trust` | 0.02, 0.02 | trust change on praise / scolding (`[stimme] ton`) |
+| `tonfall_echo`, `echo_s` | true, 8 | joining in sings the melody of the utterance heard at most this long ago ([audio.md](audio.md)) |
 
 ### `[ruhe]` (sleep mode, see [web-interface.md](web-interface.md#sleep-mode-ruhe))
 | Key | Default | Meaning |

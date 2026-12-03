@@ -3942,6 +3942,18 @@
        "typ": "float",
        "default": 0.02,
        "hilfe": ""
+      },
+      {
+       "key": "tonfall_echo",
+       "typ": "bool",
+       "default": true,
+       "hilfe": "Tonfall-Echo: Beim Mitreden singt er die Melodie der Äußerung nach, wenn sie höchstens echo_s alt ist"
+      },
+      {
+       "key": "echo_s",
+       "typ": "float",
+       "default": 8.0,
+       "hilfe": ""
       }
      ]
     },
@@ -4019,6 +4031,18 @@
        "key": "sound_device",
        "typ": "str",
        "default": "",
+       "hilfe": ""
+      },
+      {
+       "key": "babbel_datei",
+       "typ": "str",
+       "default": "/dev/shm/xgonav-babbel.wav",
+       "hilfe": "Babbelsprache (xgonav/babbel.py, seit 2026-12-03): Der Ton „brabbeln“ des Modus pet wird je Äußerung neu erzeugt (Silben aus Vokal-Formanten, Stimmung, Melodie des Gehörten) statt aus pet_brabbeln_*.wav gespielt. Die Datei liegt im RAM (tmpfs), gerechnet wird in einem eigenen Thread. \"\" = fertige WAVs wie vorher."
+      },
+      {
+       "key": "babbel_gain",
+       "typ": "float",
+       "default": 0.5,
        "hilfe": ""
       },
       {

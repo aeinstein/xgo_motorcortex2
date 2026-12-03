@@ -94,6 +94,21 @@ Since 2026-12-03. Unit tests with synthetic tones only (C++ equal to numpy on ki
 | Limits | pitch above 400 Hz is not measured (children, squealing); a pure tone gives the autocorrelation subharmonics, so frames with a dominant line do not count as voice; after a recognised voice command pet ignores the tone for 3 s |
 | Status | `GET /status` → `stimme.ton` (last: `art`, `dauer`, `hz`, `laut`), `stimme.toene`; `pet.gelobt`, `getadelt`, `pfiffe` |
 
+## Babble (`xgonav/babbel.py`, mode `pet`)
+
+Since 2026-12-03. Unit tests only, never heard on the Rider.
+
+| Item | Value |
+|---|---|
+| What | the sound `brabbeln` (joining in, person sitting on the floor) is generated per utterance instead of played from `pet_brabbeln_*.wav`; all other sounds stay files |
+| Synthesis | additive: harmonics of the pitch up to 5 kHz (≤ 16), weighted by two formant resonances per vowel (a e i o u, 35 % diphthongs), 22.05 kHz mono; syllable 0.11–0.20 s × tempo, last one 1.4× longer, onset from 6 % below, vibrato |
+| Mood (`babbel.stimmung_von`, from the inner life) | fright > 0.4 `angst` (400 Hz, fast, vibrato 6 % at 9 Hz), energy < 0.5 `muede` (235 Hz, 1.8× slower, falling), mood < 0.4 `traurig` (255 Hz, slow, falling 7 semitones), joy > 0.4 or mood > 0.8 `froh` (430 Hz, fast, rising), else `neutral` (340 Hz), 30 % of those as `frage` (last syllable rises 6 semitones) |
+| Tone echo | joining in within `[pet] echo_s` 8 s after an utterance with a measured melody (`[stimme] ton`): the syllables follow its contour (±9 semitones), syllable count from its length (2..6); `[pet] tonfall_echo` |
+| Playback | thread `babbel` in `emotion.Emotions`: synthesis, file `[emotion] babbel_datei` (`/dev/shm`, RAM), `aplay`; `klingt()` is true meanwhile (sound direction and voice recorder look away); a second request while one is being generated is dropped. `babbel_datei = ""`: files as before |
+| Eyes | `sprich S HZ` to the eye generator: the eyes pulse at the syllable rate |
+| Cost on the Pi | per utterance one synthesis outside the control step: PC ~7 ms including the file, CM4 not measured (estimated 30–60 ms); numpy only, no C++ part |
+| Not built | a permanently open ALSA output (PET-IDEEN B6): it must not hold the device (intercom uses `plughw:`); first check on the Rider whether the default device mixes |
+
 ## Mixer state (as found, not changed)
 
 | Control | Value |
