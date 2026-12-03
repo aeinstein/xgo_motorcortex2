@@ -93,19 +93,21 @@ def wimmern(k: float) -> np.ndarray:
 
 
 def knurren(k: float) -> np.ndarray:
-    """Magenknurren (pet, Akku hungrig): grollendes Rauschen 150–700 Hz (der kleine Lautsprecher kann kaum tiefer)
-    mit unregelmäßigem Tremolo über einem fallenden, rauen Ton."""
-    n = int(0.9 * RATE)
-    t = np.arange(n) / RATE
-    rng = np.random.default_rng(int(k * 1000))               # gleich bei jedem Erzeugen
-    spec = np.fft.rfft(rng.standard_normal(n))
-    f = np.fft.rfftfreq(n, 1.0 / RATE)
-    spec[(f < 150 * k) | (f > 700 * k)] = 0.0
-    grollen = np.fft.irfft(spec, n)
-    grollen /= max(1e-9, float(np.abs(grollen).max()))
-    trem = 0.55 + 0.45 * np.sin(2 * np.pi * 14.0 * t + 3.0 * np.sin(2 * np.pi * 1.7 * t))
-    ton = _tone(210 * k, 160 * k, 0.9, vib_hz=7.0, vib_depth=0.06, harm=0.9)[:n]
-    return (0.6 * grollen + 0.5 * ton) * trem * _env(n, 0.05, 0.2)
+    """Magenknurren (pet, Akku hungrig): ein langer Knurrer (1,3 s; Nutzer 2026-12-03: aus zwei mach einen). Nutzer 2026-12-03: das alte (150–700 Hz, 0,9 s)
+    war am Rider so leise wie das Atmen im Schlaf, der kleine Lautsprecher gibt so tief kaum etwas wieder. Jetzt
+    Rauschen 400–1600 Hz über einem fallenden, reinen Ton (ohne Obertöne und ohne Übersteuern, Nutzer 2026-12-03),
+    hartes Rollen mit 24 Hz, voller Pegel (GAIN 1,0)."""
+    def knurrer(dur: float, f0: float, f1: float, seed: int) -> np.ndarray:
+        n = int(dur * RATE)
+        t = np.arange(n) / RATE
+        rauschen = _band(n, 400 * k, 1600 * k, seed)
+        f = f0 * (f1 / f0) ** (t / dur)
+        ph = 2 * np.pi * np.cumsum(f) / RATE
+        ton = np.sin(ph)                                                   # reiner Ton (Nutzer: ohne Obertöne)
+        rollen = 0.25 + 0.75 * (0.5 + 0.5 * np.sin(2 * np.pi * 24.0 * t + 2.0 * np.sin(2 * np.pi * 2.3 * t))) ** 2
+        y = (0.7 * rauschen / max(1e-9, float(np.abs(rauschen).max())) + 0.6 * ton) * rollen
+        return y * _env(n, 0.03, 0.12)
+    return knurrer(1.3, 360 * k, 240 * k, int(k * 1000))
 
 
 def grollen(k: float) -> np.ndarray:
@@ -297,7 +299,7 @@ PET = {"traellern": traellern, "quiek": quiek, "kichern": kichern, "seufzen": se
        "horch": horch, "brabbeln": brabbeln, "knurren": knurren, "grollen": grollen, "gaehnen": gaehnen, "schnarchen": schnarchen,
        "murmeln": murmeln, "schnurren": schnurren, "niesen": niesen, "summen": summen, "hicks": hicks}
 VARIANTS = (1.0, 0.92, 1.09)
-GAIN = {"schnarchen": 0.225, "murmeln": 0.15, "grollen": 1.0, "summen": 0.3, "schnurren": 0.5}          # leiser als die anderen (0,6), soll niemanden wecken; Schnarchen Nutzer 2026-11-29: 50 % lauter als 0,15
+GAIN = {"schnarchen": 0.225, "murmeln": 0.15, "grollen": 1.0, "knurren": 1.0, "summen": 0.3, "schnurren": 0.5}          # leiser als die anderen (0,6), soll niemanden wecken; Schnarchen Nutzer 2026-11-29: 50 % lauter als 0,15
 
 
 def write(path: str, y: np.ndarray, gain: float = 0.6) -> None:
