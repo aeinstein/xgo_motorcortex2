@@ -270,7 +270,7 @@ static float blase_abstand(float x, float y)
 #define BR_X1 302.0f
 #define BR_Y0 70.0f
 #define BR_Y1 158.0f
-#define BR_GLANZ_WEG 75.0f                      /* der Streifen läuft von -WEG bis +WEG */
+#define BR_GLANZ_WEG 85.0f                      /* der Streifen läuft von -WEG bis +WEG */
 
 static float brille_abstand(float x, float y, float glanz)
 {

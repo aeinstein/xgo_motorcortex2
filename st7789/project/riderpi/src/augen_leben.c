@@ -19,7 +19,8 @@
  *                            akku herz; "blase": mit Gedankenblase (Traum); "symbol aus" nimmt es weg
  *   sprich S [HZ]            S s lang pulsieren die Augen im Silbentakt HZ (Standard 5) zur eigenen Stimme
  *   brille an|aus            Sonnenbrille über den Augen (er sieht nichts): gleitet von oben herein und bleibt,
- *                            auch ohne lebende Augen und über "aus" hinweg; gelegentlich ein Glanzstreifen
+ *                            auch ohne lebende Augen und über "aus" hinweg; mit Spiegelung in den Gläsern,
+ *                            die gelegentlich einmal durchläuft
  */
 #include "augen.h"
 
@@ -47,7 +48,8 @@
 #define BRILLE_EIN 0.4f         /* Aufsetzen, danach 0,4 s Nachwippen */
 #define BRILLE_AUS 0.3f
 #define BRILLE_WEG 170.0f       /* so weit oben beginnt sie (außerhalb des Bilds) */
-#define BRILLE_GLANZ 0.5f       /* Dauer eines Glanzstreifens */
+#define BRILLE_GLANZ 0.6f       /* so lange läuft die Spiegelung einmal über die Gläser */
+#define BRILLE_RUHE 0.35f       /* dort steht sie sonst (Nutzer 2026-12-03: „mit Spiegelung gefällt mir besser“) */
 
 struct leben {
     uint32_t rng;
@@ -347,20 +349,22 @@ static int brille_dazu(leben_t *l, double jetzt, bild_t *b)
         float a = glatt(t / BRILLE_AUS);
         b->brille = 1.0f - a;
         b->brille_y = -BRILLE_WEG * a;
+        b->brille_glanz = BRILLE_RUHE;
         return 1;
     }
     float e = glatt(t / BRILLE_EIN);
     int bewegt = t < BRILLE_EIN + 0.4f;
     b->brille = e;
     b->brille_y = -BRILLE_WEG * (1.0f - e);
+    b->brille_glanz = BRILLE_RUHE;
     if (t >= BRILLE_EIN && bewegt) {            /* sitzt: kurz nachwippen */
         float s = t - BRILLE_EIN;
         b->brille_y = 5.0f * sinf(PI_F * s / 0.13f) * expf(-s / 0.09f);
     }
     if (jetzt >= l->glanz_t0) {
         float g = (float)(jetzt - l->glanz_t0) / BRILLE_GLANZ;
-        if (g < 1.0f) {
-            b->brille_glanz = g;
+        if (g < 1.0f) {                         /* einmal herum: rechts hinaus, links wieder herein */
+            b->brille_glanz = fmodf(BRILLE_RUHE + glatt(g), 1.0f);
             bewegt = 1;
         } else {
             l->glanz_t0 = jetzt + 6.0 + 4.0 * zufall(l);

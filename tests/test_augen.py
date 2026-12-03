@@ -457,15 +457,15 @@ def test_brille_kommt_bleibt_und_geht():
     assert art == 1 and b.brille == pytest.approx(1.0) and abs(b.brille_y) < 6
     for _ in range(12):
         art, b = le.bild()                                              # 0,92 s: steht
-    assert art == 3 and b.brille_y == 0.0 and b.brille_glanz < 0
-    assert LIB.leben_naechstes(le.p, le.t) == pytest.approx(1.2 + 0.04, abs=0.01)   # erster Glanz
+    assert art == 3 and b.brille_y == 0.0 and b.brille_glanz == pytest.approx(0.35)
+    assert LIB.leben_naechstes(le.p, le.t) == pytest.approx(1.2 + 0.04, abs=0.01)   # erster Durchlauf
     glanz = []
     for _ in range(25):
         art, b = le.bild()
-        if b.brille_glanz >= 0:
-            assert art == 1
+        if art == 1:
             glanz.append(b.brille_glanz)
-    assert 10 <= len(glanz) <= 13 and glanz == sorted(glanz) and art == 3
+    assert 13 <= len(glanz) <= 16 and max(glanz) > 0.9 and min(glanz) < 0.1     # einmal herum
+    assert art == 3 and b.brille_glanz == pytest.approx(0.35)
     n = LIB.leben_naechstes(le.p, le.t)
     assert 5.0 < n - le.t < 10.5                                        # bis zum nächsten Glanz schläft der Daemon
     le.befehl("aus")                                                    # "aus" nimmt sie nicht ab
