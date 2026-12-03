@@ -25,7 +25,7 @@
 #include "xgo-drv.h"
 
 #define SERIAL_PORT "/dev/ttyAMA0" // Anpassen je nach Hardware
-#define MAX_DATA_LEN 32
+#define MAX_DATA_LEN 40       // größter Rahmen: Strom mit 33 Byte Nutzdaten (bis 2026-12-03: 32)
 
 int16_t current_yaw = 0;    // ganze Grad wie Register 0x68: aus dem Strom (stream_frame), ohne Strom aus readYaw()
 
@@ -101,6 +101,16 @@ static atomic_t stat_stream_gaps = ATOMIC_INIT(0);
 // Höhenbyte-Skala x 100, XGO_HOEHE_UNBEKANNT solange die Beine nicht gestellt sind; unter imu_lock
 static u64 body_h_t_ns;
 static u16 body_h = XGO_HOEHE_UNBEKANNT;
+// Körper-Ereignisse aus dem Strom (33-Byte-Pakete, caps bit6): je Paket eine Probe, seq = die der IMU-Probe desselben
+// Pakets; unter imu_lock. 256 Proben = 2,5 s bei 100 Hz (Mitschnitt für die Klopfmessung liest öfter).
+struct koerper_sample {
+	u32 seq;
+	u64 t_ns;
+	u8 klopf_n, klopf_staerke, heben, flags, spitze;
+};
+#define KOERPER_LOG_LEN 256
+static struct koerper_sample koerper_log[KOERPER_LOG_LEN];
+static u32 koerper_n;                           // Anzahl bisher, 0 = nie (alte Firmware)
 static u64 stream_last_rx_ns;                   // Empfang des letzten Pakets (CLOCK_MONOTONIC), 0 = nie
 
 // Strom läuft: letztes Paket jünger als 2,5 Sendeabstände, mindestens 200 ms. Mit festen 200 ms galt er bei

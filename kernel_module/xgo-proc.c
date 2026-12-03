@@ -147,6 +147,82 @@ static int imu_log_open(struct inode *inode, struct file *file) { return single_
 static int serial_stats_open(struct inode *inode, struct file *file) { return single_open(file, serial_stats_show, NULL); }
 static int wheels_open(struct inode *inode, struct file *file) { return single_open(file, wheels_show, NULL); }
 static int wheels_log_open(struct inode *inode, struct file *file) { return single_open_size(file, wheels_log_show, NULL, WHEEL_LOG_LEN * 64); }
+// /proc/XGORider/koerper: "seq t_ns klopf_n klopf_staerke heben flags spitze" der neuesten Strom-Probe (33-Byte-Pakete,
+// caps bit6; Bedeutung in constants.h). Leer mit alter Firmware oder stehendem Strom.
+static int koerper_show(struct seq_file *m, void *v) {
+	struct koerper_sample k;
+	unsigned long flags;
+	u32 n;
+
+	spin_lock_irqsave(&imu_lock, flags);
+	n = koerper_n;
+	k = koerper_log[n % KOERPER_LOG_LEN];
+	spin_unlock_irqrestore(&imu_lock, flags);
+	if (n == 0 || !stream_active(ktime_get_ns())) return 0;
+	seq_printf(m, "%u %llu %u %u %u %u %u\n", k.seq, k.t_ns, k.klopf_n, k.klopf_staerke, k.heben, k.flags, k.spitze);
+	return 0;
+}
+static int koerper_open(struct inode *inode, struct file *file) { return single_open(file, koerper_show, NULL); }
+
+// /proc/XGORider/koerper_log: die letzten KOERPER_LOG_LEN Proben, älteste zuerst (Mitschnitt für die Klopfmessung)
+static int koerper_log_show(struct seq_file *m, void *v) {
+	static struct koerper_sample copy[KOERPER_LOG_LEN];   // nicht auf den Kernel-Stack
+	static DEFINE_MUTEX(copy_lock);
+	unsigned long flags;
+	u32 last, first, i;
+
+	mutex_lock(&copy_lock);
+	spin_lock_irqsave(&imu_lock, flags);
+	memcpy(copy, koerper_log, sizeof(copy));
+	last = koerper_n;
+	spin_unlock_irqrestore(&imu_lock, flags);
+	first = last > KOERPER_LOG_LEN - 1 ? last - (KOERPER_LOG_LEN - 1) : 1;
+	for (i = first; last && i <= last; i++) {
+		struct koerper_sample *p = &copy[i % KOERPER_LOG_LEN];
+		seq_printf(m, "%u %llu %u %u %u %u %u\n", p->seq, p->t_ns, p->klopf_n, p->klopf_staerke, p->heben, p->flags,
+			   p->spitze);
+	}
+	mutex_unlock(&copy_lock);
+	return 0;
+}
+static int koerper_log_open(struct inode *inode, struct file *file) {
+	return single_open_size(file, koerper_log_show, NULL, KOERPER_LOG_LEN * 48);
+}
+
+// /proc/XGORider/akku: "mv adc_roh prozent gueltig", bei jedem Lesen frisch vom ESP32 (Register 0x1d, caps bit7);
+// alte Firmware antwortet nicht -> leer.
+static int akku_show(struct seq_file *m, void *v) {
+	u8 b[XGO_AKKU_LEN];
+	int r = read_addr_sync(XGO_AKKU, sizeof(b), b, 100);
+
+	if (r < (int)sizeof(b)) return 0;
+	seq_printf(m, "%u %u %u %u\n", b[0] | (b[1] << 8), b[2] | (b[3] << 8), b[4], b[5] & 1);
+	return 0;
+}
+static int akku_open(struct inode *inode, struct file *file) { return single_open(file, akku_show, NULL); }
+
+// /proc/XGORider/led_effekt schreiben: "effekt r g b periode wdh maske" (7 Zahlen 0..255, Register 0x13, caps bit7;
+// Bedeutung in ARBEITSPLAN.md). Weniger oder mehr Felder: -EINVAL. Alte Firmware ignoriert das Register.
+static ssize_t led_effekt_write(struct file *file, const char __user *user_buf, size_t count, loff_t *ppos) {
+	char buf[48], *p, *t;
+	char d[XGO_LED_EFFEKT_LEN];
+	int n = 0;
+	u8 v;
+
+	if (count == 0 || count >= sizeof(buf)) return -EINVAL;
+	if (copy_from_user(buf, user_buf, count)) return -EFAULT;
+	buf[count] = '\0';
+	p = strim(buf);
+	while ((t = strsep(&p, " \t")) != NULL) {
+		if (!*t) continue;
+		if (n >= XGO_LED_EFFEKT_LEN || kstrtou8(t, 0, &v)) return -EINVAL;
+		d[n++] = (char)v;
+	}
+	if (n != XGO_LED_EFFEKT_LEN) return -EINVAL;
+	write_serial_data(XGO_LED_EFFEKT, d, XGO_LED_EFFEKT_LEN);
+	return count;
+}
+
 static int body_height_open(struct inode *inode, struct file *file) { return single_open(file, body_height_show, NULL); }
 
 /*
@@ -285,6 +361,18 @@ static const struct proc_ops wheels_ops = {
 };
 static const struct proc_ops body_height_ops = {
 	.proc_open = body_height_open, .proc_read = seq_read, .proc_lseek = seq_lseek, .proc_release = single_release,
+};
+static const struct proc_ops koerper_ops = {
+	.proc_open = koerper_open, .proc_read = seq_read, .proc_lseek = seq_lseek, .proc_release = single_release,
+};
+static const struct proc_ops koerper_log_ops = {
+	.proc_open = koerper_log_open, .proc_read = seq_read, .proc_lseek = seq_lseek, .proc_release = single_release,
+};
+static const struct proc_ops akku_ops = {
+	.proc_open = akku_open, .proc_read = seq_read, .proc_lseek = seq_lseek, .proc_release = single_release,
+};
+static const struct proc_ops led_effekt_ops = {
+	.proc_write = led_effekt_write,
 };
 static const struct proc_ops wheels_log_ops = {
 	.proc_open = wheels_log_open, .proc_read = seq_read, .proc_lseek = seq_lseek, .proc_release = single_release,
@@ -740,6 +828,10 @@ static int createFilesystem(){
 	proc_create("wheels", 0444, proc_imu, &wheels_ops);
 	proc_create("wheels_log", 0444, proc_imu, &wheels_log_ops);
 	proc_create("body_height", 0444, proc_imu, &body_height_ops);
+	proc_create("koerper", 0444, proc_imu, &koerper_ops);
+	proc_create("koerper_log", 0444, proc_imu, &koerper_log_ops);
+	proc_create("akku", 0444, proc_imu, &akku_ops);
+	proc_create("led_effekt", 0222, proc_imu, &led_effekt_ops);
 
 	if (!proc_yaw || !proc_state || !proc_battery || !proc_buttons) return -ENOMEM;
 
@@ -777,6 +869,10 @@ static void destroyFilesystem(){
 	remove_proc_entry("wheels", proc_imu);
 	remove_proc_entry("wheels_log", proc_imu);
 	remove_proc_entry("body_height", proc_imu);
+	remove_proc_entry("koerper", proc_imu);
+	remove_proc_entry("koerper_log", proc_imu);
+	remove_proc_entry("akku", proc_imu);
+	remove_proc_entry("led_effekt", proc_imu);
 
 	remove_proc_entry("0", proc_leds);
 	remove_proc_entry("1", proc_leds);

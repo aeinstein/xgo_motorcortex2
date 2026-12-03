@@ -234,6 +234,16 @@ static void stream_frame(const uint8_t *b, uint8_t len, u64 t_rx) {
     }
     s.seq = ++imu_seq;
     imu_log[s.seq % IMU_LOG_LEN] = s;
+    if (len >= XGO_STREAM_LEN_PET) {              // Klopfen, Hebeschutz, Flags, Beschleunigungsspitze (caps bit6)
+        struct koerper_sample *k = &koerper_log[++koerper_n % KOERPER_LOG_LEN];
+        k->seq = s.seq;
+        k->t_ns = s.t_ns;
+        k->klopf_n = b[28];
+        k->klopf_staerke = b[29];
+        k->heben = b[30];
+        k->flags = b[31];
+        k->spitze = b[32];
+    }
     w.seq = ++wheel_seq;
     wheel_log[w.seq % WHEEL_LOG_LEN] = w;
     WRITE_ONCE(stream_last_rx_ns, t_rx);
@@ -307,7 +317,7 @@ static void handle_frame(void) {
         return;
     }
 
-    if (rx_TYPE == XGO_STREAM_TYPE && rx_ADDR == XGO_STREAM && (dlen == XGO_STREAM_LEN || dlen == XGO_STREAM_LEN_HOEHE)) {
+    if (rx_TYPE == XGO_STREAM_TYPE && rx_ADDR == XGO_STREAM && (dlen == XGO_STREAM_LEN || dlen == XGO_STREAM_LEN_HOEHE || dlen == XGO_STREAM_LEN_PET)) {
         stream_frame(rx_buf, dlen, ktime_get_ns());
         return;
     }

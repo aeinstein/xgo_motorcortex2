@@ -45,6 +45,14 @@
 #define XGO_STREAM_TYPE 0x14
 #define XGO_STREAM_LEN 26
 #define XGO_STREAM_LEN_HOEHE 28
+// seit 2026-12-03 (caps bit6, ARBEITSPLAN.md "pet: Klopfen, Hebeschutz, ..."): 33 Byte, dazu je ein u8: 28 Klopfzähler,
+// 29 Stärke des letzten Klopfens (0,01 g), 30 Hebeschutz (bit7 greift, bit0-6 trips mod 128), 31 Flags (bit0 Klopfdetektor
+// scharf, bit1 LED-Effekt läuft), 32 Spitze | |a| - Ruhemittel | seit dem vorigen Paket (0,01 g)
+#define XGO_STREAM_LEN_PET 33
+#define XGO_LED_EFFEKT 0x13     // Firmware-Patch 06-leds (caps bit7): 7 Byte Effekt, R, G, B, Periode/10 ms, Wiederholungen, Maske
+#define XGO_LED_EFFEKT_LEN 7
+#define XGO_AKKU 0x1d           // Firmware-Patch 02 (caps bit7): lesen 6 Byte: u16 mV, u16 ADC roh, u8 Prozent, u8 Flags (bit0 gültig)
+#define XGO_AKKU_LEN 6
 #define XGO_HOEHE_UNBEKANNT 0xFFFF
 #define XGO_ROLL 0x62
 #define XGO_PITCH 0x63

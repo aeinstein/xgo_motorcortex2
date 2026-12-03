@@ -256,6 +256,19 @@ int main(int argc, char **argv) {
 		}
 		wlast = ws;
 		last = seq;
+		/* Körper-Ereignisse (33-Byte-Pakete): neue Proben */
+		{
+			static struct koerper_sample kc[KOERPER_LOG_LEN]; static u32 klast; u32 kn;
+			spin_lock(&imu_lock); memcpy(kc, koerper_log, sizeof(kc)); kn = koerper_n; spin_unlock(&imu_lock);
+			u32 kf = kn > KOERPER_LOG_LEN - 1 ? kn - (KOERPER_LOG_LEN - 1) : 1;
+			if (klast + 1 > kf) kf = klast + 1;
+			for (u32 i = kf; kn && i <= kn; i++) {
+				struct koerper_sample *p = &kc[i % KOERPER_LOG_LEN];
+				printf("K %u %llu %u %u %u %u %u\n", p->seq, (unsigned long long)p->t_ns, p->klopf_n, p->klopf_staerke,
+				       p->heben, p->flags, p->spitze);
+			}
+			klast = kn;
+		}
 		/* Körperhöhe (28-Byte-Pakete): neueste Probe */
 		u64 ht; u16 hv;
 		spin_lock(&imu_lock); ht = body_h_t_ns; hv = body_h; spin_unlock(&imu_lock);

@@ -9,6 +9,7 @@ Typ 0x14 (seq, t_us der Messung nach eigener, driftender ESP-Uhr, Winkel, Ticks)
 (Firmware-loop); aus nach 5 s ohne Byte vom Host. Das Testprogramm bekommt HZ (Standard 100) als Strom-Rate.
 --stream-off: wie --stream, aber die Firmware kennt 0x11 nicht (Rückfall auf Abfrage prüfen).
 --hoehe: Strompakete mit Körperhöhe (28 statt 26 Byte, caps bit5): u16 Höhenbyte-Skala x 100 am Ende.
+--pet: Strompakete mit 33 Byte (caps bit6): dazu Klopfzähler, Stärke, Hebeschutz, Flags, Spitze (schließt --hoehe ein).
 --vel: Firmware-Patch 08-velocity. Der Emulator nimmt Fahrrahmen (0x1a, 13 Byte) und Grenzen (0x1b, 14 Byte) an, prüft Länge und
 Prüfsumme und beantwortet 0x1a lesen mit dem Zustand des letzten Rahmens; am Ende vergleicht er die empfangenen Bytes
 mit denen, die das Testprogramm laut VELSENT/VELLIM geschickt hat, und dessen VELDIAG mit dem erwarteten Text.
@@ -44,7 +45,8 @@ STREAM = bool(_st) and "--stream-off" not in args
 STREAM_HZ = int(_st[0].split("=")[1]) if _st and "=" in _st[0] else 100
 T0 = time.monotonic()
 ESP_T0, ESP_PPM = T0 - 12.345, 40e-6       # ESP-Uhr: anderer Nullpunkt, 40 ppm schnell
-HOEHE = "--hoehe" in args
+PET = "--pet" in args
+HOEHE = "--hoehe" in args or PET
 TPS11, TPS21 = 400.0, -250.0     # Rad-Ticks/s (rechts rückwärts, damit das Vorzeichen geprüft wird)
 
 
@@ -117,12 +119,18 @@ def hoehe_truth(t):   # Körperhöhe, Höhenbyte-Skala x 100
     return 12800 + int(1500 * math.sin(2 * math.pi * 0.3 * t))
 
 
+def pet_truth(seq):     # Klopfzähler, Stärke, Hebeschutz, Flags, Spitze: aus der Paketnummer, im Test nachgerechnet
+    return (seq // 50) & 0xFF, (seq * 7) & 0xFF, 0x80 | ((seq // 200) & 0x7F), seq & 3, (seq * 3) & 0xFF
+
+
 def stream_frame(seq, t):
     r, p, y = truth(t)
     a, b = wheels_truth(t)
     data = struct.pack("<HIfffII", seq & 0xFFFF, esp_us(t), r, p, y, a, b)
     if HOEHE:
         data += struct.pack("<H", hoehe_truth(t))
+    if PET:
+        data += bytes(pet_truth(seq & 0xFFFF))
     ln = len(data) + 8
     chk = 255 - ((ln + 0x14 + 0x11 + sum(data)) % 256)
     return bytes([0x55, 0x00, ln, 0x14, 0x11]) + data + bytes([chk, 0x00, 0xAA])
@@ -263,8 +271,9 @@ lines = p.stdout.splitlines()
 samples = [tuple(map(int, l.split()[1:])) for l in lines if l.startswith("S ")]
 wheels = [tuple(map(int, l.split()[1:])) for l in lines if l.startswith("W ")]
 hoehen = [tuple(map(int, l.split()[1:])) for l in lines if l.startswith("H ")]
+koerper = [tuple(map(int, l.split()[1:])) for l in lines if l.startswith("K ")]
 for l in lines:
-    if not l.startswith(("S ", "W ", "H ")):
+    if not l.startswith(("S ", "W ", "H ", "K ")):
         print(l)
 if wheels:
     wd = (wheels[-1][1] - wheels[0][1]) / 1e9
@@ -279,6 +288,16 @@ if HOEHE or hoehen:
     he = [abs(h - hoehe_truth(t / 1e9)) for t, h in hoehen]
     ok = HOEHE and len(hoehen) > 5 and max(he) <= 30 and samples and len(samples) > 5
     print("HOEHETEST %s: %d Proben, Abweichung max %d (x100-Skala)" % ("ok" if ok else "FEHLER", len(hoehen), max(he) if he else -1))
+if PET or koerper:
+    # je Probe müssen die fünf Byte zu EINER Paketnummer passen (Klopfzähler und Hebeschutz ändern sich selten: die
+    # Stärke legt die Nummer mod 256 fest, Flags und Spitze müssen dazu stimmen), und die Proben laufen lückenlos
+    def passt(k):
+        q0 = (k[3] * 183) & 0xFF                       # 7 * 183 = 1 mod 256
+        return any(pet_truth(q0 + 256 * j) == k[2:] for j in range(256))
+    falsch = sum(1 for k in koerper if not passt(k))
+    luecken = sum(1 for a, b in zip(koerper, koerper[1:]) if b[0] != a[0] + 1)
+    ok = PET and len(koerper) > 50 and falsch == 0 and luecken <= 2
+    print("PETTEST %s: %d Proben, %d falsch, %d Lücken" % ("ok" if ok else "FEHLER", len(koerper), falsch, luecken))
 print("EMU", stats)
 # Pi-Zustand: 233 beim Laden zuerst, 235 (Reboot-Notifier) als letzter Schreibbefehl, danach abgewiesen
 _act = [(i, d) for i, (a, d, ok) in enumerate(writes_log) if a == 0x3e and ok and len(d) == 1]
