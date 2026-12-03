@@ -399,3 +399,21 @@ MCP `fahren` geprüft geradeaus auf einen glatten Pfeiler, Abstand Vorderkante R
 - Beschleunigungsbetrieb: Rahmen ohne Geschwindigkeit führt die Beschleunigung mit Vorzeichen aus, begrenzt durch `v_max`.
 - 0xa0/0xa1 sind raus; der Byteweg rechnet fest mit 210 / 300.
 - Der Temporegler bleibt ein Faktor auf alle Sollwerte (Faktor × `tempo` × `max_v`/`max_w`).
+
+## pet: Klopfen, Hebeschutz, Aktionen, LED-Effekte (Nutzer 2026-12-03)
+
+Freigegeben vom Nutzer am 2026-12-03 auf die Vorschläge der Firmware-Sitzung (`PET-IDEEN.md`, Tabelle „Antwort der
+Firmware-Sitzung“). Nichts davon ist gebaut oder geflasht; geflasht wird nur vom Nutzer.
+
+| Thema | Entscheidung | Stand |
+|---|---|---|
+| Strom: Klopfzähler, Klopfstärke, Hebeschutz (greift + `trips`), Flags | ja, mit neuem caps-Bit (bit6) | Byte-Format offen: Vorschlag der Firmware-Sitzung ohne Akku-mV, dann hier eintragen |
+| Akkuspannung (mV) im Strom | **nein**, Nutzer: „die Akkuspannung nicht in den Strom, Poll reicht“ | über ein Leseregister abfragbar machen, falls noch keins da ist; Register nennt die Firmware-Sitzung |
+| Aktionen 7 Schütteln, 8 Freudenhüpfen | ja | `kActions`; pet nutzt sie erst nach einem Test mit dem Nutzer am Rider |
+| LED-Effekte in der Firmware (Register 0x13: Effekt, Farbe, Periode, Wiederholungen, Maske) | ja; hebt für diese Effekte „LEDs sind Sache des Clients“ auf | Byte-Format wie vorgeschlagen, hier eintragen |
+| Wellengenerator 0x1c (Wippen, Atmen) | nicht entschieden | nicht bauen |
+
+Klopfschwellen brauchen eine Messung am Rider (Firmware-Sitzung nennt, was sie dafür braucht). Die Pi-Seite
+(Treiber `/proc`, `Robot`, pet: F2 Klaps, F3 Hochheben, E4/E5, E6) baut die xgonav-Sitzung, sobald das Byte-Format
+hier steht.
+

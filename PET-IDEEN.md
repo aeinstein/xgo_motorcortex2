@@ -85,6 +85,10 @@ Offen bleibt:
 
 Hinweis von dort: Die Höhenwelle der Aktionen 2, 5 und 6 geht laut Formel unter „Minimum + 10“.
 
+**Entscheidung des Nutzers 2026-12-03** (Vertrag in `ARBEITSPLAN.md`, Abschnitt „pet: Klopfen, Hebeschutz, Aktionen,
+LED-Effekte“): Klopfen und Hebeschutz im Strom ja, Akkuspannung nicht im Strom („Poll reicht“), Aktionen 7/8 ja,
+LED-Effekte in der Firmware ja; der Wellengenerator ist nicht entschieden.
+
 ## Bestand (2026-11-28)
 
 - pet ist Ereignis → Reaktion mit Abklingzeiten. Innere Größen nur `trust` (global, nicht je Person), `fright`,
