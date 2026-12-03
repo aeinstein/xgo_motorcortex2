@@ -35,7 +35,7 @@ Recognises learned faces in mode `pet` and greets them. Since 2026-11-27; first 
 
 ## Learning (web card **Gesichter**)
 
-Card: table name | greeting | eyes | ✎ | ✕. ✎ and **Anlernen …** open a window (dialog) with learning, upload, photos, trust, rename and extend; crops are loaded only while it is open.
+Card: table name | greeting | eyes | ✎ | ✕. ✎ and **Anlernen …** open a window (dialog) with learning, upload, photos, trust, rename (✎ shows an inline field, Enter applies; no `prompt()`) and extend; errors show in the window; crops are loaded only while it is open.
 
 | Item | Value |
 |---|---|
@@ -51,14 +51,14 @@ Card: table name | greeting | eyes | ✎ | ✕. ✎ and **Anlernen …** open a 
 
 | Item | Value |
 |---|---|
-| Start | button **Anlernen** in the card → `api.php?a=gesicht_anlernen` → `POST /gesicht/anlernen` → `set_mode("anlernen")`; needs recognition on (models + detector); also lying (`LIEGEND_OK`) |
+| Start | field **Name** + button **Anlernen** in the window → `api.php?a=gesicht_anlernen[&name=X]` → `POST /gesicht/anlernen[?name=X]` → `set_mode("anlernen"[, "X"])`; X new = new person named X (since 2026-12-03), X learned = extend, empty = `PersonN`, invalid = 409; needs recognition on (models + detector); also lying (`LIEGEND_OK`) |
 | Behaviour | stands still (`behaviors.Anlernen`), detector gets frames (`App.DET_MODES`); after the end `App._lern_fertig` returns to the mode before (follow/approach with its class), if not allowed any more: `idle`; any mode change cancels |
 | Collect | detector thread after YOLO, ≤ `max_hz` (2/s): largest face ≥ `min_face_px` over all person boxes (`Gesichter.lern_bild`); dropped: cosine ≥ 0.97 to a candidate (near duplicate), < 0.3 to the candidates' mean (other person) |
 | End | always after the full 30 s (`LERN_S`, user 2026-11-28: different poses); `LERN_KAND` = 80 only bounds RAM (over it the most redundant candidate is dropped; at 2 Hz at most 60); cancel: `POST /gesicht/anlernen?stop=1` |
 | Choose | user 2026-11-28: at least 20, the most different: greedy farthest point (`gesicht.unaehnlichste`: start at the candidate closest to the mean, then the one with the smallest maximum similarity to those chosen); fewer than 20 → nothing stored |
-| Store | `PersonN` (lowest free N) as `00..19.npy` + `.jpg`, written once in the detector thread; result names the most similar known name ≥ `match_sim` (mean over the new photos of the per-name maximum) |
-| Extend (since 2026-11-29) | user: „more images for a person, no minimum, just collect 20 s more“: **＋** per name → `api.php?a=gesicht_anlernen&name=X` → `POST /gesicht/anlernen?name=X` → `set_mode("anlernen", "X")` (only learned names, else 409; full = 50 photos: button disabled, start fails → back at once); collects `ERWEITER_S` 20 s, duplicate/stranger check also against X's photos (from the first image on); end: all candidates added up to `MAX_FOTOS` 50, if more, those least similar to the existing photos and each other (`gesicht.unaehnlichste_zu`); no minimum, none seen → `{ok: false, fehler: "keine neuen Bilder"}`; free numbers NN of X |
-| Status | `GET /status` → `anlernen`: running `{aktiv, n, ziel, max, rest_s, doppelt, fremd, name, frei}` (`name`/`frei` only when extending, `ziel` 0), else last result `{aktiv: false, ok, name, n, kandidaten, aehnelt, sim}` (extend: `erweitert`, `fotos`) or `{ok: false, fehler}` |
+| Store | X from the field, else (or if X appeared meanwhile) `PersonN` (lowest free N) as `00..19.npy` + `.jpg`, written once in the detector thread; result names the most similar known name ≥ `match_sim` (mean over the new photos of the per-name maximum) |
+| Extend (since 2026-11-29) | user: „more images for a person, no minimum, just collect 20 s more“: **＋** per name → `api.php?a=gesicht_anlernen&name=X` → `POST /gesicht/anlernen?name=X` → `set_mode("anlernen", "X")` (full = 50 photos: button disabled, start fails → back at once); collects `ERWEITER_S` 20 s, duplicate/stranger check also against X's photos (from the first image on); end: all candidates added up to `MAX_FOTOS` 50, if more, those least similar to the existing photos and each other (`gesicht.unaehnlichste_zu`); no minimum, none seen → `{ok: false, fehler: "keine neuen Bilder"}`; free numbers NN of X |
+| Status | `GET /status` → `anlernen`: running `{aktiv, n, ziel, max, rest_s, doppelt, fremd, name, neu, frei}` (`name`/`frei` only when extending, `ziel` 0; `neu` = requested name of a new person), else last result `{aktiv: false, ok, name, n, kandidaten, aehnelt, sim}` (extend: `erweitert`, `fotos`) or `{ok: false, fehler}` |
 | Cost on the CM4 | normal operation: one attribute check per detector run; while learning: YuNet + MobileFaceNet ≈ 130–145 ms per candidate at ≤ 2 Hz (≤ 60 × ≈ 8.4 s CPU in 30 s, YOLO rate drops meanwhile); end: ≤ 60 × 60 × 512 products + 20 × (2 KB + ~5 KB) writes once; candidates in RAM ≤ 80 × 39 KB; extending: 20 s instead of 30 (≤ 40 candidates), at the end ≤ 40 × 90 products |
 
 ## Limits

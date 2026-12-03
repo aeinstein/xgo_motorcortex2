@@ -23,7 +23,7 @@ from .detector import Detection, DetectorWorker
 from .egomotion import EgoMotion, EgoResult, warp_box
 from .fahrrahmen import KURSABS_VORAUS_DEG
 from .floornet import FloorNet
-from .gesicht import Gesichter, GesichtFehler
+from .gesicht import NAME_RE as GESICHT_NAME_RE, Gesichter, GesichtFehler
 from .freespace import FreeSpace, FreeSpaceEstimator, FreeSpaceWorker, column_runs
 from .gridmap import GridMap, GridWorker
 from .mathe import to_world, w_to_yaw_rate, wrap
@@ -384,8 +384,9 @@ class App:
             g = getattr(self, "gesichter", None)
             if g is None or not g.ok:
                 raise ModeNotAllowed("Anlernen braucht die Gesichtserkennung (Modelle oder Detektor fehlen)")
-            if target and target not in g.merkmale:                  # erweitern: nur angelernte Namen
-                raise ModeNotAllowed(f"{target} ist nicht angelernt")
+            # target = angelernter Name: erweitern; neuer Name: neue Person so nennen
+            if target and not GESICHT_NAME_RE.match(target):
+                raise ModeNotAllowed("Name ungültig (Buchstaben, Ziffern, _ und -, höchstens 32)")
         if name == "home" and getattr(self, "gridmap", None) is None:
             raise ModeNotAllowed("Modus home braucht die Raumkarte ([grid] enabled)")
         gm = getattr(self, "gridmap", None)

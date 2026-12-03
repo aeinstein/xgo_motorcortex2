@@ -1498,7 +1498,7 @@
 <h2 id="models">Models<a class="headerlink" href="#models" title="Permanent link">&para;</a></h2>
 <p><code>./tools/export_face.sh</code> on the PC (never on the Rider): downloads YuNet and <code>buffalo_s</code>, converts <code>w600k_mbf.onnx</code> with <code>pnnx</code> to ncnn and compares onnxruntime vs. ncnn on a test image (2026-11-27: cosine 0.999995). <code>deploy/install.sh</code> copies <code>models/*.onnx</code> and <code>models/*_ncnn</code>. Missing models or package <code>ncnn</code>: warning, recognition off.</p>
 <h2 id="learning-web-card-gesichter">Learning (web card <strong>Gesichter</strong>)<a class="headerlink" href="#learning-web-card-gesichter" title="Permanent link">&para;</a></h2>
-<p>Card: table name | greeting | eyes | ✎ | ✕. ✎ and <strong>Anlernen …</strong> open a window (dialog) with learning, upload, photos, trust, rename and extend; crops are loaded only while it is open.</p>
+<p>Card: table name | greeting | eyes | ✎ | ✕. ✎ and <strong>Anlernen …</strong> open a window (dialog) with learning, upload, photos, trust, rename (✎ shows an inline field, Enter applies; no <code>prompt()</code>) and extend; errors show in the window; crops are loaded only while it is open.</p>
 <table>
 <thead>
 <tr>
@@ -1548,7 +1548,7 @@
 <tbody>
 <tr>
 <td>Start</td>
-<td>button <strong>Anlernen</strong> in the card → <code>api.php?a=gesicht_anlernen</code> → <code>POST /gesicht/anlernen</code> → <code>set_mode("anlernen")</code>; needs recognition on (models + detector); also lying (<code>LIEGEND_OK</code>)</td>
+<td>field <strong>Name</strong> + button <strong>Anlernen</strong> in the window → <code>api.php?a=gesicht_anlernen[&amp;name=X]</code> → <code>POST /gesicht/anlernen[?name=X]</code> → <code>set_mode("anlernen"[, "X"])</code>; X new = new person named X (since 2026-12-03), X learned = extend, empty = <code>PersonN</code>, invalid = 409; needs recognition on (models + detector); also lying (<code>LIEGEND_OK</code>)</td>
 </tr>
 <tr>
 <td>Behaviour</td>
@@ -1568,15 +1568,15 @@
 </tr>
 <tr>
 <td>Store</td>
-<td><code>PersonN</code> (lowest free N) as <code>00..19.npy</code> + <code>.jpg</code>, written once in the detector thread; result names the most similar known name ≥ <code>match_sim</code> (mean over the new photos of the per-name maximum)</td>
+<td>X from the field, else (or if X appeared meanwhile) <code>PersonN</code> (lowest free N) as <code>00..19.npy</code> + <code>.jpg</code>, written once in the detector thread; result names the most similar known name ≥ <code>match_sim</code> (mean over the new photos of the per-name maximum)</td>
 </tr>
 <tr>
 <td>Extend (since 2026-11-29)</td>
-<td>user: „more images for a person, no minimum, just collect 20 s more“: <strong>＋</strong> per name → <code>api.php?a=gesicht_anlernen&amp;name=X</code> → <code>POST /gesicht/anlernen?name=X</code> → <code>set_mode("anlernen", "X")</code> (only learned names, else 409; full = 50 photos: button disabled, start fails → back at once); collects <code>ERWEITER_S</code> 20 s, duplicate/stranger check also against X's photos (from the first image on); end: all candidates added up to <code>MAX_FOTOS</code> 50, if more, those least similar to the existing photos and each other (<code>gesicht.unaehnlichste_zu</code>); no minimum, none seen → <code>{ok: false, fehler: "keine neuen Bilder"}</code>; free numbers NN of X</td>
+<td>user: „more images for a person, no minimum, just collect 20 s more“: <strong>＋</strong> per name → <code>api.php?a=gesicht_anlernen&amp;name=X</code> → <code>POST /gesicht/anlernen?name=X</code> → <code>set_mode("anlernen", "X")</code> (full = 50 photos: button disabled, start fails → back at once); collects <code>ERWEITER_S</code> 20 s, duplicate/stranger check also against X's photos (from the first image on); end: all candidates added up to <code>MAX_FOTOS</code> 50, if more, those least similar to the existing photos and each other (<code>gesicht.unaehnlichste_zu</code>); no minimum, none seen → <code>{ok: false, fehler: "keine neuen Bilder"}</code>; free numbers NN of X</td>
 </tr>
 <tr>
 <td>Status</td>
-<td><code>GET /status</code> → <code>anlernen</code>: running <code>{aktiv, n, ziel, max, rest_s, doppelt, fremd, name, frei}</code> (<code>name</code>/<code>frei</code> only when extending, <code>ziel</code> 0), else last result <code>{aktiv: false, ok, name, n, kandidaten, aehnelt, sim}</code> (extend: <code>erweitert</code>, <code>fotos</code>) or <code>{ok: false, fehler}</code></td>
+<td><code>GET /status</code> → <code>anlernen</code>: running <code>{aktiv, n, ziel, max, rest_s, doppelt, fremd, name, neu, frei}</code> (<code>name</code>/<code>frei</code> only when extending, <code>ziel</code> 0; <code>neu</code> = requested name of a new person), else last result <code>{aktiv: false, ok, name, n, kandidaten, aehnelt, sim}</code> (extend: <code>erweitert</code>, <code>fotos</code>) or <code>{ok: false, fehler}</code></td>
 </tr>
 <tr>
 <td>Cost on the CM4</td>

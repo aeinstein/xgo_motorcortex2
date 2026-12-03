@@ -301,19 +301,23 @@ class Gesichter:
     # (verschiedene Posen); dann die LERN_ZIEL unähnlichsten (gierig: je Schritt der Kandidat, dessen
     # größte Ähnlichkeit zu den schon gewählten am kleinsten ist), darunter nichts.
     def lern_start(self, name: str | None = None) -> None:
-        """name None: neue Person (LERN_S, mindestens LERN_ZIEL); name = angelernter Name: erweitern (ERWEITER_S,
-        ohne Mindestanzahl, Vergleich auch gegen dessen Fotos)."""
+        """name None: neue Person PersonN (LERN_S, mindestens LERN_ZIEL); name = angelernter Name: erweitern
+        (ERWEITER_S, ohne Mindestanzahl, Vergleich auch gegen dessen Fotos); name = neuer Name: neue Person unter
+        diesem Namen (wie None). Nutzer 2026-12-03: Name aus dem Web-Feld wurde beim Anlernen nicht übernommen."""
         if not self.ok:
             raise GesichtFehler("Gesichtserkennung aus (Modelle fehlen?)")
         with self._lock:
-            basis = None
+            basis, neu = None, None
             if name is not None:
-                if not NAME_RE.match(name) or name not in self.merkmale:
-                    raise GesichtFehler(f"{name} ist nicht angelernt")
-                basis = self.merkmale[name]
-                if len(basis) >= MAX_FOTOS:
-                    raise GesichtFehler(f"schon {MAX_FOTOS} Fotos für {name}")
-            self._lern = {"t0": time.monotonic(), "kand": [], "doppelt": 0, "fremd": 0, "name": name,
+                if not NAME_RE.match(name):
+                    raise GesichtFehler("Name ungültig (Buchstaben, Ziffern, _ und -, höchstens 32)")
+                if name in self.merkmale:
+                    basis = self.merkmale[name]
+                    if len(basis) >= MAX_FOTOS:
+                        raise GesichtFehler(f"schon {MAX_FOTOS} Fotos für {name}")
+                else:
+                    name, neu = None, name
+            self._lern = {"t0": time.monotonic(), "kand": [], "doppelt": 0, "fremd": 0, "name": name, "neu": neu,
                           "basis": basis, "dauer": ERWEITER_S if name is not None else LERN_S}
             self.lern_ergebnis = None
 
@@ -335,7 +339,7 @@ class Gesichter:
         frei = None if L["basis"] is None else MAX_FOTOS - len(L["basis"])
         return {"aktiv": True, "n": len(L["kand"]), "ziel": LERN_ZIEL if frei is None else 0, "max": LERN_KAND,
                 "rest_s": round(max(0.0, L["dauer"] - (time.monotonic() - L["t0"])), 1),
-                "doppelt": L["doppelt"], "fremd": L["fremd"], "name": L["name"], "frei": frei}
+                "doppelt": L["doppelt"], "fremd": L["fremd"], "name": L["name"], "neu": L.get("neu"), "frei": frei}
 
     def lern_bild(self, bgr: np.ndarray, dets) -> None:
         """Detektor-Thread, je Lauf im Modus anlernen: größtes Gesicht aller Personenboxen als Kandidat."""
@@ -398,7 +402,9 @@ class Gesichter:
             return
         V = np.stack([k[0] for k in kand])
         wahl = unaehnlichste(V, LERN_ZIEL)
-        name = self.naechster_name()
+        name = L.get("neu")                       # Name aus dem Web; gibt es ihn inzwischen, nicht vermischen
+        if not name or os.path.exists(os.path.join(self.cfg.dir, name)):
+            name = self.naechster_name()
         d = os.path.join(self.cfg.dir, name)
         os.makedirs(d, exist_ok=True)
         for i, j in enumerate(wahl):

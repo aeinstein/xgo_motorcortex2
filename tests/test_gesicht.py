@@ -500,7 +500,7 @@ def test_erweitern_ohne_mindestanzahl(tmp_path):
     g.lern_bild(img, PERSON)
     assert g.lern_info()["name"] == "Person1" and len(g.merkmale["Person1"]) == gesicht.LERN_ZIEL
     with pytest.raises(GesichtFehler):
-        g.lern_start("Niemand")
+        g.lern_start("a b")                                       # ungültiger Name
     # 5 Bilder: alle dazu, keine Mindestanzahl; nach ERWEITER_S (nicht LERN_S) fertig
     g.lern_start("Person1")
     i = g.lern_info()
@@ -531,6 +531,23 @@ def test_erweitern_ohne_mindestanzahl(tmp_path):
     g.lern_bild(img, PERSON)
     e = g.lern_info()
     assert not e["ok"] and e["fehler"] == "keine neuen Bilder" and len(g.merkmale["Person1"]) == gesicht.MAX_FOTOS - 1
+
+
+def test_anlernen_mit_neuem_namen(tmp_path):
+    # Nutzer 2026-12-03: Name aus dem Web-Feld beim Anlernen übernehmen (neue Person, nicht PersonN)
+    from xgonav import gesicht
+    g = _lerner(tmp_path, _lern_vektoren(40))
+    img = np.full((300, 300, 3), 128, np.uint8)
+    g.lern_start("Kerk")
+    i = g.lern_info()
+    assert i["name"] is None and i["neu"] == "Kerk" and i["ziel"] == gesicht.LERN_ZIEL
+    for _ in range(40):
+        g.lern_bild(img, PERSON)
+    g._lern["t0"] -= gesicht.LERN_S
+    g.lern_bild(img, PERSON)
+    e = g.lern_info()
+    assert e["ok"] and e["name"] == "Kerk" and not e.get("erweitert")
+    assert len(g.merkmale["Kerk"]) == gesicht.LERN_ZIEL and not (tmp_path / "gesichter" / "Person1").exists()
 
 
 def test_erweitern_verwirft_fremde_gegen_vorhandene(tmp_path):
@@ -617,9 +634,9 @@ def test_app_anlernen_und_zurueck(tmp_path):
     g.lern_abbrechen()                                           # fertig: im nächsten Bild zurück in den Modus davor
     app.run(duration=1.0)
     assert app.mode == "pet"
-    # erweitern: nur angelernte Namen; der Name kommt als target bei lern_start an
+    # target = angelernter Name: erweitern, neuer Name: neue Person so nennen, ungültig: abgelehnt
     with pytest.raises(ModeNotAllowed):
-        app.set_mode("anlernen", "Niemand")
+        app.set_mode("anlernen", "a b")
     g.merkmale = {"Kerk": np.stack(_lern_vektoren(3))}
     app.set_mode("anlernen", "Kerk")
     app._apply_pending_mode()

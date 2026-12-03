@@ -158,7 +158,7 @@ class Anlernen(Behavior):
     def step(self, w: World) -> Command:
         i = self.info() if self.info is not None else None
         if i and i.get("aktiv"):
-            wer = (" " + i["name"]) if i.get("name") else ""
+            wer = (" " + (i.get("name") or i.get("neu"))) if (i.get("name") or i.get("neu")) else ""
             return Command(0.0, 0.0, None, "Anlernen%s: %d Bilder, noch %.0f s" % (wer, i["n"], i["rest_s"]))
         return Command(0.0, 0.0, None, "Anlernen")
 

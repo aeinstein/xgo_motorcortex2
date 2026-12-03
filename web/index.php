@@ -775,12 +775,12 @@ input.vertrauen{width:4.5em}
   </div>
   <div class="gd-rumpf">
     <div class="knoepfe">
-      <button id="anlern-start" onclick="anlernen(false)" title="Person vor die Kamera (bis ~1 m, Gesicht zur Kamera, Kopf langsam drehen): 30 s lang Bilder in verschiedenen Posen, die 20 unähnlichsten werden PersonN; danach umbenennen (✎)">Anlernen</button>
+      <input type="text" id="gesicht-name" maxlength="32" size="10" placeholder="Name" title="Name für Anlernen und Hochladen (Buchstaben, Ziffern, _ und -)">
+      <button id="anlern-start" onclick="anlernen(false)" title="Person vor die Kamera (bis ~1 m, Gesicht zur Kamera, Kopf langsam drehen): 30 s lang Bilder in verschiedenen Posen, die 20 unähnlichsten werden ein neuer Eintrag mit dem Namen aus dem Feld (leer: PersonN)">Anlernen</button>
       <button id="anlern-stop" onclick="anlernen(true)" hidden>Abbrechen</button>
       <span class="leise" id="anlern-zustand"></span>
     </div>
     <div class="knoepfe samples-hoch">
-      <input type="text" id="gesicht-name" maxlength="32" size="10" placeholder="Name" title="Buchstaben, Ziffern, _ und -">
       <input type="file" id="gesicht-dateien" accept="image/*" multiple>
       <button onclick="gesichterHochladen()" title="Je Foto das größte Gesicht: im Browser auf 1024 px verkleinert, am Rider einmal ausgerichtet und gemerkt">Hochladen</button>
       <span class="leise" id="gesicht-hoch-zustand"></span>
@@ -801,8 +801,9 @@ input.vertrauen{width:4.5em}
         erst weiter weg im Bild: am besten sitzend, kniend oder heruntergebeugt. Liste nur beim Aufklappen bzw. Öffnen.</p>
       <p>Anlernen am Rider: Der Modus Anlernen steht still (auch liegend) und sammelt 30 s lang Bilder der Person vor
         der Kamera (Kopf dabei drehen, verschiedene Posen) (das größte Gesicht, fast gleiche und fremde verworfen); die 20 unähnlichsten werden ein
-        neuer Eintrag PersonN, mit weniger als 20 nichts. Danach geht es in den Modus davor zurück. Umbenennen mit ✎;
-        ein schon vorhandener Name legt beide zusammen (Fotos und Gedächtnis). ＋ erweitert einen Namen: 20 s lang
+        neuer Eintrag mit dem Namen aus dem Feld „Name“ (leer: PersonN; ein schon angelernter Name wird erweitert wie mit ＋),
+        mit weniger als 20 nichts. Danach geht es in den Modus davor zurück. Umbenennen mit ✎ (Feld erscheint,
+        Enter übernimmt, Esc bricht ab); ein schon vorhandener Name legt beide zusammen (Fotos und Gedächtnis). ＋ erweitert einen Namen: 20 s lang
         Bilder sammeln, ohne Mindestanzahl; alle kommen dazu, bis 50 Fotos (sonst die zu den vorhandenen unähnlichsten).</p>
     </details>
   </div>
@@ -1047,7 +1048,10 @@ const EN = {
   'Anlernen …': 'Learn …', 'Anlernen, Hochladen, Fotos, Vertrauen, Umbenennen': 'Learn, upload, photos, trust, rename',
   'bearbeiten: Fotos, Vertrauen, umbenennen, erweitern': 'edit: photos, trust, rename, extend',
   'Anlernen': 'Learn', 'umbenennen (bestehender Name: zusammenlegen)': 'rename (existing name: merge)',
-  'Neuer Name für {n} (gibt es ihn schon, werden die Fotos zusammengelegt):': 'New name for {n} (if it exists, the photos are merged):',
+  'neuer Name (gibt es ihn schon, werden die Fotos zusammengelegt); Enter übernimmt, Esc bricht ab':
+    'new name (if it exists, the photos are merged); Enter applies, Esc cancels',
+  'umbenannt in {n}': 'renamed to {n}', 'Name für Anlernen und Hochladen (Buchstaben, Ziffern, _ und -)':
+    'name for learning and upload (letters, digits, _ and -)',
   '{n} Bilder (nötig {z}) · noch {s} s': '{n} images (need {z}) · {s} s left',
   '{name} angelegt: {n} von {k} Bildern': '{name} created: {n} of {k} images',
   'mehr Bilder anlernen: 20 s lang Bilder dieser Person sammeln (Kopf drehen), ohne Mindestanzahl, bis 50 Fotos':
@@ -1056,8 +1060,9 @@ const EN = {
   '{name} erweitert: {n} von {k} Bildern dazu, jetzt {f} Fotos': '{name} extended: {n} of {k} images added, now {f} photos',
   'nichts dazu: {e}': 'nothing added: {e}', 'ähnelt {w} ({s})': 'resembles {w} ({s})',
   'nichts angelegt: {e}': 'nothing created: {e}',
-  'Person vor die Kamera (bis ~1 m, Gesicht zur Kamera, Kopf langsam drehen): 30 s lang Bilder in verschiedenen Posen, die 20 unähnlichsten werden PersonN; danach umbenennen (✎)':
-    'Person in front of the camera (up to ~1 m, face the camera, turn the head slowly): images in different poses for 30 s, the 20 most different become PersonN; rename afterwards (✎)',
+  'Person vor die Kamera (bis ~1 m, Gesicht zur Kamera, Kopf langsam drehen): 30 s lang Bilder in verschiedenen Posen, die 20 unähnlichsten werden ein neuer Eintrag mit dem Namen aus dem Feld (leer: PersonN)':
+    'Person in front of the camera (up to ~1 m, face the camera, turn the head slowly): images in different poses for 30 s, the 20 most different become a new entry named after the field (empty: PersonN)',
+  '{name}: {n} Bilder (nötig {z}) · noch {s} s': '{name}: {n} images (need {z}) · {s} s left',
   'erst einen Namen eingeben': 'enter a name first', 'erst Fotos wählen': 'choose photos first',
   '{n} Fotos': '{n} photos', '{a} Namen · {b} Fotos': '{a} names · {b} photos', 'Foto löschen': 'Delete photo',
   'Alle Fotos von {n} löschen?': 'Delete all photos of {n}?', 'alle löschen': 'delete all',
@@ -1126,8 +1131,9 @@ const EN_HTML = {
         only when the card or window is opened.</p>
       <p>Learning on the Rider: mode Learn stands still (also lying) and collects images of the person in front of the
         camera for 30 s (turn the head, different poses) (largest face, near-duplicates and other people dropped); the 20 most different become a
-        new entry PersonN, fewer than 20 nothing. Afterwards it returns to the previous mode. Rename with ✎; an existing
-        name merges both (photos and memory). ＋ extends a name: collect images for 20 s, no minimum; all are added up
+        new entry named after the field “Name” (empty: PersonN; a name already learned is extended as with ＋), fewer
+        than 20 nothing. Afterwards it returns to the previous mode. Rename with ✎ (a field appears, Enter
+        applies, Esc cancels); an existing name merges both (photos and memory). ＋ extends a name: collect images for 20 s, no minimum; all are added up
         to 50 photos (otherwise those least similar to the existing ones).</p>`,
   'hilfe-lage': `<summary>Camera height, roll, stand up and sit down</summary>
       <p>Camera height: value of the floor geometry from <code>cam_h_u8</code> (lens centre above floor, setpoint u8
@@ -3626,7 +3632,11 @@ async function gesichterLaden() {
       m.zuletzt ? tr('zuletzt {d}', {d: gedVor(Date.now() / 1000 - m.zuletzt)}) : tr('noch nicht gesehen'),
       tr('{n} Begegnungen', {n: m.begegnungen})] : [tr('noch nicht gesehen')]).join(' · ')) + ' · ' + vtFeld + '</div>';
     return `<div class="gd-person" id="gp-${n}"><div class="unter">` + n + ' · ' + esc(tr('{n} Fotos', {n: g.fotos.length})) + ' ' +
-      knopf('✎', tr('umbenennen (bestehender Name: zusammenlegen)'), `gesichtUmbenennen('${n}')`) + ' ' +
+      knopf('✎', tr('umbenennen (bestehender Name: zusammenlegen)'), `gesichtUmbenennenFeld('${n}')`) + ' ' +
+      `<span class="umbenennen" id="gu-${n}" hidden><input type="text" maxlength="32" size="10" value="${n}" title="` +
+      esc(tr('neuer Name (gibt es ihn schon, werden die Fotos zusammengelegt); Enter übernimmt, Esc bricht ab')) +
+      `" onkeydown="if (event.key === 'Enter') gesichtUmbenennen('${n}', this.value); else if (event.key === 'Escape') { event.preventDefault(); this.parentNode.hidden = true; }">` +
+      `<button onclick="gesichtUmbenennen('${n}', this.previousElementSibling.value)">OK</button></span> ` +
       knopf('＋', tr('mehr Bilder anlernen: 20 s lang Bilder dieser Person sammeln (Kopf drehen), ohne Mindestanzahl, bis 50 Fotos'),
             `anlernen(false, '${n}')`, g.fotos.length >= 50) + ' ' +
       knopf('✕', tr('alle löschen'), `gesichtLoeschen('${n}', '')`) + '</div>' + gedText +
@@ -3669,16 +3679,41 @@ async function gesichterHochladen() {
   $('gesicht-dateien').value = '';
   gesichterLaden();
 }
-async function gesichtUmbenennen(name) {
-  const neu = (prompt(tr('Neuer Name für {n} (gibt es ihn schon, werden die Fotos zusammengelegt):', {n: name}), name) || '').trim();
-  if (!neu || neu === name) return;
-  if (!/^[A-Za-z0-9_-]{1,32}$/.test(neu)) { zeige(tr('Buchstaben, Ziffern, _ und -')); return; }
-  if (await befehl('gesicht_umbenennen', {name, neu}, true)) gesichterLaden();
+// Umbenennen im Fenster: Feld statt prompt() (Nutzer 2026-12-03: im modalen Fenster kam nie eine Anfrage an)
+function gesichtUmbenennenFeld(name) {
+  const sp = $('gu-' + name);
+  if (!sp) return;
+  sp.hidden = !sp.hidden;
+  if (!sp.hidden) { const i = sp.querySelector('input'); i.focus(); i.select(); }
+}
+async function gesichtUmbenennen(name, neu) {
+  neu = (neu || '').trim();
+  const z = $('gd-zustand');
+  if (!neu || neu === name) { $('gu-' + name).hidden = true; return; }
+  if (!/^[A-Za-z0-9_-]{1,32}$/.test(neu)) { z.textContent = tr('Buchstaben, Ziffern, _ und -'); return; }
+  const j = await gesichtPost('gesicht_umbenennen', {name, neu});
+  if (j.ok) { await gesichterLaden(); $('gd-zustand').textContent = tr('umbenannt in {n}', {n: neu}); }
+  else z.textContent = j.error;
+}
+// POST mit Fehlertext im Fenster (zeige() steht hinter dem modalen Fenster)
+async function gesichtPost(a, p) {
+  try {
+    const r = await fetch('api.php?' + new URLSearchParams({a, ...p}), {method: 'POST'});
+    const j = await r.json().catch(() => ({}));
+    return r.ok ? {ok: true, ...j} : {ok: false, error: j.error || (tr('Fehler ') + r.status)};
+  } catch (e) { return {ok: false, error: tr('keine Verbindung')}; }
 }
 // Anlernmodus: Fortschritt aus status.anlernen (Live-Strom), nach dem Ergebnis die Liste einmal neu
 let anlernT = null;
-function anlernen(stop, name) {              // name: diese Person erweitern
-  return befehl('gesicht_anlernen', stop ? {stop: '1'} : name ? {name} : {});
+async function anlernen(stop, name) {        // name: diese Person erweitern; ohne: Name aus dem Feld (leer: PersonN)
+  const z = $('anlern-zustand');
+  if (!stop && name === undefined) {
+    name = $('gesicht-name').value.trim();
+    if (name && !/^[A-Za-z0-9_-]{1,32}$/.test(name)) { z.textContent = tr('Buchstaben, Ziffern, _ und -'); return false; }
+  }
+  const j = await gesichtPost('gesicht_anlernen', stop ? {stop: '1'} : name ? {name} : {});
+  if (!j.ok) z.textContent = j.error;
+  return j.ok;
 }
 function anlernStatus(a) {
   const aktiv = !!(a && a.aktiv);
@@ -3688,6 +3723,7 @@ function anlernStatus(a) {
   if (!a) { z.textContent = ''; return; }
   if (aktiv) {
     z.textContent = a.name ? tr('{name}: {n} Bilder · noch {s} s', {name: a.name, n: a.n, s: Math.round(a.rest_s)})
+      : a.neu ? tr('{name}: {n} Bilder (nötig {z}) · noch {s} s', {name: a.neu, n: a.n, z: a.ziel, s: Math.round(a.rest_s)})
       : tr('{n} Bilder (nötig {z}) · noch {s} s', {n: a.n, z: a.ziel, s: Math.round(a.rest_s)});
     return;
   }
