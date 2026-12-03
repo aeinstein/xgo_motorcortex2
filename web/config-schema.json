@@ -1052,7 +1052,9 @@
         "potted plant",
         "bed",
         "dog",
-        "cat"
+        "cat",
+        "sports ball",
+        "teddy bear"
        ],
        "hilfe": "Wählbare Ziele für follow/approach; nur Erkennung, nie Hindernis. Leer = alle COCO-Klassen."
       }
@@ -3826,6 +3828,108 @@
        "typ": "bool",
        "default": true,
        "hilfe": "REM-Phase im Ruhemodus: ab und zu eine Traumblase (Symbol aus dem Tag)"
+      },
+      {
+       "key": "kraul_taste",
+       "typ": "int",
+       "default": 8,
+       "hilfe": "Kraulen: freie Taste am Kopf kurz gedrückt (Bitmaske wie /proc/XGORider/buttons: A 1, B 2, C 4, D 8; 0 = aus). Nur allein gedrückt und binnen kraul_max_s losgelassen (A+B schaltet aus, C+D richtet das WLAN ein)."
+      },
+      {
+       "key": "kraul_max_s",
+       "typ": "float",
+       "default": 1.0,
+       "hilfe": ""
+      },
+      {
+       "key": "kraul_trust",
+       "typ": "float",
+       "default": 0.01,
+       "hilfe": "Vertrauen je Kraulen"
+      },
+      {
+       "key": "zuhalten",
+       "typ": "bool",
+       "default": true,
+       "hilfe": "Augen zuhalten: Bild im Stand von >= zu_hell auf <= zu_dunkel zwischen zwei Helligkeitsproben (4 Hz); wird es binnen zu_s wieder hell, lacht er. So lange wartet die Dunkelangst."
+      },
+      {
+       "key": "zu_hell",
+       "typ": "float",
+       "default": 60.0,
+       "hilfe": ""
+      },
+      {
+       "key": "zu_dunkel",
+       "typ": "float",
+       "default": 15.0,
+       "hilfe": ""
+      },
+      {
+       "key": "zu_s",
+       "typ": "float",
+       "default": 6.0,
+       "hilfe": ""
+      },
+      {
+       "key": "dunkel_vertraut",
+       "typ": "float",
+       "default": 2.0,
+       "hilfe": "Dunkelangst wartet so viel länger, wenn eine vertraute Person (>= 0,5) da ist"
+      },
+      {
+       "key": "mut",
+       "typ": "float",
+       "default": 0.5,
+       "hilfe": "Persönlichkeit 0..1: 0,5 = Standard; höher erschrickt er später"
+      },
+      {
+       "key": "gespraechig",
+       "typ": "float",
+       "default": 0.5,
+       "hilfe": "Persönlichkeit 0..1: 0,5 = Standard; höher redet, summt er öfter"
+      },
+      {
+       "key": "gesicht_hunger_aus",
+       "typ": "bool",
+       "default": true,
+       "hilfe": "ab hungrig keine Gesichtserkennung (Rechenzeit ist Strom)"
+      },
+      {
+       "key": "eifersucht",
+       "typ": "bool",
+       "default": true,
+       "hilfe": "Person und Katze zugleich in Sicht: grievance + wimmern"
+      },
+      {
+       "key": "eifersucht_repeat_s",
+       "typ": "float",
+       "default": 120.0,
+       "hilfe": ""
+      },
+      {
+       "key": "spielzeug",
+       "typ": "bool",
+       "default": true,
+       "hilfe": "Ball oder Teddy im Bild: hinschauen und freuen (kein Anfahren)"
+      },
+      {
+       "key": "summen_s",
+       "typ": "float",
+       "default": 240.0,
+       "hilfe": "allein und wach: im Mittel so oft leise summen (0 = nie)"
+      },
+      {
+       "key": "hicks_s",
+       "typ": "float",
+       "default": 1800.0,
+       "hilfe": "im Mittel so oft Schluckauf (3–5 Hickser, Augen zucken; 0 = nie)"
+      },
+      {
+       "key": "niesen_p",
+       "typ": "float",
+       "default": 0.2,
+       "hilfe": "nach dem Aufwachen mit dieser Wahrscheinlichkeit niesen"
       }
      ]
     },

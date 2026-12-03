@@ -258,6 +258,9 @@ def serve(app: App, host: str, port: int, fps: int, render_cpus=None) -> Threadi
                         "ortung": bool(o is not None and o._want.is_set()),
                         "modus": app.behavior.name}
                 return self._send(200, json.dumps(body).encode())
+            if u.path == "/tagebuch":                            # Ereignisse des Modus pet (nur RAM, neueste zuletzt)
+                return self._send(200, json.dumps({"jetzt": round(time.time()),
+                                                   "eintraege": list(getattr(app, "tagebuch", ()))}).encode())
             if u.path == "/gesicht":
                 g = getattr(app, "gesichter", None)
                 body = g.status() if g is not None else {"on": False}

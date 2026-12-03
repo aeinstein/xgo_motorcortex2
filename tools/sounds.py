@@ -255,14 +255,49 @@ def murmeln(k: float) -> np.ndarray:
     return np.concatenate(parts[:-1])
 
 
+def schnurren(k: float) -> np.ndarray:
+    """Gekrault: tiefes Schnurren, ein Grundton um 55 Hz, mit ~24 Hz zerhackt, schwillt zweimal an und ab."""
+    dur = 1.6
+    n = int(dur * RATE)
+    t = np.arange(n) / RATE
+    ph = 2 * np.pi * 55.0 * k * t
+    y = np.sin(ph) + 0.6 * np.sin(2 * ph) + 0.4 * np.sin(3 * ph) + 0.25 * np.sin(5 * ph)
+    hack = 0.55 + 0.45 * np.sign(np.sin(2 * np.pi * 24.0 * t)) * np.abs(np.sin(2 * np.pi * 24.0 * t)) ** 0.5
+    atem = 0.55 + 0.45 * np.sin(2 * np.pi * t / 0.8 - np.pi / 2) ** 2
+    return (y * hack + 0.15 * _band(n, 150, 600, 7)) * atem * _env(n, 0.08, 0.2)
+
+
+def niesen(k: float) -> np.ndarray:
+    """Nach dem Aufwachen: kurz einatmen („hi“), dann „tschi“ aus Rauschen mit einem hohen Quiekser."""
+    ein = _tone(700 * k, 1100 * k, 0.16, harm=0.2) * 0.5
+    n = int(0.22 * RATE)
+    t = np.arange(n) / RATE
+    tschi = _band(n, 2500, 7000, 11) * np.exp(-t / 0.07) * 1.4 + _tone(2400 * k, 1500 * k, 0.22, harm=0.3) * np.exp(-t / 0.05)
+    return np.concatenate([ein, _silence(0.07), tschi * _env(n, 0.004, 0.08)])
+
+
+def summen(k: float) -> np.ndarray:
+    """Beim Warten: ein paar gesummte Töne („hm-hm-hmm“), weich, fast ohne Oberton."""
+    parts = []
+    for f, d in ((392, 0.26), (440, 0.22), (392, 0.24), (330, 0.42)):
+        n = int(d * RATE)
+        parts += [_tone(f * k, f * k * 1.01, d, vib_hz=5.0, vib_depth=0.012, harm=0.08) * _env(n, 0.05, 0.1), _silence(0.05)]
+    return np.concatenate(parts[:-1])
+
+
+def hicks(k: float) -> np.ndarray:
+    """Schluckauf: ein einzelner Hickser, kurz hochgerissen und abgeschnitten."""
+    return np.concatenate([_tone(420 * k, 1500 * k, 0.09, harm=0.3), _tone(1500 * k, 1300 * k, 0.04, harm=0.3)])
+
+
 # Varianten-Töne pet_<Ereignis>_<n>.wav; schrei, aufrappeln, dudeln und angst kommen in allen Modi
 PET = {"traellern": traellern, "quiek": quiek, "kichern": kichern, "seufzen": seufzen, "wimmern": wimmern,
        "gurren": gurren, "hey": hey, "ohnmacht": ohnmacht, "aufwachen": aufwachen,
        "schrei": schrei, "aufrappeln": aufrappeln, "dudeln": dudeln, "angst": angst,
        "horch": horch, "brabbeln": brabbeln, "knurren": knurren, "grollen": grollen, "gaehnen": gaehnen, "schnarchen": schnarchen,
-       "murmeln": murmeln}
+       "murmeln": murmeln, "schnurren": schnurren, "niesen": niesen, "summen": summen, "hicks": hicks}
 VARIANTS = (1.0, 0.92, 1.09)
-GAIN = {"schnarchen": 0.225, "murmeln": 0.15, "grollen": 1.0}          # leiser als die anderen (0,6), soll niemanden wecken; Schnarchen Nutzer 2026-11-29: 50 % lauter als 0,15
+GAIN = {"schnarchen": 0.225, "murmeln": 0.15, "grollen": 1.0, "summen": 0.3, "schnurren": 0.5}          # leiser als die anderen (0,6), soll niemanden wecken; Schnarchen Nutzer 2026-11-29: 50 % lauter als 0,15
 
 
 def write(path: str, y: np.ndarray, gain: float = 0.6) -> None:

@@ -655,6 +655,11 @@ input.vertrauen{width:4.5em}
     <div class="unter">Angelernte Gesichter <button class="rechts" onclick="gesichterLaden()" title="Liste neu von der Platte lesen">Neu laden</button><button class="rechts" onclick="gesichterModal()" title="Anlernen, Hochladen, Fotos, Vertrauen, Umbenennen">Anlernen …</button></div>
     <table class="samples" id="gesichter-tab"></table>
   </details>
+  <details class="karte extras" id="tagebuchkarte" ontoggle="tagebuchUmschalten()">
+    <summary><h2>Tagebuch</h2><span class="leise" id="tagebuch-zustand">eingeklappt: kein Nachladen</span></summary>
+    <div class="unter">Was der Haustier-Modus erlebt hat <button class="rechts" onclick="tagebuchLaden()" title="Liste neu vom Rider holen">Neu laden</button></div>
+    <table class="samples" id="tagebuch-tab"></table>
+  </details>
   <details class="karte extras" id="extras" ontoggle="extrasUmschalten()">
     <summary><h2>Extras</h2><span class="leise">System · Aktionen · LEDs · Emotionen</span></summary>
     <div class="unter">System</div>
@@ -1036,6 +1041,8 @@ const EN = {
   'Schützen: fällt dann nie raus': 'Protect: will never be replaced',
   'Wird im Browser in 16 kHz mono gewandelt (höchstens 3 s) und am Rider wie eine gelernte Stimme gefiltert; hochgeladene fallen nie raus':
     'Converted to 16 kHz mono in the browser (at most 3 s) and filtered on the Rider like a learned voice; uploaded ones are never replaced',
+  'Tagebuch': 'Diary', 'Was der Haustier-Modus erlebt hat': 'What pet mode has experienced', 'Liste neu vom Rider holen': 'Fetch the list from the Rider again',
+  '{n} Einträge': '{n} entries', 'noch nichts erlebt': 'nothing yet',
   'Gesichter': 'Faces', 'Angelernte Gesichter': 'Learned faces', 'noch keine angelernt': 'none learned yet',
   'Anlernen …': 'Learn …', 'Anlernen, Hochladen, Fotos, Vertrauen, Umbenennen': 'Learn, upload, photos, trust, rename',
   'bearbeiten: Fotos, Vertrauen, umbenennen, erweitern': 'edit: photos, trust, rename, extend',
@@ -3543,6 +3550,26 @@ async function sampleLoeschen(name) {
   samplesLaden();
 }
 // Klappfeld „Gesichter“ (Tabelle) und Fenster #gesicht-dlg: Liste nur beim Aufklappen/Öffnen (api.php liest die Platte), Verkleinern im Browser
+// Kachel „Tagebuch“: Ereignisse von pet (Zustände, Ausdrücke, Töne), nur beim Aufklappen/Neu laden geholt;
+// gleiche Einträge in Folge fasst der Browser zusammen. Am Rider kostet das nichts außer der Liste im RAM.
+function tagebuchUmschalten() {
+  try { localStorage.setItem('xgonav.tagebuch', $('tagebuchkarte').open ? '1' : '0'); } catch (e) {}
+  if ($('tagebuchkarte').open) tagebuchLaden(); else $('tagebuch-zustand').textContent = tr('eingeklappt: kein Nachladen');
+}
+async function tagebuchLaden() {
+  let d = null;
+  try { const r = await fetch('api.php?a=tagebuch', {cache: 'no-store'}); if (r.ok) d = await r.json(); } catch (e) {}
+  if (!d || !Array.isArray(d.eintraege)) { $('tagebuch-zustand').textContent = tr('nicht lesbar'); return; }
+  const zeilen = [];
+  for (const [t, text] of d.eintraege) {
+    const letzte = zeilen[zeilen.length - 1];
+    if (letzte && letzte.text === text) { letzte.n++; letzte.t = t; } else zeilen.push({t, text, n: 1});
+  }
+  $('tagebuch-zustand').textContent = tr('{n} Einträge', {n: d.eintraege.length});
+  $('tagebuch-tab').innerHTML = zeilen.length ? zeilen.reverse().map(z =>
+    '<tr><td>' + new Date(z.t * 1000).toLocaleTimeString() + '</td><td>' + esc(z.text) + (z.n > 1 ? ' ×' + z.n : '') + '</td></tr>').join('')
+    : '<tr><td>' + tr('noch nichts erlebt') + '</td></tr>';
+}
 function gesichterUmschalten() {
   try { localStorage.setItem('xgonav.gesichter', $('gesichtkarte').open ? '1' : '0'); } catch (e) {}
   if ($('gesichtkarte').open) gesichterLaden(); else $('gesichter-zustand').textContent = tr('eingeklappt: kein Nachladen');
@@ -3784,6 +3811,7 @@ try {
   if (localStorage.getItem('xgonav.radar') !== '0') $('radarkarte').open = true;   // Standard: offen
   if (localStorage.getItem('xgonav.samples') === '1') $('samplekarte').open = true;
   if (localStorage.getItem('xgonav.gesichter') === '1') $('gesichtkarte').open = true;
+  if (localStorage.getItem('xgonav.tagebuch') === '1') $('tagebuchkarte').open = true;
   if (localStorage.getItem('xgonav.laufzeit') !== '0') $('laufzeit').open = true;   // Standard: offen
 } catch (e) { $('lagekarte').open = true; $('raumkarte').open = true; $('laufzeit').open = true; }
 liveVerbinden();

@@ -76,8 +76,9 @@ class Dunkelangst:
     def _set(self, state: str, now: float) -> None:
         self.state, self.t_state = state, now
 
-    def update(self, now: float, luma: float | None, yaw: float) -> DunkelCmd | None:
-        """Je Regelschritt. None = nichts zu tun (Modus regelt). Sonst Drehrate statt des Modus."""
+    def update(self, now: float, luma: float | None, yaw: float, geduld: float = 1.0) -> DunkelCmd | None:
+        """Je Regelschritt. None = nichts zu tun (Modus regelt). Sonst Drehrate statt des Modus.
+        geduld: Faktor auf dark_s (pet: mit einer vertrauten Person wartet er länger)."""
         c = self.cfg
         if luma is not None:
             self.luma = luma
@@ -89,7 +90,7 @@ class Dunkelangst:
                 return None
             if self._dark_since is None:
                 self._dark_since = now
-            if now - self._dark_since < c.dark_s:
+            if now - self._dark_since < c.dark_s * geduld:
                 return None
             self._events = [t for t in self._events if now - t < c.events_window_s] + [now]
             log.warning("Dunkelangst: Bild zu dunkel (%.0f < %.0f), Angst #%d", luma, c.dark_level, len(self._events))

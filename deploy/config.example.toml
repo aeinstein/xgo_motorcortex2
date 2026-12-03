@@ -53,7 +53,7 @@ conf = 0.35
 # Wählbare Ziele für follow/approach (Auswahl im Web). Nur Erkennung: Boxen sind nie Hindernisse,
 # das entscheidet allein das Bodenmodell. Der Detektor läuft nur in follow, approach und pet.
 # Leer = alle COCO-Klassen.
-classes = ["person", "chair", "couch", "dining table", "potted plant", "bed", "dog", "cat"]
+classes = ["person", "chair", "couch", "dining table", "potted plant", "bed", "dog", "cat", "sports ball", "teddy bear"]
 
 [freespace]
 # Bodengrenze nur aus FloorNet (net = "models/floornet.bin" ist Standard). Ohne Netz ist der Rider blind und fährt

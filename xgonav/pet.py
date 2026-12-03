@@ -72,6 +72,7 @@ BLINK_S = 0.4                        # Lidschlag über alle Lidstellungen; bei 2
 GAZE_RANGE = math.radians(45.0)      # Peilung bei voll ausgelenktem Blick
 GAZE_LIDS = 5                        # Lidstufen von PetBrain.gaze, 0 = offen .. 4 = zu
 # Symbol des Augengenerators zu einem Ausdruck (Name, Dauer s); frage auch ohne Ausdruck beim ergebnislosen Horchen
+SPIELZEUG = ("sports ball", "teddy bear")   # COCO-Klassen: nur hinschauen und freuen
 SYMBOL_ZU = {"doubt": ("frage", 1.8), "surprised": ("ruf", 1.2), "vertigo": ("ruf", 1.5)}
 TUERKIS, BLAU, WEISS = (0, 225, 210), (60, 140, 255), (235, 245, 255)   # Augenfarbe: Standard, traurig, erschrocken
 AUGEN_RATE, AUGEN_RATE_MUEDE = 15.0, 6.0   # Lidschläge je Minute im Augengenerator: wach, dösend/liegend
@@ -129,6 +130,7 @@ class Sense:
     floor_ok: bool = False           # Bodenmodell gültig und Merkkarte vorhanden
     height_mm: float | None = None
     hell: float | None = None        # mittlere Bildhelligkeit 0..255 (4 Hz), None = nicht gemessen
+    gekrault: bool = False           # Kraul-Taste eben kurz gedrückt
     yaw: float = 0.0                 # Kurs rad, links + (World.yaw)
     free_center: float | None = None  # Freiraum im Zentrum (FreeSpace.center), None = Bodenmodell ungültig
     path_blocked: bool = False       # geradeaus mit drive_v laut Merkkarte blockiert (nur während einer Fahrt)
@@ -187,6 +189,15 @@ class PetBrain:
         self.augen_gross = 1.0               # Augengröße (Licht, Erregung), 1 = normal
         self._tr_v = self._tr_w = 0.0        # geglättetes Tempo / Drehrate fürs Schwappen der Augen
         self._tr_t = -1e9
+        self.zugehalten = False              # Augen zugehalten (App: Dunkelangst wartet)
+        self._zu_t = -1e9
+        self._hell_alt: float | None = None  # letzte Helligkeitsprobe
+        self.gesicht_aus = False             # App: Gesichtserkennung pausieren (hungrig)
+        self.n_kraul = self.n_zu = 0
+        self._hicks: list[float] = []        # anstehende Hickser (Zeiten)
+        self._summ_t: float | None = None    # nächstes Summen
+        self._hicks_t: float | None = None   # nächster Schluckauf
+        self.notizen: list[str] = []         # fürs Tagebuch (App holt sie ab): Zustände, Ausdrücke, Töne
         self.roll_deg = 0.0
         self.rolled = False                  # Roll wurde benutzt: beim Verlassen neu ausrichten
         self.det_hz = cfg.active_hz
@@ -340,6 +351,8 @@ class PetBrain:
     def _react(self, t: float, emotion: str | None = None, sound: str | None = None, urgent: bool = False) -> None:
         """Dringendes sofort, sonst nach kurzer Zufallspause: starre Reflexe wirken mechanisch."""
         at = t if urgent else t + self.rng.uniform(0.2, 0.6)
+        if emotion or sound:
+            self.notizen.append("%s%s%s" % (emotion or "", " + " if emotion and sound else "", sound or ""))
         if emotion:
             self._queue.append((at, "emotion", emotion, urgent))
             if emotion in SYMBOL_ZU:
@@ -407,6 +420,7 @@ class PetBrain:
     def _set_state(self, name: str, t: float) -> None:
         if name != self.state:
             log.info("pet: %s -> %s", self.state, name)
+            self.notizen.append("-> " + name)
         if name != "wach" and self.task is not None:
             self._task_reset(t)                      # Schreck, Ohnmacht, abgesetzt: Aufgabe vorbei
         self.state, self._state_t = name, t
@@ -470,10 +484,106 @@ class PetBrain:
                 return
         self._ruhe(s, "erschöpft", nach_s=2.5)              # Gähnen noch sehen lassen
 
+    # ---- Kleine Ereignisse (PET-IDEEN F1, F8, F12, G4, B5, C5) ------------------------------------------------
+    def _kraulen(self, s: Sense) -> None:
+        """Kraul-Taste kurz gedrückt: wohlig (cute + Herz, like bleibt bekannten Gesichtern), schnurren, Vertrauen +."""
+        if not s.gekrault or not self._ready("kraulen", s.t, 2.0):
+            return
+        self.n_kraul += 1
+        self.trust = clamp(self.trust + self.cfg.kraul_trust, 0.0, 1.0)
+        self.innen.freude = max(self.innen.freude, 0.6)
+        self._seen_t = s.t                               # zählt als Gesellschaft
+        if self._dozing:
+            self._dozing = False
+            self.det_hz = self.cfg.active_hz
+        log.info("pet: gekrault (Vertrauen %.2f)", self.trust)
+        self._react(s.t, "cute", "schnurren", urgent=True)
+        self._symbol(s.t, "herz", 2.0)
+
+    def _zuhalten(self, s: Sense) -> None:
+        """Augen zuhalten: Im Stand wird das Bild von einer Probe zur nächsten von hell fast schwarz -> verwirrt;
+        wird es binnen zu_s wieder hell, lacht er. Länger dunkel: vergessen (dann greift die Dunkelangst)."""
+        c, t = self.cfg, s.t
+        alt, self._hell_alt = self._hell_alt, s.hell if s.hell is not None else self._hell_alt
+        if not c.zuhalten or s.hell is None:
+            self.zugehalten = False
+            return
+        if self.zugehalten:
+            if s.hell >= 0.7 * c.zu_hell:
+                self.zugehalten = False
+                self.trust = clamp(self.trust + 0.01, 0.0, 1.0)
+                self.innen.freude = max(self.innen.freude, 0.5)
+                self._react(t, "laugh", "kichern", urgent=True)
+            elif t - self._zu_t > c.zu_s:
+                self.zugehalten = False
+            return
+        if (alt is not None and alt >= c.zu_hell and s.hell <= c.zu_dunkel and self.state == "wach" and s.balancing
+                and t - self._move_t > 1.0 and self._ready("zuhalten", t, 10.0)):
+            self.zugehalten, self._zu_t = True, t
+            self.n_zu += 1
+            log.info("pet: Augen zugehalten (%.0f -> %.0f)", alt, s.hell)
+            self._react(t, "doubt", "horch", urgent=True)
+
+    @property
+    def dunkel_geduld(self) -> float:
+        """Dunkelangst: Mit einer vertrauten Person in Sicht wartet er länger (Faktor auf [dunkel] dark_s)."""
+        tg = self.target
+        return self.cfg.dunkel_vertraut if tg is not None and tg.cls == "person" and self.trust >= 0.5 else 1.0
+
+    def _spielzeug(self, s: Sense, tg: Seen) -> None:
+        """Ball oder Teddy im Bild: freut sich und schaut hin (der Blick folgt dem Ziel). Kein Anfahren."""
+        if self._ready("spielzeug", s.t, self.cfg.animal_repeat_s):
+            self.innen.freude = max(self.innen.freude, 0.5)
+            self._react(s.t, "cute", "quiek")
+
+    def _eifersucht(self, s: Sense) -> None:
+        """Person und Katze zugleich in Sicht: Er will auch Aufmerksamkeit."""
+        c = self.cfg
+        if not c.eifersucht or self.task is not None:
+            return
+        katze = any(x.cls == "cat" and x.conf >= c.animal_conf and x.hits >= c.animal_hits for x in s.seen)
+        person = any(x.cls == "person" and x.dist is not None and x.dist < 3.0 for x in s.seen)
+        if katze and person and self._ready("eifersucht", s.t, c.eifersucht_repeat_s):
+            log.info("pet: eifersüchtig (Person und Katze)")
+            self._react(s.t, "grievance", "wimmern")
+
+    def _laute(self, s: Sense) -> None:
+        """Summen beim Warten und Schluckauf: selten, nur wach, allein und ohne Aufgabe. Zeiten gewürfelt; gesprächig
+        (0,5 = Standard) summt er öfter."""
+        c, t = self.cfg, s.t
+        while self._hicks and self._hicks[0] <= t:           # laufender Schluckauf: Ton und Augenzucken
+            self._hicks.pop(0)
+            self.events += [("blinzeln", "", True), ("sound", "hicks", True)]
+        ruhig = self.state == "wach" and self.target is None and self.task is None and not self._dozing
+        if c.summen_s > 0:
+            if self._summ_t is None:
+                self._summ_t = t + c.summen_s / (0.5 + c.gespraechig) * self.rng.uniform(0.5, 1.5)
+            elif t >= self._summ_t:
+                self._summ_t = None
+                if ruhig and self.innen.stimmung >= 0.5:
+                    self._react(t, None, "summen")
+                    self._symbol(t + 0.4, "note", 2.5)
+        if c.hicks_s > 0:
+            if self._hicks_t is None:
+                self._hicks_t = t + c.hicks_s * self.rng.uniform(0.5, 1.5)
+            elif t >= self._hicks_t:
+                self._hicks_t = None
+                if ruhig:
+                    n = self.rng.randint(3, 5)
+                    self._hicks = [t + i * self.rng.uniform(1.2, 2.0) for i in range(n)]
+                    self.notizen.append("Schluckauf")
+
+    def _niesen(self, t: float) -> None:
+        """Nach dem Aufwachen manchmal niesen (ein paar Sekunden später)."""
+        if self.rng.random() < self.cfg.niesen_p:
+            at = t + self.rng.uniform(3.0, 5.0)
+            self._queue += [(at, "sound", "niesen", False), (at, "blinzeln", "", False)]
+
     def _akku_detektor(self) -> None:
         """Ab hungrig: Detektor ohne Ziel auf doze_hz (Rechenzeit ist Strom); mit Ziel wie sonst, damit Schreck und
         Folgen schnell bleiben. Wieder satt: zurück. Folgen (det_hz None) bleibt unberührt."""
         c = self.cfg
+        self.gesicht_aus = c.gesicht_hunger_aus and self.akku.stufe in ("hungrig", "erschoepft", "leer")
         if self.akku.stufe in ("hungrig", "erschoepft", "leer"):
             if self.det_hz is not None:
                 self.det_hz = c.active_hz if self.target is not None else c.doze_hz
@@ -551,6 +661,9 @@ class PetBrain:
         self._befehl(s)
         if self.state in ("wach", "liegt"):
             self._akku_tick(s)
+            self._kraulen(s)
+        self._zuhalten(s)
+        self._laute(s)
         self._ausbruch(s)
         act = {"wach": self._wach, "schreck": self._schreck, "drohen": self._drohen, "ab": self._ab, "nap": self._nap,
                "lugen": self._lugen, "warnen": self._warnen, "hoch": self._hoch, "settle": self._settle, "liegt": self._liegt,
@@ -654,7 +767,7 @@ class PetBrain:
         Für die Ohnmacht zählt dagegen jede Box (_air_clear): Beim Aufspringen lieber einmal zu vorsichtig."""
         c = self.cfg
         best = None
-        for rank, cls in enumerate(("dog", "cat", "person")):
+        for rank, cls in enumerate(("dog", "cat", "person") + (SPIELZEUG if c.spielzeug else ())):
             cand = [x for x in s.seen if x.cls == cls
                     and (cls == "person" or (x.conf >= c.animal_conf and x.hits >= c.animal_hits))]
             if cand:
@@ -705,6 +818,9 @@ class PetBrain:
             return self._schreck_act() if self.state == "schreck" else Act()
         if tg is not None and tg.cls == "cat":
             self._cat(s, tg, act)
+        elif tg is not None and tg.cls in SPIELZEUG:
+            self._spielzeug(s, tg)
+        self._eifersucht(s)
         person = next((x for x in s.seen if x.cls == "person"), None)
         self._greet(s)
         self._fremde(s)
@@ -884,6 +1000,7 @@ class PetBrain:
             return "Akku"
         self._platz = False
         self._react(s.t, None, "aufwachen", urgent=True)
+        self._niesen(s.t)
         self.want_stand_up = True
         self._set_state("hoch", s.t)
         return None
@@ -939,7 +1056,7 @@ class PetBrain:
         da = (tg is not None and tg.cls == "person") or t - self._voice_t < 10.0
         still = t - self._ear_last_t
         if (c.talk and da and self.task is None and self._gesture is None and self._talk_n >= c.talk_min_events
-                and c.talk_pause_s <= still < c.talk_pause_s + 2.0 and self._ready("mitreden", t, c.talk_repeat_s)):
+                and c.talk_pause_s <= still < c.talk_pause_s + 2.0 and self._ready("mitreden", t, c.talk_repeat_s / (0.5 + c.gespraechig))):
             self._talk_n = 0
             self.n_talk += 1
             self._voice_t = t
@@ -1370,7 +1487,7 @@ class PetBrain:
         mean_d = sum(p[1] for p in self._hist) / max(len(self._hist), 1)
         speed = min(speed, self.box_growth() * max(mean_d, 0.2) / max(c.startle_vs, 1e-3))
         # Vertrauen 0,5 = Grundwert; wer ihm vertraut, darf schneller kommen
-        thr = c.startle_mps * (0.7 + 0.6 * self.trust)
+        thr = c.startle_mps * (0.7 + 0.6 * self.trust) * (0.5 + c.mut)      # mutig (> 0,5): später
         if speed < thr or not self._ready("schreck", t, c.startle_cooldown_s):
             return False
         x = clamp((speed - thr) / max(c.startle_heavy_mps - thr, 1e-3), 0.0, 1.0)
@@ -2068,6 +2185,7 @@ class PetBrain:
                 self._clear_t = t
             if t - self._clear_t >= c.clear_s and t - self._peek_t >= c.eyes_open_s:
                 self._react(t, None, "aufwachen", urgent=True)
+                self._niesen(t)
                 self._set_state("warnen", t)
         return Act()
 
@@ -2237,7 +2355,8 @@ class PetBrain:
                 "gefunden": self.n_found, "gefahren_m": round(self.task_m, 2),
                 "gehoert": self.n_heard, "gerufen": self.n_called, "mitgeredet": self.n_talk, "gekommen": self.n_come,
                 "nachgeplappert": self.n_parrot, "proben": len(self._parrot_ids),
-                "befehle": self.n_befehl, "befehl": self.befehl_letzt, "platz": self._platz}
+                "befehle": self.n_befehl, "befehl": self.befehl_letzt, "platz": self._platz,
+                "gekrault": self.n_kraul, "zugehalten": self.n_zu}
 
 
 def _wide(tr) -> bool:
@@ -2543,7 +2662,7 @@ class Pet(Behavior):
     def sense_tracks(w: World) -> list[Seen]:
         out = []
         for tr in w.tracks:
-            if tr.cls not in ("person", "cat", "dog") or tr.lost_s(w.t) >= 0.5:
+            if tr.cls not in ("person", "cat", "dog") + SPIELZEUG or tr.lost_s(w.t) >= 0.5:
                 continue
             x1, y1, x2, y2 = tr.box
             dist = None
@@ -2571,6 +2690,7 @@ class Pet(Behavior):
         s = Sense(t=w.t, dt=w.dt, balancing=w.balancing, battery=w.battery, seen=self.sense_tracks(w),
                   ds=w.ds, ds_measured=w.ds_measured, tilt=w.tilt, fw_mode=w.fw_mode,
                   floor_ok=w.map_ok and w.free is not None and bool(w.free.valid), height_mm=w.height_mm, hell=w.hell,
+                  gekrault=w.gekrault,
                   yaw=w.yaw, free_center=w.free.center if w.free is not None and w.free.valid else None,
                   path_blocked=w.path_blocked, heard=heard, stimmen=w.stimmen, befehl=w.befehl,
                   anker=w.anker and w.pose is not None and w.goal is not None,

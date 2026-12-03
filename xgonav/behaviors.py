@@ -58,6 +58,7 @@ class World:
     fw_mode: int | None = None        # /proc/XGORider/state (robot.FW_ZUSTAND; 254 liegt, 0 gefallen)
     height_mm: float | None = None    # Höhen-Sollwert
     hell: float | None = None         # mittlere Bildhelligkeit 0..255 (App._luma, 4 Hz), None = nicht gemessen
+    gekrault: bool = False            # Kraul-Taste eben kurz gedrückt ([pet] kraul_taste), nur für pet
     sound: tuple | None = None        # (ortung.Schall, Alter s) der letzten Schallmeldung, nur für pet
     stimmen: tuple | None = None      # (bestätigte Stimmproben NN, neu bestätigte NN), nur für pet
     befehl: str | None = None         # eben erkannter Sprachbefehl (stimme.BEFEHLE), nur für pet

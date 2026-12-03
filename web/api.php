@@ -369,6 +369,10 @@ if ($a === 'detector' && !$post) {
 if ($a === 'floornet' && !$post) {
     xgonav('GET', '/floornet');
 }
+if ($a === 'tagebuch' && !$post) {
+    // Kachel „Tagebuch“: Ereignisse des Modus pet aus dem RAM von xgonav (nur beim Aufklappen/Neu laden)
+    xgonav('GET', '/tagebuch');
+}
 if ($a === 'befehle' && !$post) {
     // Sprachbefehle (Kachel „Samples“): Vorlagen je Befehl, Anlernen läuft, zuletzt erkannt
     xgonav('GET', '/befehle');

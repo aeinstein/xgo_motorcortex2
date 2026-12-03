@@ -37,7 +37,7 @@ from .localmap import LocalMap, mask_movable
 from .route import arc_hits_zone, check as route_check, load as route_load, save as route_save
 from .robot import FW_ACTIONS, Robot, action_cmds, stopp_text
 from .tracker import Tracker
-from .wlan import Helfer, HoldDetector, PressDetector, WlanSetup
+from .wlan import Helfer, HoldDetector, KurzDetector, PressDetector, WlanSetup
 from .dunkel import Dunkelangst, sperr_rechteck
 from .gedaechtnis import Gedaechtnis
 from .innen import Ladewaechter
@@ -262,6 +262,8 @@ class App:
         self._schnarch_t: float | None = None         # nächstes Schnarchen im Ruhemodus (None = nicht im Ruhemodus)
         self._rem_ab: float | None = None             # nächste REM-Phase im Ruhemodus (None = nicht im Ruhemodus)
         self._traum: collections.deque = collections.deque(maxlen=6)   # Symbole des Tages (pet)
+        # Tagebuch (pet): (Epoch-s, Text) der letzten Ereignisse, nur im RAM; das Web holt es auf Anfrage (/tagebuch)
+        self.tagebuch: collections.deque = collections.deque(maxlen=200)
         self._rem_bis = -1e18                         # Ende der laufenden REM-Phase
         self._rem_aug_t = -1e18                       # nächstes "rem" der Augen in der Phase
         self._rem_mur_t = -1e18                       # nächstes Murmeln in der Phase
@@ -272,6 +274,7 @@ class App:
         self._wlan_req: bool | None = None            # vom Web (POST /wlan), in der Hauptschleife übernommen
         self._wlan_hold = HoldDetector(cfg.wlan.buttons, cfg.wlan.hold_s)
         self._wlan_cancel = PressDetector(cfg.wlan.cancel_buttons)
+        self._kraul = KurzDetector(cfg.pet.kraul_taste, cfg.pet.kraul_max_s)
         self._wlan_pipeline = False                   # lief die Bildverarbeitung vorher?
         # Dunkelangst (dunkel.py): Helligkeit je check_hz, im Regelschritt ausgewertet
         self.dunkel = Dunkelangst(cfg.dunkel, cfg.robot)
@@ -550,7 +553,11 @@ class App:
                 or not self.robot.state.balancing):
             d.reset()
             return cmd
-        dc = d.update(now, self._luma, self.yaw)
+        br = self._pet_brain()
+        if br is not None and br.zugehalten:          # jemand hält ihm die Augen zu: keine Angst
+            d.reset()
+            return cmd
+        dc = d.update(now, self._luma, self.yaw, br.dunkel_geduld if br is not None else 1.0)
         for art, name in d.drain():
             if art == "ruhe":
                 self._dunkel_ruhe()
@@ -1265,7 +1272,7 @@ class App:
         self._apply_pending_mode()
         self._liegt_idle()
         cc = self.cfg.camera
-        if ((self.cfg.dunkel.enabled or cc.gain_switch)
+        if ((self.cfg.dunkel.enabled or cc.gain_switch or (self.mode == "pet" and self.cfg.pet.zuhalten))
                 and f.t - self._luma_t >= 1.0 / max(0.1, self.cfg.dunkel.check_hz)):
             self._luma_t = f.t
             self._luma, hell = bildwerte(f.bgr, cc.gain_sat_level)
@@ -1767,6 +1774,7 @@ class App:
         w.fw_mode = self.robot.state.mode
         w.height_mm = self.robot.height_mm
         w.hell = self._luma
+        w.gekrault = self.wlan is None and self._kraul.update(self.robot.state.buttons, now)
         w.map_ok = self.lmap is not None
         sch = self.ortung.last if self.ortung is not None else None
         if sch is not None:
@@ -1815,8 +1823,14 @@ class App:
             hz = b.brain.det_hz if b.brain.det_hz is not None else self._pet_det_hz   # None: wie im Modus follow
             if det.max_hz != hz:
                 det.max_hz = hz
+        if self.gesichter is not None:
+            self.gesichter.pause = b.brain.gesicht_aus    # ab hungrig: keine Gesichtserkennung
         if self.emotions is not None:
             self.emotions.farbe = b.augen             # Augenfarbe: erkannte Person (vor ihrer Begrüßung) oder Stimmung
+        if b.brain.notizen:
+            jetzt = self.wanduhr() if self.wanduhr is not None else time.time()
+            self.tagebuch.extend((round(jetzt), n) for n in b.brain.notizen)
+            b.brain.notizen.clear()
         for kind, name, urgent in b.brain.drain():
             traum = TRAUM_ZU.get((kind, name))
             if traum is not None and traum not in self._traum:
@@ -1891,6 +1905,8 @@ class App:
         det = getattr(self.det, "cfg", None)
         if det is not None and getattr(self, "_pet_det_hz", None) is not None:
             det.max_hz, self._pet_det_hz = self._pet_det_hz, None
+        if self.gesichter is not None:
+            self.gesichter.pause = False
         self._pet_roll = 0.0
         if not self.robot.state.balancing:
             return

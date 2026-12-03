@@ -384,6 +384,8 @@ class DetectorWorker:
     def _faces(self, bgr, dets: list[Detection], named) -> None:
         """Gesichter der Personen ohne Namen prüfen, höchstens [gesicht] max_hz (gesicht.py)."""
         g = self.gesichter
+        if getattr(g, "pause", False) and not getattr(g, "lernt", False):   # pet hungrig: Rechenzeit sparen
+            return
         hz = g.cfg.max_hz
         now = time.monotonic()
         if hz > 0 and now - self._face_t < 1.0 / hz:

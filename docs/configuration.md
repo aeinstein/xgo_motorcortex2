@@ -149,7 +149,7 @@ Must not be in `config.toml` any more (`KeyError` at load):
 | `conf` / `iou` | 0.35 / 0.45 | |
 | `threads` | 2 | 2 |
 | `max_hz` | 5.0 (sim: 0.0) | |
-| `classes` | `["person", "chair", "couch", "dining table", "potted plant", "bed", "dog", "cat"]` (sim: `[]`) | selectable targets for `follow`/`approach` (web dropdown); `[]` = all COCO. Recognition only, never obstacles |
+| `classes` | `["person", "chair", "couch", "dining table", "potted plant", "bed", "dog", "cat", "sports ball", "teddy bear"]` (sim: `[]`) | selectable targets for `follow`/`approach` (web dropdown); `[]` = all COCO. Recognition only, never obstacles |
 | `sharpness_rel` / `max_wait_s` | 0.6 / 0.25 | |
 
 ### `[tracker]`
@@ -264,6 +264,13 @@ All keys with comments: `PetCfg` in `xgonav/config.py`.
 | `gesellig_s`, `gesellig_freude`, `hoehe_muede_mm`, `verspielt`, `anhaenglich` | 600, 0.6, 6, 0.5, 0.5 | longing, reunion joy, tired height; personality (0.5 = factor 1) |
 | `symbole`, `augen_gross`, `augen_traeg`, `stimmungsfarbe`, `traum` | true | eye generator extras: symbols for events, size by light and arousal, slosh on speed changes, mood tint, dream bubble in the REM phase (`docs/display-emotions.md`) |
 | `blick_vor_s` | 0.2 | turning towards a sound starts this long after the gaze jumped |
+| `kraul_taste`, `kraul_max_s`, `kraul_trust` | 8, 1, 0.01 | petting button (bit mask of `/proc/XGORider/buttons`, D = 8, 0 = off), longest press, trust per petting |
+| `zuhalten`, `zu_hell`, `zu_dunkel`, `zu_s` | true, 60, 15, 6 | covering the eyes: brightness before/after, time to uncover |
+| `dunkel_vertraut` | 2 | fear of the dark waits `[dunkel] dark_s` × this with a trusted person (≥ 0.5) in view |
+| `mut`, `gespraechig` | 0.5, 0.5 | personality (0.5 = factor 1): startle threshold × (0.5 + `mut`); joining in and humming more often with `gespraechig` |
+| `gesicht_hunger_aus` | true | from battery stage hungry on: no face recognition |
+| `eifersucht`, `eifersucht_repeat_s`, `spielzeug` | true, 120, true | jealousy with person and cat in view; ball/teddy as a target to look at |
+| `summen_s`, `hicks_s`, `niesen_p` | 240, 1800, 0.2 | humming, hiccups (mean interval, 0 = never), sneeze after waking up |
 
 ### `[ruhe]` (sleep mode, see [web-interface.md](web-interface.md#sleep-mode-ruhe))
 | Key | Default | Meaning |

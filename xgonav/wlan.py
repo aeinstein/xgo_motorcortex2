@@ -97,6 +97,30 @@ class HoldDetector:
         return False
 
 
+class KurzDetector:
+    """Taste(n) aus `mask` allein gedrückt und binnen max_s wieder losgelassen -> einmal True beim Loslassen.
+    Kommt eine andere Taste dazu (A+B, C+D) oder dauert es länger, zählt der Druck nicht."""
+
+    def __init__(self, mask: int, max_s: float):
+        self.mask, self.max_s = mask, max_s
+        self._t0: float | None = None
+        self._ok = False
+        self._frei = False             # erst nach einmal „nichts gedrückt“ scharf
+
+    def update(self, buttons: int, now: float) -> bool:
+        if not self.mask:
+            return False
+        if buttons == 0:
+            hit = self._ok and self._t0 is not None and now - self._t0 <= self.max_s
+            self._t0, self._ok, self._frei = None, False, True
+            return hit
+        if buttons == self.mask and self._frei and self._t0 is None:
+            self._t0, self._ok = now, True
+        elif buttons != self.mask:
+            self._ok, self._frei = False, False      # andere Taste dabei: bis alles los ist, zählt nichts
+        return False
+
+
 class PressDetector:
     """Flanke: Taste(n) aus `mask` neu gedrückt -> True."""
 

@@ -1870,3 +1870,161 @@ def test_blick_fuehrt_die_drehung_beim_horchen():
         if i == 0:
             assert b.augen_ziel[0] > 0.5                               # schaut schon in Drehrichtung
     assert ws[:4] == [0.0] * 4 and ws[5] > 0.0
+
+
+# ---- Kleine Ereignisse (PET-IDEEN F1, F8, F12, G4, G5, B5, C4, C5, H4) -------------------------------------
+def test_kraulen_per_taste():
+    b = brain(gestures=False)
+    t, _, _ = run(b, 0.0, 2.0)
+    v0 = b.trust
+    b.update(Sense(t=t, gekrault=True))
+    evs = b.drain()
+    assert ("emotion", "cute", True) in evs and ("sound", "schnurren", True) in evs and ("symbol", "herz 2.0", False) in evs
+    assert b.trust == pytest.approx(v0 + b.cfg.kraul_trust) and b.n_kraul == 1 and b.innen.freude >= 0.6
+    b.update(Sense(t=t + 0.5, gekrault=True))                          # Sperre 2 s
+    assert b.n_kraul == 1
+    b = brain(gestures=False)                                          # weckt aus dem Dösen
+    t, _, _ = run(b, 0.0, b.cfg.doze_s + 2.0)
+    assert b._dozing
+    b.update(Sense(t=t, gekrault=True))
+    assert not b._dozing and b.det_hz == b.cfg.active_hz
+
+
+def test_kurzdetector_nur_allein_und_kurz():
+    from xgonav.wlan import KurzDetector
+    k = KurzDetector(8, 1.0)
+    assert [k.update(x, i * 0.2) for i, x in enumerate((0, 8, 8, 0))] == [False, False, False, True]
+    k = KurzDetector(8, 1.0)
+    assert not any(k.update(x, i * 0.2) for i, x in enumerate((0, 8, 8, 8, 8, 8, 8, 8, 0)))     # zu lang
+    assert not any(k.update(x, 2 + i * 0.2) for i, x in enumerate((0, 8, 12, 12, 8, 0)))       # C kam dazu (C+D)
+    assert not any(k.update(x, 4 + i * 0.2) for i, x in enumerate((0, 4, 12, 8, 0)))           # erst C, dann D
+    k2 = KurzDetector(8, 1.0)
+    assert not any(k2.update(x, i * 0.2) for i, x in enumerate((8, 8, 0)))                     # beim Start gedrückt
+    assert [k2.update(x, 5 + i * 0.2) for i, x in enumerate((8, 0))] == [False, True]
+    assert not KurzDetector(0, 1.0).update(0, 0.0)
+
+
+def test_augen_zuhalten_und_wieder_auf():
+    """Von hell auf fast schwarz zwischen zwei Proben im Stand: verwirrt; wieder hell: lacht. Langsam dunkel oder
+    schon dunkel: nichts. Länger als zu_s: vergessen."""
+    b = brain(gestures=False)
+    t, _, _ = run(b, 0.0, 2.0, hell=120.0)
+    t, _, evs = run(b, t, t + 1.0, hell=5.0)
+    assert b.zugehalten and ("emotion", "doubt", True) in evs and ("symbol", "frage 1.8", False) in evs
+    v0 = b.trust
+    t, _, evs = run(b, t, t + 0.5, hell=110.0)
+    assert not b.zugehalten and ("emotion", "laugh", True) in evs and b.trust > v0
+    b = brain(gestures=False)                                          # langsam dunkel: kein Zuhalten
+    t = 0.0
+    for h in (120.0, 80.0, 50.0, 30.0, 12.0, 5.0):
+        t, _, evs = run(b, t, t + 0.25, hell=h)
+    assert not b.zugehalten
+    b = brain(gestures=False)                                          # bleibt zu: nach zu_s vergessen, kein Lachen
+    t, _, _ = run(b, 0.0, 2.0, hell=120.0)
+    t, _, _ = run(b, t, t + b.cfg.zu_s + 1.0, hell=5.0)
+    assert not b.zugehalten and b.n_zu == 1
+    t, _, evs = run(b, t, t + 1.0, hell=120.0)
+    assert ("emotion", "laugh", True) not in evs
+    b = brain(gestures=False, zuhalten=False)
+    t, _, _ = run(b, 0.0, 2.0, hell=120.0)
+    run(b, t, t + 1.0, hell=5.0)
+    assert not b.zugehalten
+
+
+def test_dunkel_geduld_mit_vertrauter_person():
+    from xgonav.config import DunkelCfg
+    from xgonav.dunkel import Dunkelangst
+    b = brain(gestures=False)
+    run(b, 0.0, 1.0)
+    assert b.dunkel_geduld == 1.0
+    b.trust = 0.6
+    run(b, 1.0, 2.0, who=lambda t: [seen("person", 1.5, t, vs=0)])
+    assert b.dunkel_geduld == b.cfg.dunkel_vertraut
+    b.trust = 0.2
+    assert b.dunkel_geduld == 1.0
+    c = DunkelCfg()
+    d1, d2 = Dunkelangst(c, Config.neutral().robot), Dunkelangst(c, Config.neutral().robot)
+    t1 = next(t for t in (i * 0.05 for i in range(400)) if d1.update(t, 0.0, 0.0) is not None)
+    t2 = next(t for t in (i * 0.05 for i in range(400)) if d2.update(t, 0.0, 0.0, 2.0) is not None)
+    assert t1 == pytest.approx(c.dark_s, abs=0.06) and t2 == pytest.approx(2 * c.dark_s, abs=0.06)
+
+
+def test_spielzeug_und_eifersucht():
+    b = brain(gestures=False)
+    ball = lambda t: [seen("sports ball", 1.0, t, bearing=0.3)]
+    t, acts, evs = run(b, 0.0, 3.0, who=ball)
+    assert b.target is not None and b.target.cls == "sports ball"
+    assert ("emotion", "cute", False) in evs and ("sound", "quiek", False) in evs
+    assert all(a.v == 0.0 and a.w == 0.0 for a in acts)                # kein Anfahren, kein Drehen
+    assert b.augen_ziel[0] > 0.2                                       # der Blick folgt
+    b = brain(gestures=False)
+    beide = lambda t: [seen("person", 1.5, t, vs=0), seen("sports ball", 1.0, t, id_=2)]
+    run(b, 0.0, 1.0, who=beide)
+    assert b.target.cls == "person"                                    # Person geht vor
+    b = brain(gestures=False, spielzeug=False)
+    run(b, 0.0, 1.0, who=ball)
+    assert b.target is None
+    b = brain(gestures=False)
+    paar = lambda t: [seen("person", 1.5, t, vs=0), seen("cat", 1.2, t, id_=2)]
+    _, _, evs = run(b, 0.0, 3.0, who=paar)
+    assert ("emotion", "grievance", False) in evs and ("sound", "wimmern", False) in evs
+    b = brain(gestures=False, eifersucht=False)
+    _, _, evs = run(b, 0.0, 3.0, who=paar)
+    assert ("emotion", "grievance", False) not in evs
+
+
+def test_summen_schluckauf_niesen():
+    b = brain(gestures=False, summen_s=20.0, hicks_s=0.0, doze_s=1e9, roam_after_s=1e9, bored_s=1e9)
+    _, _, evs = run(b, 0.0, 120.0)
+    n = evs.count(("sound", "summen", False))
+    assert 2 <= n <= 14 and ("symbol", "note 2.5", False) in evs
+    b = brain(gestures=False, summen_s=0.0, hicks_s=20.0, doze_s=1e9, roam_after_s=1e9, bored_s=1e9)
+    _, _, evs = run(b, 0.0, 60.0)
+    h = [i for i, e in enumerate(evs) if e == ("sound", "hicks", True)]
+    assert 3 <= len(h) <= 20 and all(evs[i - 1] == ("blinzeln", "", True) for i in h)
+    b = brain(gestures=False, summen_s=0.0, hicks_s=0.0)
+    _, _, evs = run(b, 0.0, 60.0)
+    assert not [e for e in evs if e[1] in ("summen", "hicks")]
+    b = brain(gestures=False, niesen_p=1.0)
+    b._niesen(1.0)
+    b._flush(10.0)
+    assert b.drain() == [("sound", "niesen", False), ("blinzeln", "", False)]
+    b = brain(gestures=False, niesen_p=0.0)
+    b._niesen(1.0)
+    assert not b._queue
+
+
+def test_persoenlichkeit_mut_und_gespraechig_neutral_bei_halb():
+    """0,5 = Faktor genau 1 (die alten Tests bleiben gleich); mutig erschrickt später, gesprächig summt öfter."""
+    def schreck(mut):
+        b = brain(mut=mut, startle_cooldown_s=0.0)
+        run(b, 0.0, 6.0, who=walk(3.0, 0.9))
+        return b.n_startle
+    assert schreck(0.5) >= 1 and schreck(1.0) == 0
+    def summ(g):
+        b = brain(gestures=False, gespraechig=g, summen_s=30.0, hicks_s=0.0, doze_s=1e9, roam_after_s=1e9, bored_s=1e9)
+        return run(b, 0.0, 600.0)[2].count(("sound", "summen", False))
+    assert summ(1.0) > summ(0.1)
+
+
+def test_gesichter_aus_bei_hunger():
+    b = brain(gestures=False)
+    run(b, 0.0, 5.0)
+    assert not b.gesicht_aus
+    run(b, 5.0, 200.0, battery=30)
+    assert b.akku.stufe == "hungrig" and b.gesicht_aus
+    b = brain(gestures=False, gesicht_hunger_aus=False)
+    run(b, 0.0, 200.0, battery=30)
+    assert not b.gesicht_aus
+
+
+def test_notizen_fuers_tagebuch():
+    b = brain(gestures=False)
+    run(b, 0.0, 1.0)
+    b.notizen.clear()
+    b.update(Sense(t=1.0, gekrault=True))
+    assert b.notizen == ["cute + schnurren"]
+    b.notizen.clear()
+    b._set_state("nap", 2.0)
+    b._set_state("nap", 2.1)
+    assert b.notizen == ["-> nap"]

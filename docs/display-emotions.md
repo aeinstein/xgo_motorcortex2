@@ -202,6 +202,13 @@ Started by hand (web UI „Haustier“, `--mode pet`). Not run on the Rider yet,
 | person > 3 m | notices, chirp |
 | person 1.5–3 m | turns toward, tilts head (roll), `doubt`; a drive command (v ≠ 0, not turning) sets roll back to 0 and levels once (`Robot.request_level`, 2026-11-22) |
 | person < 1.5 m | `cute`, trill, wiggle |
+| button D short, alone, released within `kraul_max_s` 1 s (`kraul_taste`; awake and lying; since 2026-12-03, unit tests only) | petted: `cute`, symbol `herz`, purr (`schnurren`), trust + `kraul_trust` 0.01, counts as company, wakes from dozing; lockout 2 s |
+| standing still, brightness from ≥ `zu_hell` 60 to ≤ `zu_dunkel` 15 between two samples (4 Hz) (`zuhalten`; since 2026-12-03, unit tests only) | eyes covered: `doubt` + `frage`, `horch`; bright again within `zu_s` 6 s: `laugh`, `kichern`, trust + 0.01. Fear of the dark waits meanwhile; lockout 10 s |
+| `sports ball` or `teddy bear` in view, no animal or person (`spielzeug`; since 2026-12-03, unit tests only) | `cute`, `quiek`, gaze follows, eyes larger; no approach (nudging is an open user decision); repeat `animal_repeat_s` |
+| person < 3 m and cat in view at once (`eifersucht`, every `eifersucht_repeat_s` 120 s) | jealous: `grievance`, `wimmern` |
+| awake, alone, no task, mood ≥ 0.5, on average every `summen_s` 240 s / (0.5 + `gespraechig`) | hums (`summen`, gain 0.3), symbol `note` |
+| awake, alone, on average every `hicks_s` 1800 s | hiccups: 3–5 × `hicks` 1.2–2 s apart, eyes blink each time |
+| after waking up, with `niesen_p` 0.2 | sneeze (`niesen`) 3–5 s later |
 | person < ~0.5 m | `shy`, ducks; names in `nah_ok` (Kerk) never |
 | person < ~0.5 m, trust < `drohen_trust` 0.2 | threatens: body to max height, `Angry`, `grollen`; blind backwards up to `drohen_abstand_m` 1.0 m, at most `drohen_m` 0.5 m (wheels needed); every `drohen_cooldown_s` 10 s; unit tests only (2026-11-30) |
 | box top free and < 1.9 m (kneeling, sitting, child) | `cute` (`like` only greets known faces, [faces.md](faces.md)) |

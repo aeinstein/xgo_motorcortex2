@@ -311,7 +311,8 @@ class DetectorCfg:
     # 5 Hz spart rund ein Drittel davon; der Simulator-Detektor liefert ebenfalls 5 Hz.
     max_hz: float = 5.0
     # Wählbare Ziele für follow/approach; nur Erkennung, nie Hindernis. Leer = alle COCO-Klassen.
-    classes: list[str] = field(default_factory=lambda: ["person", "chair", "couch", "dining table", "potted plant", "bed", "dog", "cat"])
+    classes: list[str] = field(default_factory=lambda: ["person", "chair", "couch", "dining table", "potted plant", "bed", "dog", "cat",
+                                                        "sports ball", "teddy bear"])
 
 
 @dataclass
@@ -1155,6 +1156,27 @@ class PetCfg:
     stimmungsfarbe: bool = True
     blick_vor_s: float = 0.2           # beim Hindrehen zu einem Geräusch führt der Blick: so lange vorher
     traum: bool = True                 # REM-Phase im Ruhemodus: ab und zu eine Traumblase (Symbol aus dem Tag)
+    # Kraulen: freie Taste am Kopf kurz gedrückt (Bitmaske wie /proc/XGORider/buttons: A 1, B 2, C 4, D 8; 0 = aus).
+    # Nur allein gedrückt und binnen kraul_max_s losgelassen (A+B schaltet aus, C+D richtet das WLAN ein).
+    kraul_taste: int = 8
+    kraul_max_s: float = 1.0
+    kraul_trust: float = 0.01          # Vertrauen je Kraulen
+    # Augen zuhalten: Bild im Stand von >= zu_hell auf <= zu_dunkel zwischen zwei Helligkeitsproben (4 Hz); wird es
+    # binnen zu_s wieder hell, lacht er. So lange wartet die Dunkelangst.
+    zuhalten: bool = True
+    zu_hell: float = 60.0
+    zu_dunkel: float = 15.0
+    zu_s: float = 6.0
+    dunkel_vertraut: float = 2.0       # Dunkelangst wartet so viel länger, wenn eine vertraute Person (>= 0,5) da ist
+    mut: float = 0.5                   # Persönlichkeit 0..1: 0,5 = Standard; höher erschrickt er später
+    gespraechig: float = 0.5           # Persönlichkeit 0..1: 0,5 = Standard; höher redet, summt er öfter
+    gesicht_hunger_aus: bool = True    # ab hungrig keine Gesichtserkennung (Rechenzeit ist Strom)
+    eifersucht: bool = True            # Person und Katze zugleich in Sicht: grievance + wimmern
+    eifersucht_repeat_s: float = 120.0
+    spielzeug: bool = True             # Ball oder Teddy im Bild: hinschauen und freuen (kein Anfahren)
+    summen_s: float = 240.0            # allein und wach: im Mittel so oft leise summen (0 = nie)
+    hicks_s: float = 1800.0            # im Mittel so oft Schluckauf (3–5 Hickser, Augen zucken; 0 = nie)
+    niesen_p: float = 0.2              # nach dem Aufwachen mit dieser Wahrscheinlichkeit niesen
 
 
 @dataclass
