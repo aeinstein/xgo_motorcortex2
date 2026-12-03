@@ -125,6 +125,7 @@ class RobotCfg:
     # rc.local setzt sie beim Booten. Beim Start blitzt xgonav led_start_s lang mit 255 (Zeichen „läuft“),
     # danach wieder der gespeicherte Wert; 0 = ohne Blitz, nur setzen.
     led_file: str = "/var/lib/xgonav/led_brightness"
+    akku_mv_s: float = 30.0        # Akkuspannung (Register 0x1d) so oft lesen, eine Anfrage an den ESP32; 0 = nie
     led_default: int = 20          # wie am RiderPi (Web 2026-11-19), solange nichts gespeichert ist
     led_start_s: float = 0.2
 
@@ -1192,6 +1193,19 @@ class PetCfg:
     # Tonfall-Echo: Beim Mitreden singt er die Melodie der Äußerung nach, wenn sie höchstens echo_s alt ist
     tonfall_echo: bool = True
     echo_s: float = 8.0
+    # Klaps auf den Kopf (Klopfzähler der Firmware im Strom, nur im ruhigen Stand oder Liegen): leicht freut ihn
+    # (Vertrauen + klaps_trust), ab klaps_hart_g ist er beleidigt (Vertrauen − klaps_trust). Schwelle geschätzt, bis
+    # die Klopfmessung am Rider gelaufen ist. Während eines eigenen Tons zählt kein Klopfen (Lautsprecher).
+    klaps: bool = True
+    klaps_hart_g: float = 0.8
+    klaps_trust: float = 0.01
+    hochheben: bool = True             # Hebeschutz greift: quiekt mit großen Augen, beim Absetzen seufzt er
+    # LED-Effekte der Firmware zu Ereignissen (ein Schreiben je Ereignis): Puls bei Freude, Glimmen beim Dösen,
+    # Blitz bei einem harten Klaps. Liegend zeigt die Firmware Amber, beim Fahren Grün (Effekt unsichtbar).
+    led_effekte: bool = True
+    # Gesten der Firmware (bewegen den Körper, erst nach einem Test mit Beobachtung einschalten; nie gelaufen):
+    schuetteln: bool = False           # Aktion 7 nach dem Absetzen aus der Hand und nach einem Schreck
+    huepfen: bool = False              # Aktion 8 beim Freudenausbruch (statt Wackeln)
     # Körpersprache im Stand (bewegt den Körper, am Rider nur mit Beobachtung ansehen; nie gefahren):
     # Strecken, nachdem er von selbst aufgestanden ist: strecken_mm höher (höchstens height_max_mm), Roll nach links
     # und rechts (roll_deg), gähnen; dauert strecken_s.

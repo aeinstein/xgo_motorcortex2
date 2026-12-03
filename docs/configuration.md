@@ -72,6 +72,7 @@ RiderPi = `deploy/config.example.toml` where it still differs (blank = default).
 | `height_min_mm` / `height_max_mm` | 60 / 120 | | scale mm → u8 (0..255) |
 | `height_limit_u8` | 205 | | highest setpoint (≈ 108 mm; firmware clamps at 200 ≈ 107 mm); see `limitations.md` |
 | `led_file` | `/var/lib/xgonav/led_brightness` | | LED brightness n/256 stored by the web UI; `deploy/rc.local` writes it at boot |
+| `akku_mv_s` | 30 | | read the battery voltage (register 0x1d, `/proc/XGORider/akku`) this often in its own thread, one request to the ESP32; 0 = never; not in rest mode. `GET /status` `akku_mv` |
 | `led_default` | 20 | | used while `led_file` is missing |
 | `led_start_s` | 0.2 | | on start: 255 for this long (sign that xgonav runs), then `led_file`; 0 = set only. One-off, no per-frame cost |
 
@@ -264,6 +265,10 @@ All keys with comments: `PetCfg` in `xgonav/config.py`.
 | `gesellig_s`, `gesellig_freude`, `hoehe_muede_mm`, `verspielt`, `anhaenglich` | 600, 0.6, 6, 0.5, 0.5 | longing, reunion joy, tired height; personality (0.5 = factor 1) |
 | `symbole`, `augen_gross`, `augen_traeg`, `stimmungsfarbe`, `traum` | true | eye generator extras: symbols for events, size by light and arousal, slosh on speed changes, mood tint, dream bubble in the REM phase (`docs/display-emotions.md`) |
 | `blick_vor_s` | 0.2 | turning towards a sound starts this long after the gaze jumped |
+| `klaps`, `klaps_hart_g`, `klaps_trust` | true, 0.8, 0.01 | knock on the head (firmware knock counter): light = joy, from `klaps_hart_g` (g, guessed) offended; trust per knock |
+| `hochheben` | true | lifted (lift guard active): squeak, sigh when back down |
+| `led_effekte` | true | firmware LED effects on events (pulse on joy, glow while dozing, flash on a hard knock); one write per event |
+| `schuetteln`, `huepfen` | false, false | firmware gestures 7 (shake after being put down) and 8 (joy hop at the joy outburst); move the body, never run: enable only after a watched test |
 | `kraul_taste`, `kraul_max_s`, `kraul_trust` | 8, 1, 0.01 | petting button (bit mask of `/proc/XGORider/buttons`, D = 8, 0 = off), longest press, trust per petting |
 | `zuhalten`, `zu_hell`, `zu_dunkel`, `zu_s` | true, 60, 15, 6 | covering the eyes: brightness before/after, time to uncover |
 | `dunkel_vertraut` | 2 | fear of the dark waits `[dunkel] dark_s` × this with a trusted person (≥ 0.5) in view |

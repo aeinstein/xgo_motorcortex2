@@ -76,6 +76,22 @@ GAZE_LIDS = 5                        # Lidstufen von PetBrain.gaze, 0 = offen ..
 SPIELZEUG = ("sports ball", "teddy bear")   # COCO-Klassen: nur hinschauen und freuen
 SYMBOL_ZU = {"doubt": ("frage", 1.8), "surprised": ("ruf", 1.2), "vertigo": ("ruf", 1.5)}
 TUERKIS, BLAU, WEISS = (0, 225, 210), (60, 140, 255), (235, 245, 255)   # Augenfarbe: Standard, traurig, erschrocken
+# Farbnamen der Augen (tools/eyes.py PALETTE, augen_leben.c) für die LED-Effekte
+PALETTE = {"rot": (255, 80, 70), "rosa": (255, 120, 200), "gelb": (255, 200, 0), "gruen": (60, 230, 90),
+           "lila": (170, 110, 255)}
+LED_FREUDE = ("like", "cute", "laugh")       # zu diesen Ausdrücken pulsen die LEDs ([pet] led_effekte)
+
+
+def farbe_rgb(farbe: str | None) -> tuple[int, int, int]:
+    """Augenfarbe (Name aus PALETTE, RRGGBB oder None = Türkis) -> (R, G, B)."""
+    if not farbe:
+        return TUERKIS
+    if farbe in PALETTE:
+        return PALETTE[farbe]
+    try:
+        return int(farbe[0:2], 16), int(farbe[2:4], 16), int(farbe[4:6], 16)
+    except ValueError:
+        return TUERKIS
 AUGEN_RATE, AUGEN_RATE_MUEDE = 15.0, 6.0   # Lidschläge je Minute im Augengenerator: wach, dösend/liegend
 LID_OPEN, LID_HALF, LID_SHUT = 0, 2, 4
 BEFEHL_TAUB_S = 3.0                  # nach einem Sprachbefehl Geräusche so lange überhören (es war der Befehl)
@@ -132,6 +148,8 @@ class Sense:
     height_mm: float | None = None
     hell: float | None = None        # mittlere Bildhelligkeit 0..255 (4 Hz), None = nicht gemessen
     gekrault: bool = False           # Kraul-Taste eben kurz gedrückt
+    klaps: float | None = None       # eben geklopft: Stärke in g
+    gehoben: bool = False            # Hebeschutz greift (hochgehoben)
     ton: dict | None = None          # Tonfall der eben gehörten Äußerung (stimme.tonfall): art, dauer, hz, kontur
     yaw: float = 0.0                 # Kurs rad, links + (World.yaw)
     free_center: float | None = None  # Freiraum im Zentrum (FreeSpace.center), None = Bodenmodell ungültig
@@ -196,6 +214,10 @@ class PetBrain:
         self._hell_alt: float | None = None  # letzte Helligkeitsprobe
         self.gesicht_aus = False             # App: Gesichtserkennung pausieren (hungrig)
         self.n_kraul = self.n_zu = self.n_lob = self.n_tadel = self.n_pfiff = 0
+        self.n_klaps = self.n_klaps_hart = self.n_gehoben = 0
+        self._gehoben = False
+        self._led_doest = False              # Glimmen beim Dösen läuft
+        self.want_geste: int | None = None   # Geste der Firmware (7 Schütteln, 8 Hüpfen), App ruft Robot.geste
         self.melodie: tuple | None = None    # (Zeit, Halbton-Kontur, Dauer s) der letzten gehörten Äußerung (Echo)
         self._atem_ph = 0.0                  # Phase des Atmens (Höhe)
         self._streck_due = False             # von selbst aufgestanden: nach dem Einpendeln strecken
@@ -361,6 +383,8 @@ class PetBrain:
             self.notizen.append("%s%s%s" % (emotion or "", " + " if emotion and sound else "", sound or ""))
         if emotion:
             self._queue.append((at, "emotion", emotion, urgent))
+            if emotion in LED_FREUDE:
+                self._led(at, "puls", 0.6, 3)
             if emotion in SYMBOL_ZU:
                 self._symbol(at, *SYMBOL_ZU[emotion])
         if sound:
@@ -370,6 +394,21 @@ class PetBrain:
         """Symbol über den Augen (Augengenerator): frage ruf zzz note tropfen akku herz."""
         if self.cfg.symbole:
             self._queue.append((at, "symbol", "%s %.1f" % (name, dauer_s), False))
+
+    def _led(self, at: float, effekt: str, periode_s: float = 1.0, wdh: int = 0, rgb: tuple | None = None) -> None:
+        """LED-Effekt der Firmware (Robot.led_effekt) in der Augenfarbe: Ereignis ("led", "effekt r g b periode
+        wdh")."""
+        if not self.cfg.led_effekte:
+            return
+        r, g, b = rgb if rgb is not None else farbe_rgb(self.augen_farbe)
+        self._queue.append((at, "led", "%s %d %d %d %.2f %d" % (effekt, r, g, b, periode_s, wdh), False))
+
+    def _led_doesen(self, t: float) -> None:
+        """Glimmen, solange er döst; ein Schreiben beim Einschlafen, eines beim Aufwachen."""
+        doest = self._dozing and self.state == "wach"
+        if doest != self._led_doest:
+            self._led_doest = doest
+            self._led(t, "glimmen" if doest else "aus", 4.0)
 
     @property
     def augen_farbe(self) -> str | None:
@@ -505,6 +544,51 @@ class PetBrain:
         log.info("pet: gekrault (Vertrauen %.2f)", self.trust)
         self._react(s.t, "cute", "schnurren", urgent=True)
         self._symbol(s.t, "herz", 2.0)
+
+    def _klaps(self, s: Sense) -> None:
+        """Klaps auf den Kopf (Klopfzähler der Firmware): leicht freut ihn, hart ist er beleidigt."""
+        c = self.cfg
+        if s.klaps is None or not c.klaps or not self._ready("klaps", s.t, 1.0):
+            return
+        self._seen_t = s.t                               # zählt als Gesellschaft
+        if self._dozing:
+            self._dozing = False
+            self.det_hz = c.active_hz
+        if s.klaps >= c.klaps_hart_g:
+            self.n_klaps_hart += 1
+            self.trust = clamp(self.trust - c.klaps_trust, 0.0, 1.0)
+            log.info("pet: harter Klaps (%.2f g, Vertrauen %.2f)", s.klaps, self.trust)
+            self._react(s.t, "grievance", "wimmern", urgent=True)
+            self._led(s.t, "blitz", 0.4, 2, (255, 40, 30))
+            return
+        self.n_klaps += 1
+        self.trust = clamp(self.trust + c.klaps_trust, 0.0, 1.0)
+        self.innen.freude = max(self.innen.freude, 0.6)
+        log.info("pet: Klaps (%.2f g, Vertrauen %.2f)", s.klaps, self.trust)
+        self._react(s.t, "cute", "kichern", urgent=True)
+        self._symbol(s.t, "herz", 2.0)
+
+    def _heben(self, s: Sense) -> None:
+        """Hochgehoben (Hebeschutz der Firmware greift): quiekt mit großen Augen; wieder am Boden seufzt er und
+        schüttelt sich ([pet] schuetteln). Nur Ausdruck."""
+        if not self.cfg.hochheben or s.gehoben == self._gehoben:
+            return
+        self._gehoben = s.gehoben
+        if s.gehoben:
+            self.n_gehoben += 1
+            self._seen_t = s.t
+            log.info("pet: hochgehoben")
+            self._react(s.t, "surprised", "quiek", urgent=True)
+            return
+        log.info("pet: wieder am Boden")
+        self._react(s.t, None, "seufzen", urgent=True)
+        self._schuetteln(s)
+
+    def _schuetteln(self, s: Sense) -> None:
+        """Schütteln wie ein nasser Hund (Aktion 7 der Firmware): nur wach im Stand, ohne Aufgabe."""
+        if (self.cfg.schuetteln and self.cfg.gestures and self.state == "wach" and s.balancing and self.task is None
+                and self._gesture is None):
+            self.want_geste = 7
 
     def _zuhalten(self, s: Sense) -> None:
         """Augen zuhalten: Im Stand wird das Bild von einer Probe zur nächsten von hell fast schwarz -> verwirrt;
@@ -701,6 +785,9 @@ class PetBrain:
         if self.state in ("wach", "liegt"):
             self._akku_tick(s)
             self._kraulen(s)
+            self._klaps(s)
+        self._heben(s)
+        self._led_doesen(s.t)
         self._zuhalten(s)
         self._tonfall(s)
         self._laute(s)
@@ -806,7 +893,11 @@ class PetBrain:
             return                                       # inzwischen erschreckt oder abgesetzt
         self._react(s.t, "laugh", "traellern")
         if self.cfg.gestures and self.state == "wach" and s.balancing and self.task is None:
-            self._gesture = ("wackeln", s.t, s.t + self.cfg.wiggle_s)
+            if self.cfg.huepfen:
+                self.want_geste = 8                      # Freudenhüpfen der Firmware; Höhe ändert die Bodengeometrie
+                self._blind_until = max(self._blind_until, s.t + 1.5)
+            else:
+                self._gesture = ("wackeln", s.t, s.t + self.cfg.wiggle_s)
 
     def _pick(self, s: Sense) -> Seen | None:
         """Hund vor Katze vor Person, je das nächste. Tiere erst nach mehreren sicheren Treffern.
@@ -2429,6 +2520,7 @@ class PetBrain:
                 "gehoert": self.n_heard, "gerufen": self.n_called, "mitgeredet": self.n_talk, "gekommen": self.n_come,
                 "nachgeplappert": self.n_parrot, "proben": len(self._parrot_ids),
                 "befehle": self.n_befehl, "befehl": self.befehl_letzt, "platz": self._platz,
+                "klaps": self.n_klaps, "klaps_hart": self.n_klaps_hart, "gehoben": self.n_gehoben,
                 "gekrault": self.n_kraul, "zugehalten": self.n_zu, "gelobt": self.n_lob, "getadelt": self.n_tadel,
                 "pfiffe": self.n_pfiff}
 
@@ -2462,6 +2554,7 @@ class Pet(Behavior):
         self.pcfg = pcfg or PetCfg()
         self.brain = PetBrain(self.pcfg, rcfg, seed)
         self.want_set_down = False           # App._step
+        self.want_geste: int | None = None   # App._pet_tick -> Robot.geste
         self.want_stand_up = False           # App._pet_tick
         self.want_idle = False
         self.want_ruhe: str | None = None   # App._pet_tick: absetzen und Ruhemodus (Akku)
@@ -2764,7 +2857,7 @@ class Pet(Behavior):
         s = Sense(t=w.t, dt=w.dt, balancing=w.balancing, battery=w.battery, seen=self.sense_tracks(w),
                   ds=w.ds, ds_measured=w.ds_measured, tilt=w.tilt, fw_mode=w.fw_mode,
                   floor_ok=w.map_ok and w.free is not None and bool(w.free.valid), height_mm=w.height_mm, hell=w.hell,
-                  gekrault=w.gekrault, ton=w.ton,
+                  gekrault=w.gekrault, klaps=w.klaps, gehoben=w.gehoben, ton=w.ton,
                   yaw=w.yaw, free_center=w.free.center if w.free is not None and w.free.valid else None,
                   path_blocked=w.path_blocked, heard=heard, stimmen=w.stimmen, befehl=w.befehl,
                   anker=w.anker and w.pose is not None and w.goal is not None,
@@ -2796,6 +2889,8 @@ class Pet(Behavior):
             b.want_set_down, self.want_set_down = False, True
         if b.want_stand_up:
             b.want_stand_up, self.want_stand_up = False, True
+        if b.want_geste is not None:
+            b.want_geste, self.want_geste = None, b.want_geste
         if b.want_idle:
             b.want_idle, self.want_idle = False, True
         if b.want_ruhe:

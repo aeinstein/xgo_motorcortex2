@@ -1212,6 +1212,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#led-effects-register-0x13-patch-06-leds-caps-bit7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        LED effects (register 0x13, patch 06-leds, caps bit7)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#low-battery" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1420,6 +1431,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#led-effects-register-0x13-patch-06-leds-caps-bit7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        LED effects (register 0x13, patch 06-leds, caps bit7)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#low-battery" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1507,7 +1529,7 @@ Stock firmware R-1.1.3 may differ (not analysed).</p>
 <li>Otherwise normal display (low-battery blink, gyro calibration, pitch trim, driving direction).</li>
 <li>Otherwise the <strong>user LEDs</strong> (patch 06-leds), balancing or not; redrawn when they or the brightness change.</li>
 </ol>
-<p>LED effects are the client's business: the firmware shows states only. The colour gradients of the roll/height wave (actions 1, 2, 5, 6, registers 0x39/0x82) were removed with patch 06-leds.</p>
+<p>The firmware shows states; LED effects are the client's business, except the effects of register 0x13 (below, user decision 2026-12-03). The colour gradients of the roll/height wave (actions 1, 2, 5, 6, registers 0x39/0x82) were removed with patch 06-leds.</p>
 <p>Fault colour depends on <code>last_stop_reason</code> (<code>ledFaultFor(driving,last_stop)</code>), normal display on
 <code>mode</code> and drive/action values. All fields are in <code>!status</code> (<code>mode</code>, <code>reason</code>, <code>last_stop_reason</code>, <code>driving</code>).</p>
 <h2 id="power-on-esp-reset">Power-on / ESP reset<a class="headerlink" href="#power-on-esp-reset" title="Permanent link">&para;</a></h2>
@@ -1580,12 +1602,46 @@ Stock firmware R-1.1.3 may differ (not analysed).</p>
 <td><strong>Pi shutting down</strong> (action 234, set by <code>xgo-shutdown-led.service</code> on Pi shutdown/reboot). Before every other display, nothing else changes; cleared by action 233 (driver on load, xgonav on start) or ESP restart.</td>
 </tr>
 <tr>
-<td><strong>Blue</strong> blinking 3× (250 ms on/off), then <strong>all off</strong></td>
-<td>1.5 s, then dark</td>
+<td><strong>Blue</strong> blinking 9× (250 ms on/off), then <strong>all off</strong></td>
+<td>4.5 s, then dark (3× / 1.5 s until 2026-12-03)</td>
 <td><strong>Pi off</strong> (action 235, sent by the driver as last command on poweroff/halt/reboot): Rider also sets down (like 254) and stops the IMU stream. Before every other display, also before 234. Cleared by 233, arm/stand-up (255/253) or ESP restart.</td>
 </tr>
 </tbody>
 </table>
+<h2 id="led-effects-register-0x13-patch-06-leds-caps-bit7">LED effects (register 0x13, patch 06-leds, caps bit7)<a class="headerlink" href="#led-effects-register-0x13-patch-06-leds-caps-bit7" title="Permanent link">&para;</a></h2>
+<p>Flashed 2026-12-03 (firmware 9b15400a), not seen on the Rider yet. Write <code>/proc/XGORider/led_effekt</code> = <code>effect r g b period repeats mask</code> (7 numbers, <code>Robot.led_effekt</code>); the firmware animates, the Pi writes once per event.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>effect</td>
+<td>0 off, 1 pulse (dark ↔ colour), 2 glow (30 % ↔ 100 %), 3 chase (0 → 1 → 2 → 3), 4 flash (on for 1/8 period)</td>
+</tr>
+<tr>
+<td>r g b</td>
+<td>colour; brightness still via 0x12</td>
+</tr>
+<tr>
+<td>period</td>
+<td>in 10 ms (1–255, 0 = 1 s)</td>
+</tr>
+<tr>
+<td>repeats</td>
+<td>periods, 0 = until effect 0</td>
+</tr>
+<tr>
+<td>mask</td>
+<td>bit0–3 = LED 0–3, 0 = all; other LEDs keep the user colours</td>
+</tr>
+</tbody>
+</table>
+<p>An effect replaces the user colours only: Pi off/shutdown, fault colours (also amber after 254), low battery, calibration, pitch trim and green while driving go first. Stand-up/arm (255/253) ends it. Stream flag bit1 = effect running.</p>
+<p><code>pet</code> (<code>[pet] led_effekte</code>): pulse 3× in the eye colour with <code>like</code>/<code>cute</code>/<code>laugh</code>, glow while dozing, red flash on a hard knock.</p>
 <h2 id="low-battery">Low battery<a class="headerlink" href="#low-battery" title="Permanent link">&para;</a></h2>
 <table>
 <thead>

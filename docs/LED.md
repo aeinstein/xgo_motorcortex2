@@ -15,7 +15,7 @@ Per frame `renderFaultLeds` is tried first, otherwise `renderLeds`:
 2. Otherwise normal display (low-battery blink, gyro calibration, pitch trim, driving direction).
 3. Otherwise the **user LEDs** (patch 06-leds), balancing or not; redrawn when they or the brightness change.
 
-LED effects are the client's business: the firmware shows states only. The colour gradients of the roll/height wave (actions 1, 2, 5, 6, registers 0x39/0x82) were removed with patch 06-leds.
+The firmware shows states; LED effects are the client's business, except the effects of register 0x13 (below, user decision 2026-12-03). The colour gradients of the roll/height wave (actions 1, 2, 5, 6, registers 0x39/0x82) were removed with patch 06-leds.
 
 Fault colour depends on `last_stop_reason` (`ledFaultFor(driving,last_stop)`), normal display on
 `mode` and drive/action values. All fields are in `!status` (`mode`, `reason`, `last_stop_reason`, `driving`).
@@ -41,7 +41,23 @@ Fault colour depends on `last_stop_reason` (`ledFaultFor(driving,last_stop)`), n
 | Colour | Pattern | Meaning |
 |---|---|---|
 | **Blue** (R0 G0 B200), steady, all 4 | constant | **Pi shutting down** (action 234, set by `xgo-shutdown-led.service` on Pi shutdown/reboot). Before every other display, nothing else changes; cleared by action 233 (driver on load, xgonav on start) or ESP restart. |
-| **Blue** blinking 3× (250 ms on/off), then **all off** | 1.5 s, then dark | **Pi off** (action 235, sent by the driver as last command on poweroff/halt/reboot): Rider also sets down (like 254) and stops the IMU stream. Before every other display, also before 234. Cleared by 233, arm/stand-up (255/253) or ESP restart. |
+| **Blue** blinking 9× (250 ms on/off), then **all off** | 4.5 s, then dark (3× / 1.5 s until 2026-12-03) | **Pi off** (action 235, sent by the driver as last command on poweroff/halt/reboot): Rider also sets down (like 254) and stops the IMU stream. Before every other display, also before 234. Cleared by 233, arm/stand-up (255/253) or ESP restart. |
+
+## LED effects (register 0x13, patch 06-leds, caps bit7)
+
+Flashed 2026-12-03 (firmware 9b15400a), not seen on the Rider yet. Write `/proc/XGORider/led_effekt` = `effect r g b period repeats mask` (7 numbers, `Robot.led_effekt`); the firmware animates, the Pi writes once per event.
+
+| Field | Meaning |
+|---|---|
+| effect | 0 off, 1 pulse (dark ↔ colour), 2 glow (30 % ↔ 100 %), 3 chase (0 → 1 → 2 → 3), 4 flash (on for 1/8 period) |
+| r g b | colour; brightness still via 0x12 |
+| period | in 10 ms (1–255, 0 = 1 s) |
+| repeats | periods, 0 = until effect 0 |
+| mask | bit0–3 = LED 0–3, 0 = all; other LEDs keep the user colours |
+
+An effect replaces the user colours only: Pi off/shutdown, fault colours (also amber after 254), low battery, calibration, pitch trim and green while driving go first. Stand-up/arm (255/253) ends it. Stream flag bit1 = effect running.
+
+`pet` (`[pet] led_effekte`): pulse 3× in the eye colour with `like`/`cute`/`laugh`, glow while dozing, red flash on a hard knock.
 
 ## Low battery
 

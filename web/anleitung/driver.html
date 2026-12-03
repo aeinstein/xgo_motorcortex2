@@ -1755,7 +1755,7 @@ cat /proc/XGORider/serial_stats; cat /proc/XGORider/imu
 <tr>
 <td><code>koerper</code></td>
 <td>r</td>
-<td><code>seq t_ns knock_n knock_strength lift flags peak</code> of the newest stream sample (33 B frames, caps bit6; since 2026-12-03, driver deployed, firmware not flashed): knock counter, strength of the last knock (0.01 g), lift guard (bit7 active, bit0–6 trips mod 128), flags (bit0 knock detector armed, bit1 LED effect running), peak of | |a| − rest mean | since the previous frame (0.01 g). Empty with older firmware or a stopped stream</td>
+<td><code>seq t_ns knock_n knock_strength lift flags peak</code> of the newest stream sample (33 B frames, caps bit6; since 2026-12-03, driver deployed, firmware 9b15400a flashed): knock counter, strength of the last knock (0.01 g), lift guard (bit7 active, bit0–6 trips mod 128), flags (bit0 knock detector armed, bit1 LED effect running), peak of | |a| − rest mean | since the previous frame (0.01 g). Empty with older firmware or a stopped stream</td>
 <td>0x11</td>
 </tr>
 <tr>

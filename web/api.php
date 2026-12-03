@@ -28,7 +28,7 @@
  *   POST api.php?a=led&i=0..3&c=%23rrggbb
  *   POST api.php?a=led_brightness&p=0..100    (Prozent; n = p·255/100 nach /proc und dauerhaft nach LED_FILE,
  *                                            das rc.local beim Booten und xgonav beim Start setzen)
- *   POST api.php?a=action&n=1..6|237|253|254|255 (R-1.1.6+Patch: 255 = Arm/aufstehen, 254 = Disarm/Not-Stopp,
+ *   POST api.php?a=action&n=1..8|237|253|254|255 (R-1.1.6+Patch: 255 = Arm/aufstehen, 254 = Disarm/Not-Stopp,
  *                                            253 = Aufspringen aus dem Liegen (!standup), 237 = ESP32 neu
  *                                            starten (nur wenn er nicht balanciert); 1..6 Aktionen, davon
  *                                            3..5 fahren selbst: über xgonav /action, nur im Modus idle,
@@ -726,7 +726,7 @@ switch ($a) {
     case 'action':
         $n = (int)zahl('n', 1, 255);
         // 0 ist bei R-1.1.6 nur "keine Aktion" (kein Stopp) – nicht anbieten, sonst verwechselbar
-        if ($n > 6 && $n !== 237 && $n !== 253 && $n !== 254 && $n !== 255) {
+        if ($n > 8 && $n !== 237 && $n !== 253 && $n !== 254 && $n !== 255) {
             antwort(400, json_encode(['error' => 'Aktion ungültig']));
         }
         // 237 = ESP32 neu starten (Firmware-Patch 05-actions, die Firmware lehnt ab, solange er balanciert):
@@ -738,7 +738,9 @@ switch ($a) {
                 'method' => 'POST', 'timeout' => 1, 'ignore_errors' => true, 'header' => "Content-Length: 0\r\n",
             ]]));
         }
-        if ($n >= 3 && $n <= 5) {
+        if (($n >= 3 && $n <= 5) || $n === 7 || $n === 8) {
+            // 7 Schütteln, 8 Freudenhüpfen (Firmware-Patch 05-actions): stellen Roll bzw. Höhe selbst, danach steht
+            // die Höhe auf 144. xgonav startet sie und schreibt die Höhe neu (POST /action); ohne xgonav direkt.
             // 3–5 fahren bzw. drehen selbst über den Fahr-Sollwert der Firmware: Der Keepalive von xgonav
             // (128/128 alle 0,3 s) hielte sie an. xgonav startet sie deshalb selbst, setzt den Keepalive so
             // lange aus und prüft die Bahn (POST /action, 409 mit Grund). Läuft xgonav nicht: direkt.

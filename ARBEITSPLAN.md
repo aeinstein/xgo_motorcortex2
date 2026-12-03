@@ -403,7 +403,11 @@ MCP `fahren` geprüft geradeaus auf einen glatten Pfeiler, Abstand Vorderkante R
 ## pet: Klopfen, Hebeschutz, Aktionen, LED-Effekte (Nutzer 2026-12-03)
 
 Freigegeben vom Nutzer am 2026-12-03 auf die Vorschläge der Firmware-Sitzung (`PET-IDEEN.md`, Tabelle „Antwort der
-Firmware-Sitzung“). Nichts davon ist gebaut oder geflasht; geflasht wird nur vom Nutzer.
+Firmware-Sitzung“). Stand 2026-12-03 abends: Treiber eingespielt (b1ef559), Firmware 9b15400a vom Nutzer geflasht (nur an
+USB geprüft, der 33-Byte-Strom ist am Treiber noch nicht gesehen), Pi-Seite gebaut (`Robot`: `koerper`, `akku_mv`,
+`led_effekt`, `geste`; pet: Klaps, Hochheben, LED-Effekte, Schütteln/Hüpfen Standard aus; Web/MCP Aktionen 7/8;
+`tools/klopf_mitschnitt.py`), nur Unit-Tests. Offen: Klopfmessung mit dem Nutzer, danach Schwellen und zweiter Flash;
+Aktionen 7/8 mit Beobachtung; LED-Effekte im Liegen (Entscheidung des Nutzers).
 
 | Thema | Entscheidung | Stand |
 |---|---|---|

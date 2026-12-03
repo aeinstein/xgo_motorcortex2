@@ -35,7 +35,7 @@ from . import startbild as sbm
 from .imu import ImuFrame, ImuSource, ImuSync, imu_frame, make_imu, max_age as imu_max_age
 from .localmap import LocalMap, mask_movable
 from .route import arc_hits_zone, check as route_check, load as route_load, save as route_save
-from .robot import FW_ACTIONS, Robot, action_cmds, stopp_text
+from .robot import FW_ACTIONS, FW_GESTEN, Robot, action_cmds, stopp_text
 from .tracker import Tracker
 from .wlan import Helfer, HoldDetector, KurzDetector, PressDetector, WlanSetup
 from .dunkel import Dunkelangst, sperr_rechteck
@@ -275,6 +275,7 @@ class App:
         self._wlan_hold = HoldDetector(cfg.wlan.buttons, cfg.wlan.hold_s)
         self._wlan_cancel = PressDetector(cfg.wlan.cancel_buttons)
         self._kraul = KurzDetector(cfg.pet.kraul_taste, cfg.pet.kraul_max_s)
+        self._klopf_n: int | None = None      # letzter gesehener Klopfzähler der Firmware (pet)
         self._wlan_pipeline = False                   # lief die Bildverarbeitung vorher?
         # Dunkelangst (dunkel.py): Helligkeit je check_hz, im Regelschritt ausgewertet
         self.dunkel = Dunkelangst(cfg.dunkel, cfg.robot)
@@ -886,6 +887,24 @@ class App:
             if self._free is None:
                 raise ModeNotAllowed(f"Aktion {n} fährt: Bodengrenze noch nicht da, kurz warten")
         self._action_pending = n
+
+    def fw_geste(self, n: int) -> None:
+        """Geste der Firmware im Stand (7 Schütteln, 8 Freudenhüpfen) aus dem Web: nur idle oder manual, stehend.
+        Über xgonav statt direkt nach /proc, weil die Firmware danach Höhe 144 stellt (Robot schreibt sie neu)."""
+        if n not in FW_GESTEN:
+            raise KeyError(n)
+        if self.ruhe:
+            raise ModeNotAllowed("Ruhemodus: erst wecken")
+        if self.behavior.name not in ("idle", "manual") or self._pending_mode:
+            raise ModeNotAllowed(f"Aktion {n}: nur im Modus idle oder manual")
+        if not self.robot.state.balancing:
+            raise ModeNotAllowed(f"Aktion {n}: Rider balanciert nicht")
+        if abs(self._cmd.v) > 0.01 or abs(self._cmd.w) > 0.01:
+            raise ModeNotAllowed(f"Aktion {n}: nur im Stand")
+        if self.robot.state.klopf_n is None:
+            raise ModeNotAllowed(f"Aktion {n}: Firmware kennt sie nicht (kein 33-Byte-Strom)")
+        if not self.robot.geste(n):
+            raise ModeNotAllowed("Es läuft noch eine Aktion")
 
     def _action_stop(self, keep_turn: bool = False) -> None:
         """Angefragte Aktion verwerfen, laufende abbrechen (keep_turn: die Drehaktion 5 darf weiterlaufen)."""
@@ -1514,6 +1533,7 @@ class App:
                                "mode": self.behavior.name, "yaw_vis_deg": round(math.degrees(self.vis_yaw), 1),
                                "yaw_deg": round(math.degrees(self.yaw), 1), "yaw_src": self.yaw_src,
                                "yaw_imu": self.kurs_deg(), "battery": self.robot.state.battery,
+                               "akku_mv": self.robot.state.akku_mv, "gehoben": self.robot.state.gehoben,
                                "balancing": self.robot.state.balancing, "state": self.robot.state.mode,
                                "height_mm": round(self.geo.body_height_mm, 1),
                                "pitch_src": self.pitch_src, "pitch_deg": round(math.degrees(pitch_dev), 2),
@@ -1776,6 +1796,14 @@ class App:
         w.height_mm = self.robot.height_mm
         w.hell = self._luma
         w.gekrault = self.wlan is None and self._kraul.update(self.robot.state.buttons, now)
+        st = self.robot.state
+        w.gehoben = st.gehoben
+        if st.klopf_n != self._klopf_n:
+            # neuer Zählerstand (mehrere zwischen zwei Abfragen zählen als einer); nicht beim ersten Wert und nicht,
+            # solange ein eigener Ton spielt (der Lautsprecher sitzt im Kopf)
+            if self._klopf_n is not None and not (self.emotions is not None and self.emotions.klingt()):
+                w.klaps = st.klopf_g
+            self._klopf_n = st.klopf_n
         w.map_ok = self.lmap is not None
         sch = self.ortung.last if self.ortung is not None else None
         if sch is not None:
@@ -1804,6 +1832,13 @@ class App:
         if b.want_idle:
             b.want_idle = False
             self.set_mode("idle")
+        if b.want_geste is not None:
+            n, b.want_geste = b.want_geste, None
+            try:
+                if abs(self._cmd.v) < 0.01 and abs(self._cmd.w) < 0.01 and self.robot.geste(n):
+                    self._pet_roll = 0.0          # die Firmware stellt Roll danach auf 0
+            except OSError as e:
+                log.error("pet: Geste %d fehlgeschlagen: %s", n, e)
         # Fahrbefehl (nicht Drehen): schräg gestellt (Kopfneigen) -> Roll auf 0 und einmal neu ausrichten, sonst
         # bleiben in der Totzone der Beine bis 2,6° stehen (Nutzer 2026-11-22). Kosten: ein Vergleich je Regelschritt.
         if abs(self._cmd.v) > 0.01 and self.robot.state.balancing and b.brain.roll_zurueck():
@@ -1835,6 +1870,10 @@ class App:
             self.tagebuch.extend((round(jetzt), n) for n in b.brain.notizen)
             b.brain.notizen.clear()
         for kind, name, urgent in b.brain.drain():
+            if kind == "led":                        # LED-Effekt der Firmware: ein Schreiben
+                e, r, g, bl, p, n = name.split()
+                self.robot.led_effekt(e, (int(r), int(g), int(bl)), float(p), int(n))
+                continue
             traum = TRAUM_ZU.get((kind, name))
             if traum is not None and traum not in self._traum:
                 self._traum.append(traum)                 # Erlebtes für die Traumblase im Ruhemodus (_rem_tick)

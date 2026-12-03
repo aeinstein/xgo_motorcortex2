@@ -87,7 +87,8 @@ Hinweis von dort: Die Höhenwelle der Aktionen 2, 5 und 6 geht laut Formel unter
 
 **Entscheidung des Nutzers 2026-12-03** (Vertrag in `ARBEITSPLAN.md`, Abschnitt „pet: Klopfen, Hebeschutz, Aktionen,
 LED-Effekte“): Klopfen und Hebeschutz im Strom ja, Akkuspannung nicht im Strom („Poll reicht“), Aktionen 7/8 ja,
-LED-Effekte in der Firmware ja; der Wellengenerator ist nicht entschieden.
+LED-Effekte in der Firmware ja; der Wellengenerator ist nicht entschieden. Geflasht am 2026-12-03 (9b15400a), Pi-Seite
+gebaut (F2 Klaps, F3 Hochheben, E6 LED-Effekte an; E4 Schütteln, E5 Hüpfen Standard aus), nur Unit-Tests.
 
 ## Bestand (2026-11-28)
 

@@ -470,7 +470,7 @@ function werkzeuge(): array
                                 'items' => ['type' => 'array', 'minItems' => 3,
                                             'items' => ['type' => 'array', 'items' => ['type' => 'number'], 'minItems' => 2, 'maxItems' => 2]]]],
                    ['punkte']), false],
-        'aktion' => ['fahren', 'Eingebaute Bewegungsfolge der Firmware abspielen (1..6). 3 und 4 fahren, 5 dreht: nur im Modus idle, '
+        'aktion' => ['fahren', 'Eingebaute Bewegungsfolge der Firmware abspielen (1..8; 7 Schütteln, 8 Freudenhüpfen im Stand). 3 und 4 fahren, 5 dreht: nur im Modus idle, '
             . 'xgonav prüft dabei die Bahn. Nur balancierend.',
             schema(['n' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 6]], ['n']), false],
     ];
@@ -929,14 +929,14 @@ function w_route(array $a): array
 function w_aktion(array $a): array
 {
     $n = (int)($a['n'] ?? 0);
-    if ($n < 1 || $n > 6) {
-        throw new Fehler('n: 1 .. 6.');
+    if ($n < 1 || $n > 8) {
+        throw new Fehler('n: 1 .. 8.');
     }
     if (!balanciert()) {
         throw new Fehler('Der Rider liegt.');
     }
-    if ($n >= 3 && $n <= 5) {
-        post('/action?n=' . $n);                             // Keepalive aus, Bahnprüfung bleibt
+    if (($n >= 3 && $n <= 5) || $n >= 7) {
+        post('/action?n=' . $n);                             // 3–5: Keepalive aus, Bahnprüfung bleibt; 7/8: Höhe danach neu
     } else {
         proc_schreiben('action', (string)$n);
     }

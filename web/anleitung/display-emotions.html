@@ -2202,6 +2202,18 @@ sleep mode → <code>aus</code>.</p>
 <td>petted: <code>cute</code>, symbol <code>herz</code>, purr (<code>schnurren</code>), trust + <code>kraul_trust</code> 0.01, counts as company, wakes from dozing; lockout 2 s</td>
 </tr>
 <tr>
+<td>knock on the head: knock counter of the firmware in the stream changed (<code>[pet] klaps</code>; only while the detector is armed = standing or lying still; ignored while an own sound plays; awake and lying; since 2026-12-03, unit tests only, firmware threshold 0.25 g and <code>klaps_hart_g</code> guessed)</td>
+<td>light: <code>cute</code>, symbol <code>herz</code>, <code>kichern</code>, trust + <code>klaps_trust</code> 0.01, LEDs pulse. Hard (≥ <code>klaps_hart_g</code> 0.8 g): <code>grievance</code>, <code>wimmern</code>, trust − <code>klaps_trust</code>, red LED flash. Lockout 1 s</td>
+</tr>
+<tr>
+<td>lifted: lift guard of the firmware active (stream, <code>[pet] hochheben</code>; since 2026-12-03, unit tests only)</td>
+<td><code>surprised</code> + <code>quiek</code>; back on the floor <code>seufzen</code>, with <code>[pet] schuetteln</code> (default off) firmware action 7 (shake)</td>
+</tr>
+<tr>
+<td>joy outburst with <code>[pet] huepfen</code> (default off)</td>
+<td>firmware action 8 (joy hop) instead of wiggling; floor geometry ignored for 1.5 s</td>
+</tr>
+<tr>
 <td>standing still, brightness from ≥ <code>zu_hell</code> 60 to ≤ <code>zu_dunkel</code> 15 between two samples (4 Hz) (<code>zuhalten</code>; since 2026-12-03, unit tests only)</td>
 <td>eyes covered: <code>doubt</code> + <code>frage</code>, <code>horch</code>; bright again within <code>zu_s</code> 6 s: <code>laugh</code>, <code>kichern</code>, trust + 0.01. Fear of the dark waits meanwhile; lockout 10 s</td>
 </tr>

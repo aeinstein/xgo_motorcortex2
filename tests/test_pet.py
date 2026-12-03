@@ -1773,7 +1773,7 @@ def test_symbol_zum_ausdruck():
     b._flush(1.0)
     assert b.drain() == [("emotion", "doubt", True), ("symbol", "frage 1.8", False),
                          ("emotion", "surprised", True), ("symbol", "ruf 1.2", False), ("sound", "quiek", True),
-                         ("emotion", "cute", True)]
+                         ("emotion", "cute", True), ("led", "puls 0 225 210 0.60 3", False)]
     b = brain(symbole=False)
     b._react(1.0, "doubt", None, urgent=True)
     b._flush(1.0)
@@ -1888,6 +1888,55 @@ def test_kraulen_per_taste():
     assert b._dozing
     b.update(Sense(t=t, gekrault=True))
     assert not b._dozing and b.det_hz == b.cfg.active_hz
+
+
+def test_klaps_leicht_und_hart():
+    """Klopfzähler der Firmware: leicht freut ihn (Vertrauen +, LEDs pulsen), hart beleidigt (Vertrauen −, Blitz)."""
+    b = brain(gestures=False)
+    t, _, _ = run(b, 0.0, 2.0)
+    v0 = b.trust
+    b.update(Sense(t=t, klaps=0.4))
+    evs = b.drain()
+    assert ("emotion", "cute", True) in evs and ("sound", "kichern", True) in evs and ("symbol", "herz 2.0", False) in evs
+    assert ("led", "puls 0 225 210 0.60 3", False) in evs
+    assert b.trust == pytest.approx(v0 + b.cfg.klaps_trust) and b.n_klaps == 1
+    b.update(Sense(t=t + 0.5, klaps=0.4))                              # Sperre 1 s
+    assert b.n_klaps == 1
+    b.update(Sense(t=t + 2.0, klaps=b.cfg.klaps_hart_g))
+    evs = b.drain()
+    assert ("emotion", "grievance", True) in evs and ("sound", "wimmern", True) in evs
+    assert ("led", "blitz 255 40 30 0.40 2", False) in evs
+    assert b.trust == pytest.approx(v0) and b.n_klaps_hart == 1
+    b = brain(gestures=False, klaps=False, led_effekte=False)
+    t, _, _ = run(b, 0.0, 2.0)
+    b.update(Sense(t=t, klaps=0.4))
+    assert b.n_klaps == 0 and not [e for e in b.drain() if e[0] == "led"]
+
+
+def test_hochheben_und_schuetteln():
+    """Hebeschutz greift: quiekt überrascht; wieder am Boden seufzt er, mit schuetteln will er Aktion 7."""
+    for schuetteln in (False, True):
+        b = brain(schuetteln=schuetteln)
+        t, _, _ = run(b, 0.0, 2.0)
+        b.update(Sense(t=t, gehoben=True))
+        evs = b.drain()
+        assert ("emotion", "surprised", True) in evs and ("sound", "quiek", True) in evs and b.n_gehoben == 1
+        b.update(Sense(t=t + 0.1, gehoben=True))
+        assert not [e for e in b.drain() if e[0] == "sound"] and b.want_geste is None
+        b.update(Sense(t=t + 1.0, gehoben=False))
+        assert ("sound", "seufzen", True) in b.drain()
+        assert b.want_geste == (7 if schuetteln else None)
+
+
+def test_led_glimmt_beim_doesen():
+    b = brain(gestures=False)
+    t, _, _ = run(b, 0.0, b.cfg.doze_s + 2.0)
+    assert b._dozing
+    b.update(Sense(t=t))
+    assert b._led_doest
+    b.update(Sense(t=t + 0.1, gekrault=True))
+    b._flush(t + 0.1)
+    assert ("led", "aus 0 225 210 4.00 0", False) in b.drain()
 
 
 def test_kurzdetector_nur_allein_und_kurz():

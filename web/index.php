@@ -673,6 +673,7 @@ input.vertrauen{width:4.5em}
     <div class="unter">Aktionen</div>
     <div class="knoepfe">
       <?php for ($i = 1; $i <= 6; $i++): ?><button onclick="befehl('action', {n: <?= $i ?>})"<?= $i >= 3 && $i <= 5 ? ' title="Fährt bzw. dreht selbst: nur im Modus idle, braucht Platz"' : '' ?>><?= $i ?></button><?php endfor; ?>
+      <button onclick="befehl('action', {n: 7})" title="Schütteln (Aktion 7): nur im Stand, Modus idle oder Hand">7</button><button onclick="befehl('action', {n: 8})" title="Freudenhüpfen (Aktion 8): nur im Stand, Modus idle oder Hand">8</button>
     </div>
     <div class="unter">LEDs</div>
     <div class="ledzeile">
@@ -880,6 +881,8 @@ const EN = {
   'Tempo aller Fahr- und Drehbefehle in allen Modi, bis zum Neustart von xgonav': 'Speed of all drive and turn commands in all modes, until xgonav restarts',
   'Fahren': 'Drive', 'vor': 'forward', 'links': 'left', 'rechts': 'right', 'zurück': 'back', 'Tempo': 'Speed', 'Pfeiltasten/WASD': 'Arrow keys/WASD',
   'Aktion 255': 'Action 255', 'Aufstehen': 'Stand up',
+  'Schütteln (Aktion 7): nur im Stand, Modus idle oder Hand': 'Shake (action 7): standing only, mode idle or manual',
+  'Freudenhüpfen (Aktion 8): nur im Stand, Modus idle oder Hand': 'Joy hop (action 8): standing only, mode idle or manual',
   'Absetzen (Aktion 254, Not-Stopp)': 'Sit down (action 254, emergency stop)',
   'Aufspringen (Aktion 253, !standup): Rider muss stehen und Platz haben': 'Jump up (action 253, !standup): Rider must be upright and have room',
   'Aufstehen (Aktion 255): balanciert los, sobald er aufrecht steht': 'Stand up (action 255): starts balancing once it is upright',

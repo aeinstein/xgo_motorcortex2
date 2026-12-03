@@ -273,6 +273,12 @@
        "hilfe": "LED-Helligkeit (Firmware-Patch 06-leds, n/256, settings/led_brightness). Das Web speichert sie in led_file, rc.local setzt sie beim Booten. Beim Start blitzt xgonav led_start_s lang mit 255 (Zeichen „läuft“), danach wieder der gespeicherte Wert; 0 = ohne Blitz, nur setzen."
       },
       {
+       "key": "akku_mv_s",
+       "typ": "float",
+       "default": 30.0,
+       "hilfe": "Akkuspannung (Register 0x1d) so oft lesen, eine Anfrage an den ESP32; 0 = nie"
+      },
+      {
        "key": "led_default",
        "typ": "int",
        "default": 20,
@@ -3954,6 +3960,48 @@
        "typ": "float",
        "default": 8.0,
        "hilfe": ""
+      },
+      {
+       "key": "klaps",
+       "typ": "bool",
+       "default": true,
+       "hilfe": "Klaps auf den Kopf (Klopfzähler der Firmware im Strom, nur im ruhigen Stand oder Liegen): leicht freut ihn (Vertrauen + klaps_trust), ab klaps_hart_g ist er beleidigt (Vertrauen − klaps_trust). Schwelle geschätzt, bis die Klopfmessung am Rider gelaufen ist. Während eines eigenen Tons zählt kein Klopfen (Lautsprecher)."
+      },
+      {
+       "key": "klaps_hart_g",
+       "typ": "float",
+       "default": 0.8,
+       "hilfe": ""
+      },
+      {
+       "key": "klaps_trust",
+       "typ": "float",
+       "default": 0.01,
+       "hilfe": ""
+      },
+      {
+       "key": "hochheben",
+       "typ": "bool",
+       "default": true,
+       "hilfe": "Hebeschutz greift: quiekt mit großen Augen, beim Absetzen seufzt er"
+      },
+      {
+       "key": "led_effekte",
+       "typ": "bool",
+       "default": true,
+       "hilfe": "LED-Effekte der Firmware zu Ereignissen (ein Schreiben je Ereignis): Puls bei Freude, Glimmen beim Dösen, Blitz bei einem harten Klaps. Liegend zeigt die Firmware Amber, beim Fahren Grün (Effekt unsichtbar)."
+      },
+      {
+       "key": "schuetteln",
+       "typ": "bool",
+       "default": false,
+       "hilfe": "Gesten der Firmware (bewegen den Körper, erst nach einem Test mit Beobachtung einschalten; nie gelaufen): Aktion 7 nach dem Absetzen aus der Hand und nach einem Schreck"
+      },
+      {
+       "key": "huepfen",
+       "typ": "bool",
+       "default": false,
+       "hilfe": "Aktion 8 beim Freudenausbruch (statt Wackeln)"
       },
       {
        "key": "strecken",

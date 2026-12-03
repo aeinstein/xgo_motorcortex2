@@ -47,6 +47,10 @@ FW_ACTIONS: dict[int, tuple[tuple[tuple[int, int, int], ...], int]] = {
     4: (((0, 176, 208), (14, 176, 48), (28, 96, 208), (44, 96, 48)), 60),
     5: (((0, 128, 32), (46, 128, 208)), 100),
 }
+# Gesten der Firmware im Stand (05-actions, caps bit7): Nummer -> Dauer s (mit Reserve). Sie fahren nicht, stellen
+# aber Roll bzw. Höhe selbst; am Ende setzt die Firmware Höhe 144 und Roll 128, der Pi schreibt seine Höhe neu.
+FW_GESTEN: dict[int, float] = {7: 1.5, 8: 1.0}     # 7 Schütteln (~1,2 s), 8 Freudenhüpfen (~0,7 s)
+LED_EFFEKTE = {"aus": 0, "puls": 1, "glimmen": 2, "lauf": 3, "blitz": 4}   # Register 0x13 (06-leds)
 FW_TICK_FAST = 0.75          # kürzester Takt als Anteil von action_tick_s (333 gegen 260 Hz, mit Reserve)
 FW_ACTION_AHEAD_S = 0.3      # so weit voraus prüft die App die Abschnitte einer Aktion
 FW_ACTION_RESERVE_S = 0.3    # Keepalive bleibt so lange über das gerechnete Ende hinaus aus
@@ -135,6 +139,14 @@ class RobotState:
     buttons: int = 0
     t: float = 0.0
     mode: int | None = None    # Wert aus /proc/XGORider/state (1 = balanciert, FW_ZUSTAND)
+    # Aus dem Strom (33 Byte, Firmware-Patch 02-pi-interface, /proc/XGORider/koerper); None = Firmware ohne
+    klopf_n: int | None = None     # Klopfzähler der Firmware (u8, läuft über)
+    klopf_g: float = 0.0           # Stärke des letzten Klopfens (g über dem Ruhemittel)
+    klopf_scharf: bool = False     # Klopfdetektor scharf (steht ruhig, kein Fahrbefehl, keine Aktion)
+    gehoben: bool = False          # Hebeschutz greift gerade
+    heben_n: int | None = None     # Auslösungen des Hebeschutzes mod 128
+    led_effekt: bool = False       # LED-Effekt der Firmware läuft
+    akku_mv: int | None = None     # Akkuspannung (Register 0x1d, alle akku_mv_s gelesen); None = unbekannt
 
     @property
     def lage(self) -> str | None:
@@ -184,6 +196,9 @@ class Robot:
         # _send nichts; nach action_abort bis zum Ende in jedem Durchlauf Stillstand.
         self._act: tuple[int, float, float] | None = None
         self._act_abort = False
+        self._geste: tuple[int, float] | None = None   # laufende Geste der Firmware (FW_GESTEN): (n, Ende)
+        self._led_effekt_fehlt = False
+        self._akku_next = 0.0
         self._act_lock = threading.Lock()       # Start der Aktion gegen einen gerade laufenden Keepalive
         # Fahrrahmen (fahrrahmen.py): _setup schaltet ihn ein, wenn Treiber und Firmware ihn kennen. _gen_v/_gen_w
         # rechnen den Sollwert der Firmware nach (m/s bzw. °/s); _cur ist dann deren Sollwert, normiert.
@@ -458,9 +473,57 @@ class Robot:
         self._write("action", 253)
         return True
 
+    def geste(self, n: int) -> bool:
+        """Geste der Firmware im Stand starten (FW_GESTEN: 7 Schütteln, 8 Freudenhüpfen). Nur balancierend, ohne
+        laufende Aktion und nur mit der Firmware, die den 33-Byte-Strom schickt (gleicher Stand wie caps bit7).
+        Solange sie läuft, schreiben set_roll und set_height nichts; danach schreibt _geste_tick die Höhe neu."""
+        if (n not in FW_GESTEN or not self.state.balancing or self._act is not None or self._geste is not None
+                or self.state.klopf_n is None):
+            return False
+        self._write("action", n)
+        self._geste = (n, time.monotonic() + FW_GESTEN[n])
+        log.info("Geste %d der Firmware (%.1f s)", n, FW_GESTEN[n])
+        return True
+
+    def _geste_tick(self, now: float) -> None:
+        g = self._geste
+        if g is None or now < g[1]:
+            return
+        self._geste = None
+        self._roll_cmd = 0                       # die Firmware hat Roll auf 128 gestellt
+        if self.state.balancing:
+            try:
+                self._hoehe_neu()
+            except OSError as e:
+                log.warning("Höhe nach Geste %d nicht neu geschrieben: %s", g[0], e)
+
+    def _hoehe_neu(self) -> None:
+        """Eigenen Höhen-Sollwert noch einmal schreiben (die Firmware steht nach einer Geste auf 144)."""
+        with self._height_lock:
+            mm, self._height_cmd_mm = self._height_cmd_mm, None
+        if mm is not None:
+            self.set_height(mm)
+
+    def led_effekt(self, effekt: str | int, rgb: tuple[int, int, int] = (0, 0, 0), periode_s: float = 1.0,
+                   wdh: int = 0, maske: int = 0) -> bool:
+        """LED-Effekt der Firmware (Register 0x13, /proc/XGORider/led_effekt): aus, puls, glimmen, lauf, blitz;
+        wdh in Perioden (0 = bis „aus“), maske bit0–3 (0 = alle). Ein Schreiben je Ereignis, die Firmware animiert.
+        False: Treiber ohne den Eintrag."""
+        e = LED_EFFEKTE[effekt] if isinstance(effekt, str) else int(effekt)
+        p = int(max(1, min(255, round(periode_s * 100))))
+        try:
+            self._write("led_effekt", "%d %d %d %d %d %d %d" % (e, *(max(0, min(255, int(x))) for x in rgb), p,
+                                                              max(0, min(255, int(wdh))), maske & 15))
+            return True
+        except OSError as err:
+            if not self._led_effekt_fehlt:
+                self._led_effekt_fehlt = True
+                log.info("LED-Effekte: Treiber ohne led_effekt (%s)", err)
+            return False
+
     def set_roll(self, deg: float) -> None:
         """Rollwinkel (Grad, −20..20); nicht während eines Nivellier-Impulses, der setzt ihn selbst."""
-        if self._level_on_t is None and self.state.balancing:
+        if self._level_on_t is None and self.state.balancing and self._geste is None:
             self._roll_cmd = int(round(max(-20.0, min(20.0, deg))))
             self._write("roll", self._roll_cmd)
 
@@ -470,6 +533,8 @@ class Robot:
         span = self.cfg.height_max_mm - self.cfg.height_min_mm
         limit_mm = self.cfg.height_min_mm + span * min(self.cfg.height_limit_u8, 255) / 255
         mm = max(self.cfg.height_min_mm, min(limit_mm, mm))
+        if self._geste is not None:
+            return                              # Geste der Firmware stellt die Höhe selbst
         with self._height_lock:
             if self._height_cmd_mm is not None and abs(mm - self._height_cmd_mm) < 1.0:
                 return
@@ -523,6 +588,7 @@ class Robot:
                 self._height_tick()
                 self._level_tick(time.monotonic())
                 self._action_tick(time.monotonic())
+                self._geste_tick(time.monotonic())
                 continue
             now = time.monotonic()
             with self._lock:
@@ -540,6 +606,7 @@ class Robot:
                 if self.vel and now - self._limits_t >= self.cfg.vel_limits_s:
                     self._write_limits(now)
                 self._vel_nachpruefen(now)
+                self._geste_tick(now)
                 next_poll = now + 0.2
             if not self.state.balancing:
                 target = (0.0, 0.0)
@@ -1049,8 +1116,54 @@ class ProcRobot(Robot):
             self.state.balancing = bal
         self.state.battery = self._read_int("battery")
         self.state.buttons = self._read_int("buttons") or 0
+        self._poll_koerper()
+        self._poll_akku()
         self._poll_height()
         self.state.t = time.monotonic()
+
+    def _poll_koerper(self) -> None:
+        """Klopfen und Hebeschutz aus dem Strom (/proc/XGORider/koerper: seq t_ns klopf_n stärke heben flags
+        spitze; leer mit alter Firmware). Der Treiber hält die neueste Probe, das Lesen fragt den ESP32 nicht."""
+        text = self._read_text("koerper")
+        if not text:
+            return
+        try:
+            _, _, n, staerke, heben, flags = (int(x) for x in text.split()[:6])
+        except ValueError:
+            return
+        st = self.state
+        if st.klopf_n is None:
+            log.info("Firmware meldet Klopfen und Hebeschutz im Strom")
+        gehoben = bool(heben & 0x80)
+        if gehoben != st.gehoben:
+            log.warning("Hebeschutz %s", "greift (hochgehoben)" if gehoben else "frei")
+        st.klopf_n, st.klopf_g = n, staerke / 100.0
+        st.gehoben, st.heben_n = gehoben, heben & 0x7F
+        st.klopf_scharf, st.led_effekt = bool(flags & 1), bool(flags & 2)
+
+    def _poll_akku(self) -> None:
+        """Akkuspannung alle akku_mv_s aus /proc/XGORider/akku (mV adc_roh prozent gültig). Das Lesen fragt den
+        ESP32 (bis 0,1 s), deshalb im eigenen Faden; nicht im Ruhemodus (dort fragt nichts den ESP32)."""
+        now = time.monotonic()
+        if self.cfg.akku_mv_s <= 0 or self.ruhe_tick_s or now < self._akku_next:
+            return
+        self._akku_next = now + self.cfg.akku_mv_s
+
+        def lesen() -> None:
+            teile = (self._read_text("akku") or "").split()
+            try:
+                self.state.akku_mv = int(teile[0]) if len(teile) >= 4 and int(teile[3]) else None
+            except ValueError:
+                self.state.akku_mv = None
+
+        threading.Thread(target=lesen, name="akku", daemon=True).start()
+
+    def _hoehe_neu(self) -> None:
+        """Nach einer Geste den Sollwert aus /proc neu schreiben: der gilt auch, wenn ihn das Web gesetzt hat."""
+        u = self._read_int("height")
+        with self._height_lock:
+            if u is not None:
+                self._write("height", u)
 
     def _lift_nach_sturz(self) -> None:
         """Nach einem Sturz einmal das Protokoll des Hebeschutzes lesen (Firmware-Patch 03-diagnostics, Treiber /proc/XGORider/lift)

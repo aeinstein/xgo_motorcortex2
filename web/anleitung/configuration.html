@@ -2205,6 +2205,12 @@
 <td>LED brightness n/256 stored by the web UI; <code>deploy/rc.local</code> writes it at boot</td>
 </tr>
 <tr>
+<td><code>akku_mv_s</code></td>
+<td>30</td>
+<td></td>
+<td>read the battery voltage (register 0x1d, <code>/proc/XGORider/akku</code>) this often in its own thread, one request to the ESP32; 0 = never; not in rest mode. <code>GET /status</code> <code>akku_mv</code></td>
+</tr>
+<tr>
 <td><code>led_default</code></td>
 <td>20</td>
 <td></td>
@@ -3028,6 +3034,26 @@ Sounds: <code>sound</code> true, <code>sound_dir</code> <code>/opt/xgonav/sounds
 <td><code>blick_vor_s</code></td>
 <td>0.2</td>
 <td>turning towards a sound starts this long after the gaze jumped</td>
+</tr>
+<tr>
+<td><code>klaps</code>, <code>klaps_hart_g</code>, <code>klaps_trust</code></td>
+<td>true, 0.8, 0.01</td>
+<td>knock on the head (firmware knock counter): light = joy, from <code>klaps_hart_g</code> (g, guessed) offended; trust per knock</td>
+</tr>
+<tr>
+<td><code>hochheben</code></td>
+<td>true</td>
+<td>lifted (lift guard active): squeak, sigh when back down</td>
+</tr>
+<tr>
+<td><code>led_effekte</code></td>
+<td>true</td>
+<td>firmware LED effects on events (pulse on joy, glow while dozing, flash on a hard knock); one write per event</td>
+</tr>
+<tr>
+<td><code>schuetteln</code>, <code>huepfen</code></td>
+<td>false, false</td>
+<td>firmware gestures 7 (shake after being put down) and 8 (joy hop at the joy outburst); move the body, never run: enable only after a watched test</td>
 </tr>
 <tr>
 <td><code>kraul_taste</code>, <code>kraul_max_s</code>, <code>kraul_trust</code></td>

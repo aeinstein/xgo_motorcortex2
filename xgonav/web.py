@@ -208,7 +208,7 @@ def serve(app: App, host: str, port: int, fps: int, render_cpus=None) -> Threadi
                     # ohne Bildverarbeitung gibt es keine neuen Snapshots: Roboterwerte live
                     st = app.robot.state
                     body.update({"cmd": {"v": round(app.robot.command[0], 3), "w": round(app.robot.command[1], 3)},
-                                 "battery": st.battery, "balancing": st.balancing, "state": st.mode, "yaw_imu": app.kurs_deg(),
+                                 "battery": st.battery, "akku_mv": st.akku_mv, "balancing": st.balancing, "state": st.mode, "yaw_imu": app.kurs_deg(),
                                  "height_mm": app.robot.height_mm,
                                  "tracks": [], "free": [], "ttc": None})
                 # Kamerahöhe für den Regler, nur zur Anfragezeit gerechnet: robot.height_mm kennt anders als
@@ -298,11 +298,15 @@ def serve(app: App, host: str, port: int, fps: int, render_cpus=None) -> Threadi
             if u.path == "/action":
                 # Fahr-Aktionen der Firmware (3, 4, 5): Keepalive aus, Bahnprüfung bleibt (App.fw_action)
                 try:
-                    app.fw_action(int(q.get("n", [""])[0]))
+                    n_akt = int(q.get("n", [""])[0])
+                    if n_akt in (7, 8):               # Gesten im Stand (App.fw_geste)
+                        app.fw_geste(n_akt)
+                    else:
+                        app.fw_action(n_akt)
                 except ModeNotAllowed as e:
                     return self._send(409, json.dumps({"error": str(e)}).encode())
                 except (KeyError, ValueError):
-                    return self._send(400, b'{"error":"Aktion ungueltig (3, 4, 5)"}')
+                    return self._send(400, b'{"error":"Aktion ungueltig (3, 4, 5, 7, 8)"}')
                 return self._send(200, b'{"ok":true}')
             if u.path == "/floornet":
                 try:

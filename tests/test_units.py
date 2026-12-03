@@ -3882,6 +3882,56 @@ def test_ruhe_mode():
 
 
 # ---------------------------------------------------------------- Weboberfläche: Einstellungen
+def test_robot_geste_und_led_effekt():
+    """Geste der Firmware (7/8): nur mit dem 33-Byte-Strom und balancierend; Roll und Höhe schreibt währenddessen
+    niemand, danach die Höhe neu. LED-Effekt: eine Zeile mit 7 Zahlen."""
+    from xgonav import robot as rb
+    r = SimRobot(Config.neutral().robot)
+    try:
+        r.set_height(100.0)
+        assert not r.geste(7)                                  # Firmware ohne Strom-Erweiterung
+        r.state.klopf_n = 0
+        assert not r.geste(9) and r.geste(7) and not r.geste(8)
+        n = len(r.writes)
+        r.set_roll(5.0)
+        r.set_height(110.0)
+        assert len(r.writes) == n and r.writes[-1][1:] == ("action", 7)
+        r._geste = (7, time.monotonic() - 0.1)
+        r._geste_tick(time.monotonic())
+        assert r._geste is None and r.writes[-1][1] == "height"
+        assert r.led_effekt("puls", (1, 2, 300), 0.6, 3)
+        assert r.writes[-1][1:] == ("led_effekt", "1 1 2 255 60 3 0")
+        assert rb.LED_EFFEKTE["blitz"] == 4
+    finally:
+        r.close()
+
+
+def test_procrobot_koerper_und_akku(tmp_path):
+    """/proc koerper: Klopfzähler, Stärke, Hebeschutz (bit7), Flags; akku: mV nur, wenn gültig."""
+    import dataclasses
+    from xgonav.robot import ProcRobot
+    for name, text in (("koerper", "17 123456 3 45 130 3 12"), ("akku", "7412 2950 63 1"), ("height", ""),
+                       ("state", "1"), ("yaw", "0"), ("battery", "90"), ("buttons", "0")):
+        (tmp_path / name).write_text(text)
+    r = ProcRobot(dataclasses.replace(Config.neutral().robot, proc_dir=str(tmp_path)))
+    try:
+        r._poll_koerper()
+        st = r.state
+        assert (st.klopf_n, st.klopf_g, st.gehoben, st.heben_n, st.klopf_scharf, st.led_effekt) == (3, 0.45, True, 2, True, True)
+        r._akku_next = 0.0
+        r._poll_akku()
+        for _ in range(100):
+            if st.akku_mv is not None:
+                break
+            time.sleep(0.01)
+        assert st.akku_mv == 7412
+        (tmp_path / "koerper").write_text("")                  # alte Firmware: leer, Werte bleiben
+        r._poll_koerper()
+        assert st.klopf_n == 3
+    finally:
+        r.close()
+
+
 def test_config_schema_aktuell():
     """web/config-schema.json passt zu xgonav/config.py (sonst: python tools/config_schema.py)."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
@@ -4794,3 +4844,18 @@ def test_bildpose_kurs_zur_bildzeit():
     assert a._bildpose() == (1.0, 2.0, 0.5)
     a.gridmap = None
     assert a._bildpose() is None
+
+
+def test_klopf_mitschnitt_nur_neue_proben(tmp_path):
+    """tools/klopf_mitschnitt.py: hängt nur Proben mit neuerem Zeitstempel an, Marken als Kommentarzeilen."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+    import klopf_mitschnitt as km
+    quelle, ziel = tmp_path / "koerper_log", tmp_path / "klopf.txt"
+    quelle.write_text("1 100 0 0 0 1 3\n2 200 0 0 0 1 4\n")
+    assert km.aufnahme(str(ziel), str(quelle), takt_s=0.01, dauer_s=0.05) == 2
+    quelle.write_text("2 200 0 0 0 1 4\n3 300 1 40 0 1 40\n")
+    km.marke(str(ziel), "leichter Klaps")
+    assert km.aufnahme(str(ziel), str(quelle), takt_s=0.01, dauer_s=0.05) == 2    # neuer Lauf kennt den alten Stand nicht
+    daten = [z for z in ziel.read_text().splitlines() if not z.startswith("#")]
+    assert daten[:2] == ["1 100 0 0 0 1 3", "2 200 0 0 0 1 4"] and daten[-1] == "3 300 1 40 0 1 40"
+    assert any(z.endswith("leichter Klaps") for z in ziel.read_text().splitlines())
