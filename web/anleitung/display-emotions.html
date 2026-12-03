@@ -1823,7 +1823,7 @@ send text lines, nothing is pre-rendered for it. On the Rider since 2026-11-28, 
 <tbody>
 <tr>
 <td>Source</td>
-<td><code>st7789/project/riderpi/src/augen.c</code> (raster), <code>augen_ausdruck.c</code> (the 16 expressions, ported line by line), <code>augen_leben.c</code> (autonomous layer, commands), <code>augen.h</code> (ABI 1)</td>
+<td><code>st7789/project/riderpi/src/augen.c</code> (raster), <code>augen_ausdruck.c</code> (the 16 expressions, ported line by line), <code>augen_leben.c</code> (autonomous layer, commands), <code>augen.h</code> (ABI 2)</td>
 </tr>
 <tr>
 <td>Input</td>
@@ -1831,7 +1831,7 @@ send text lines, nothing is pre-rendered for it. On the Rider since 2026-11-28, 
 </tr>
 <tr>
 <td>Names</td>
-<td><code>/tmp/lcd0.augen.namen</code>: expressions the daemon knows (<code>emotion.sh</code> uses the generator only for these)</td>
+<td><code>/tmp/lcd0.augen.namen</code>: expressions the daemon knows (<code>emotion.sh</code> uses the generator only for these); <code>/tmp/lcd0.augen.symbole</code>: symbols</td>
 </tr>
 <tr>
 <td>Raster</td>
@@ -1907,8 +1907,26 @@ send text lines, nothing is pre-rendered for it. On the Rider since 2026-11-28, 
 <td><code>abbrechen</code></td>
 <td>end the running expression</td>
 </tr>
+<tr>
+<td><code>gross S</code></td>
+<td>eye size 0.7..1.3 (τ 0.1 s)</td>
+</tr>
+<tr>
+<td><code>traeg X Y</code></td>
+<td>kick −1..1 for a damped spring (3 Hz, damping 0.35, 12 px at 1): the eyes slosh and settle within ~0.5 s</td>
+</tr>
+<tr>
+<td><code>symbol NAME [S] [blase]</code></td>
+<td>symbol above the right eye for S s (default 1.5, 0.3..30): <code>frage</code>, <code>ruf</code>, <code>zzz</code>, <code>note</code>, <code>tropfen</code>, <code>akku</code>, <code>herz</code>; pops in 0.12 s, fades 0.25 s, <code>zzz</code>/<code>note</code> drift up; <code>blase</code> draws a thought bubble around it; <code>symbol aus</code> removes it. Eye colour (one colour table), not tilted with the eyes; also over an expression without living eyes</td>
+</tr>
+<tr>
+<td><code>sprich S [HZ]</code></td>
+<td>for S s the eye height pulses 7 % at HZ (default 5, 1..12): own voice</td>
+</tr>
 </tbody>
 </table>
+<p>Since 2026-12-03 (ABI 2): <code>gross</code>, <code>traeg</code>, <code>symbol</code>, <code>sprich</code>, and squinting below 0.25 m (vergence up to 1.8×). Symbols have no
+counterpart in <code>tools/eyes.py</code> (no expression uses them). Tested on kimmy (<code>tests/test_augen.py</code>), not yet seen on the Rider.</p>
 <p>Always on: microsaccades every 1–3 s (≤ 1.4 px).</p>
 <p>pet with the generator: <code>PetBrain.augen_ziel</code> = (x, y, lid, distance, rate) per control step, <code>lcd.py</code> sends only
 changes (≤ 24 lines/s). x stepless from the bearing (no hysteresis); y: standing person with head above the image
@@ -1916,6 +1934,48 @@ changes (≤ 24 lines/s). x stepless from the bearing (no hysteresis); y: standi
 (<code>eyes_fix_lid</code> / 4) and when dozing or lying (rate 6/min), 1 in <code>nap</code>/set down (rate 0), <code>lugen</code> opens over
 <code>eyes_open_s</code>; awake rate 15/min. Person colour (<code>gruss.json</code> <code>augen</code>) as <code>farbe NAME</code>. Leaving pet, Wi-Fi setup,
 sleep mode → <code>aus</code>.</p>
+<p>pet, eye extras since 2026-12-03 (<code>[pet] symbole</code>, <code>augen_gross</code>, <code>augen_traeg</code>, <code>stimmungsfarbe</code>, <code>blick_vor_s</code>, <code>traum</code>; unit tests only):</p>
+<table>
+<thead>
+<tr>
+<th>Extra</th>
+<th>Rule</th>
+<th>Cost on the Pi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Symbols</td>
+<td><code>doubt</code> → <code>frage</code> 1.8 s, <code>surprised</code>/<code>vertigo</code> → <code>ruf</code>, dozing → <code>zzz</code> 4 s, hungry (begging, rumbling) → <code>akku</code> 3 s, stuck on a planned path → <code>tropfen</code>, dum-di-dum → <code>note</code></td>
+<td>one line per event</td>
+</tr>
+<tr>
+<td>Size</td>
+<td>1 + 0.12 × joy − 0.18 × fright, + 0.08 with an animal in view, + 0.08 below brightness 40, − 0.05 above 190; 0.8..1.25 in steps of 0.02</td>
+<td>one line per change</td>
+</tr>
+<tr>
+<td>Slosh</td>
+<td>speed change &gt; 0.12 m/s or yaw-rate change &gt; 0.6 rad/s against a 0.3 s mean (wheel odometry only): <code>traeg</code>, against the acceleration (braking = down, left turn starting = left in the image), ≤ 1 per 0.4 s</td>
+<td>a few floats per control step</td>
+</tr>
+<tr>
+<td>Mood colour</td>
+<td>without a person's colour: towards blue below mood 0.5 (up to 60 %), towards white with fright (up to 50 %), sent as <code>RRGGBB</code> in 5 % steps; at rest exactly turquoise</td>
+<td>one line per step change</td>
+</tr>
+<tr>
+<td>Gaze leads</td>
+<td>turning towards a sound starts <code>blick_vor_s</code> 0.2 s after the gaze jumped</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Dream</td>
+<td>REM phase in sleep mode: with 50 % per <code>rem</code> round a thought bubble with something from the day (<code>herz</code> after <code>like</code>/<code>cute</code>, <code>note</code>, <code>ruf</code>, <code>akku</code>; last 6)</td>
+<td>one line per ~6 s in the phase</td>
+</tr>
+</tbody>
+</table>
 <table>
 <thead>
 <tr>
@@ -2132,6 +2192,46 @@ sleep mode → <code>aus</code>.</p>
 <tr>
 <td>person &lt; 1.5 m</td>
 <td><code>cute</code>, trill, wiggle</td>
+</tr>
+<tr>
+<td>button D short, alone, released within <code>kraul_max_s</code> 1 s (<code>kraul_taste</code>; awake and lying; since 2026-12-03, unit tests only)</td>
+<td>petted: <code>cute</code>, symbol <code>herz</code>, purr (<code>schnurren</code>), trust + <code>kraul_trust</code> 0.01, counts as company, wakes from dozing; lockout 2 s</td>
+</tr>
+<tr>
+<td>standing still, brightness from ≥ <code>zu_hell</code> 60 to ≤ <code>zu_dunkel</code> 15 between two samples (4 Hz) (<code>zuhalten</code>; since 2026-12-03, unit tests only)</td>
+<td>eyes covered: <code>doubt</code> + <code>frage</code>, <code>horch</code>; bright again within <code>zu_s</code> 6 s: <code>laugh</code>, <code>kichern</code>, trust + 0.01. Fear of the dark waits meanwhile; lockout 10 s</td>
+</tr>
+<tr>
+<td><code>sports ball</code> or <code>teddy bear</code> in view, no animal or person (<code>spielzeug</code>; since 2026-12-03, unit tests only)</td>
+<td><code>cute</code>, <code>quiek</code>, gaze follows, eyes larger; no approach (nudging is an open user decision); repeat <code>animal_repeat_s</code></td>
+</tr>
+<tr>
+<td>person &lt; 3 m and cat in view at once (<code>eifersucht</code>, every <code>eifersucht_repeat_s</code> 120 s)</td>
+<td>jealous: <code>grievance</code>, <code>wimmern</code></td>
+</tr>
+<tr>
+<td>awake, alone, no task, mood ≥ 0.5, on average every <code>summen_s</code> 240 s / (0.5 + <code>gespraechig</code>)</td>
+<td>hums (<code>summen</code>, gain 0.3), symbol <code>note</code></td>
+</tr>
+<tr>
+<td>awake, alone, on average every <code>hicks_s</code> 1800 s</td>
+<td>hiccups: 3–5 × <code>hicks</code> 1.2–2 s apart, eyes blink each time</td>
+</tr>
+<tr>
+<td>after waking up, with <code>niesen_p</code> 0.2</td>
+<td>sneeze (<code>niesen</code>) 3–5 s later</td>
+</tr>
+<tr>
+<td>stood up by himself (faint, voice command „auf“), after <code>settle_s</code> (<code>strecken</code>; since 2026-12-03, unit tests only, moves the body: watch the first time)</td>
+<td>stretches for <code>strecken_s</code> 3 s: <code>strecken_mm</code> 15 mm higher (≤ <code>height_max_mm</code>) for 80 % of the time, leans left then right (<code>roll_deg</code>), eyes <code>aufwachen</code>, yawn; afterwards base height, roll 0 (levels at the next drive)</td>
+</tr>
+<tr>
+<td>awake, no target, task or motion for 2 s, <code>atmen_mm</code> &gt; 0 (default 0 = off; since 2026-12-03, unit tests only)</td>
+<td>breathing: height ± <code>atmen_mm</code> at <code>atmen_hz</code> 0.25 Hz × (1 + arousal), never below <code>duck_mm</code>. Leg servos step 0.3–0.5 mm per tick (firmware session 2026-12-03), smoothness not measured</td>
+</tr>
+<tr>
+<td>tone of voice (<a href="audio.html">audio.md</a>, since 2026-12-03, unit tests only): whistle / praise / scolding</td>
+<td>whistle: comes like the command „komm“ (lying: <code>doubt</code>); praise: <code>cute</code>, trill, wiggle, trust +; scolding: <code>shy</code>, whimper, ducks, trust −</td>
 </tr>
 <tr>
 <td>person &lt; ~0.5 m</td>

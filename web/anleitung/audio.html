@@ -1106,6 +1106,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#tone-of-voice-stimmetonfall-mode-pet" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tone of voice (stimme.tonfall, mode pet)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#babble-xgonavbabbelpy-mode-pet" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Babble (xgonav/babbel.py, mode pet)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#mixer-state-as-found-not-changed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1388,6 +1410,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#tone-of-voice-stimmetonfall-mode-pet" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tone of voice (stimme.tonfall, mode pet)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#babble-xgonavbabbelpy-mode-pet" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Babble (xgonav/babbel.py, mode pet)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#mixer-state-as-found-not-changed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1646,6 +1690,94 @@ Intercom with the browser (mode manual, 8 kHz mono both ways, <code>plughw:CARD=
 <tr>
 <td>Cost</td>
 <td>in <code>pet</code> the VAD runs on every block (a few comparisons, as while parroting); per utterance features + DTW against ≤ 5 × 3 templates in thread <code>stimme</code> (CM4 ≈ 2 ms each, ~30 ms total). Nothing in the frame loop</td>
+</tr>
+</tbody>
+</table>
+<h2 id="tone-of-voice-stimmetonfall-mode-pet">Tone of voice (<code>stimme.tonfall</code>, mode <code>pet</code>)<a class="headerlink" href="#tone-of-voice-stimmetonfall-mode-pet" title="Permanent link">&para;</a></h2>
+<p>Since 2026-12-03. Unit tests with synthetic tones only (C++ equal to numpy on kimmy); never heard on the Rider, all thresholds estimated.</p>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>When</td>
+<td>mode <code>pet</code>, <code>[stimme] ton</code>: the recorder listens all the time (also without a person in view and without command templates); one extra FFT pass per finished utterance in the thread <code>stimme</code></td>
+</tr>
+<tr>
+<td>Core</td>
+<td><code>st_kontur</code> (<code>stimmfast.cpp</code>, ABI 6) / <code>_PyKern.kontur</code>: per 10 ms frame pitch (autocorrelation, lag 40..228 = 400..70 Hz, shortest lag reaching 90 % of the maximum, 0 = unvoiced or quiet), energy, strongest spectral line from 312 Hz, its share of the energy in ±3 bins</td>
+</tr>
+<tr>
+<td>Whistle</td>
+<td>share ≥ <code>pfiff_anteil</code> 0.6 between <code>pfiff_lo</code> 900 and <code>pfiff_hi</code> 4000 Hz for ≥ <code>pfiff_s</code> 0.5 s, wandering ≤ <code>pfiff_st</code> 3 semitones → like the command „komm“</td>
+</tr>
+<tr>
+<td>Praise</td>
+<td>median pitch ≥ <code>lob_hz</code> 260 Hz, 10th–90th percentile ≥ <code>lob_st</code> 5 semitones, ≥ <code>lob_s</code> 0.6 s → <code>cute</code>, trill, wiggle, trust + <code>[pet] lob_trust</code> 0.02</td>
+</tr>
+<tr>
+<td>Scolding</td>
+<td>median ≤ <code>tadel_hz</code> 170 Hz, ≤ <code>tadel_s</code> 0.8 s, ≥ <code>tadel_laut</code> 1.8 × the usual loudness (running mean of utterance RMS) → <code>shy</code>, whimper, ducks 1.5 s, trust − <code>tadel_trust</code> 0.02</td>
+</tr>
+<tr>
+<td>Melody</td>
+<td>up to 12 semitone values relative to the median, kept by pet for the tone echo (<code>PetBrain.melodie</code>)</td>
+</tr>
+<tr>
+<td>Limits</td>
+<td>pitch above 400 Hz is not measured (children, squealing); a pure tone gives the autocorrelation subharmonics, so frames with a dominant line do not count as voice; after a recognised voice command pet ignores the tone for 3 s</td>
+</tr>
+<tr>
+<td>Status</td>
+<td><code>GET /status</code> → <code>stimme.ton</code> (last: <code>art</code>, <code>dauer</code>, <code>hz</code>, <code>laut</code>), <code>stimme.toene</code>; <code>pet.gelobt</code>, <code>getadelt</code>, <code>pfiffe</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="babble-xgonavbabbelpy-mode-pet">Babble (<code>xgonav/babbel.py</code>, mode <code>pet</code>)<a class="headerlink" href="#babble-xgonavbabbelpy-mode-pet" title="Permanent link">&para;</a></h2>
+<p>Since 2026-12-03. Unit tests only, never heard on the Rider.</p>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>What</td>
+<td>the sound <code>brabbeln</code> (joining in, person sitting on the floor) is generated per utterance instead of played from <code>pet_brabbeln_*.wav</code>; all other sounds stay files</td>
+</tr>
+<tr>
+<td>Synthesis</td>
+<td>additive: harmonics of the pitch up to 5 kHz (≤ 16), weighted by two formant resonances per vowel (a e i o u, 35 % diphthongs), 22.05 kHz mono; syllable 0.11–0.20 s × tempo, last one 1.4× longer, onset from 6 % below, vibrato</td>
+</tr>
+<tr>
+<td>Mood (<code>babbel.stimmung_von</code>, from the inner life)</td>
+<td>fright &gt; 0.4 <code>angst</code> (400 Hz, fast, vibrato 6 % at 9 Hz), energy &lt; 0.5 <code>muede</code> (235 Hz, 1.8× slower, falling), mood &lt; 0.4 <code>traurig</code> (255 Hz, slow, falling 7 semitones), joy &gt; 0.4 or mood &gt; 0.8 <code>froh</code> (430 Hz, fast, rising), else <code>neutral</code> (340 Hz), 30 % of those as <code>frage</code> (last syllable rises 6 semitones)</td>
+</tr>
+<tr>
+<td>Tone echo</td>
+<td>joining in within <code>[pet] echo_s</code> 8 s after an utterance with a measured melody (<code>[stimme] ton</code>): the syllables follow its contour (±9 semitones), syllable count from its length (2..6); <code>[pet] tonfall_echo</code></td>
+</tr>
+<tr>
+<td>Playback</td>
+<td>thread <code>babbel</code> in <code>emotion.Emotions</code>: synthesis, file <code>[emotion] babbel_datei</code> (<code>/dev/shm</code>, RAM), <code>aplay</code>; <code>klingt()</code> is true meanwhile (sound direction and voice recorder look away); a second request while one is being generated is dropped. <code>babbel_datei = ""</code>: files as before</td>
+</tr>
+<tr>
+<td>Eyes</td>
+<td><code>sprich S HZ</code> to the eye generator: the eyes pulse at the syllable rate</td>
+</tr>
+<tr>
+<td>Cost on the Pi</td>
+<td>per utterance one synthesis outside the control step: PC ~7 ms including the file, CM4 not measured (estimated 30–60 ms); numpy only, no C++ part</td>
+</tr>
+<tr>
+<td>Not built</td>
+<td>a permanently open ALSA output (PET-IDEEN B6): it must not hold the device (intercom uses <code>plughw:</code>); first check on the Rider whether the default device mixes</td>
 </tr>
 </tbody>
 </table>

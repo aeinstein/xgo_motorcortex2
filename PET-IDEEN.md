@@ -1,6 +1,6 @@
 # Ideen für einen lebensechteren Modus pet
 
-Stand 2026-11-28. Nutzerwunsch: Erweiterungen, die `pet` lebensechter machen, auch gewagte; Voraussetzungen
+Stand 2026-12-03 (Liste der Ideen vom 2026-11-28). Nutzerwunsch: Erweiterungen, die `pet` lebensechter machen, auch gewagte; Voraussetzungen
 aufschreiben; mehr Töne und Animationen; Augengenerator; Akkustand im Verhalten. ✦ = gewagt. In Klammern die
 Kosten am Pi (Rechenzeit hat Vorrang, CLAUDE.md).
 
@@ -20,15 +20,77 @@ Kosten am Pi (Rechenzeit hat Vorrang, CLAUDE.md).
   - Fremde (Gesicht gesehen, nicht erkannt) beginnen bei Vertrauen 0,1 und bekommen `doubt`
   - übersteht Moduswechsel und Neustart (`/var/lib/xgonav/gedaechtnis.json`)
   - Orte (D2) und Tageslauf (D3) offen.
+- Seit 2026-11-29 außerhalb dieser Liste: Schnarchen und REM-Phase im Ruhemodus (A9 ohne Blase, B5 zum Teil),
+  Laden erkennen und Wecken bei 90 % (H5), Sprachbefehle komm/stopp/platz/auf/heim/schlaf.
+- 2026-12-03, Nutzer: „mach soweit es geht“. Fünf Stufen, alle nur Unit-Tests (Augen auch auf kimmy gegen den
+  C-Code), am Rider nichts davon gesehen oder gehört (`docs/display-emotions.md`, `docs/audio.md`):
 
-Alles andere ist offen.
+  | Idee | Was gebaut ist | Abweichung von der Idee |
+  |---|---|---|
+  | A2 | unter 0,25 m schielen | verlegen werden nicht |
+  | A3 | Augengröße nach Licht, Freude, Schreck, Tier im Blick (`gross`) | keine Pupille (der Stil hat keine) |
+  | A4 | Schwappen beim Anfahren, Bremsen, Andrehen (`traeg`, Feder im Daemon) | aus der Radstrecke je Regelschritt, nicht aus dem IMU-Strom |
+  | A5 | beim Hindrehen zu einem Geräusch führt der Blick 0,2 s | nur dort, nicht vor jeder Drehung; kein Ausholen vor dem Anfahren |
+  | A6 | Symbole frage, ruf, zzz, note, tropfen, akku, herz über dem rechten Auge | in der Augenfarbe (eine Farbtabelle); keine Wangenröte |
+  | A7 | Tönung nach Stimmung (traurig bläulich, erschrocken blass) | nur ohne Personenfarbe |
+  | A9 | Traumblase in der REM-Phase mit einem Symbol des Tages | Symbole statt Bilder (Katze, Ball) |
+  | B1–B3 | Babbelsprache aus Formanten, Stimmung in der Stimme, Tonfall-Echo (`xgonav/babbel.py`) | numpy im eigenen Thread statt C; ersetzt nur `brabbeln` |
+  | B4 | Augen pulsieren im Silbentakt (`sprich`) | nur zur Babbelsprache |
+  | B5 | Töne schnurren, niesen, summen, hicks; Schluckauf mit Augenzucken | Körper zuckt nicht |
+  | C4 | Persönlichkeit `mut`, `gespraechig` | keine Drift über Wochen |
+  | C5 | Dunkelangst wartet mit einer vertrauten Person doppelt so lange | |
+  | E1 | Atmen im Stand (`atmen_mm`) | Standard aus: Servos rastern 0,3–0,5 mm, erst am Rider ansehen |
+  | E3 | Strecken nach dem Aufstehen von selbst | |
+  | F1 | Augen zuhalten: verwirrt, dann lachen | Probe nur mit 4 Hz |
+  | F4 | Lob und Tadel am Tonfall | Schwellen geschätzt; Grundton nur bis 400 Hz |
+  | F6 | Pfiff = komm | Klatschen nicht (zu kurz für den Mitschnitt) |
+  | F8 | Ball und Teddy: hinschauen, freuen | kein Anfahren, kein Anstupsen (Entscheidung offen) |
+  | F12 | Kraulen: Taste D kurz und allein | |
+  | G4 | Eifersucht bei Person und Katze | nur Ausdruck, kein Dazwischendrängeln |
+  | G5 | Tagebuch im Web (letzte 200 Ereignisse, nur RAM) | |
+  | H2/H6 | Akku-Symbol bei Hunger | zusätzlich zu `shy`, keine LEDs |
+  | H4 | ab hungrig keine Gesichtserkennung | |
+
+  Berichtigungen an dieser Liste: `stimmfast` gab den Grundtonverlauf vorher nicht heraus (B3, F4: neu `st_kontur`);
+  die Dunkelangst hängt in `app.py`, nicht in `pet.py`; H4 Teil 1 (Detektor langsamer) war schon gebaut; es sind
+  24 pet-Töne × 3, nicht 15.
+
+Offen bleibt:
+
+| Idee | Woran es hängt |
+|---|---|
+| A8 Augen-Stile, A10 Live-Augen und Editor im Web | nur Arbeit |
+| B6 dauerhafter ALSA-Ausgang | am Rider prüfen, ob das Standardgerät mischt (Gegensprechen nimmt `plughw:`) |
+| C3 Tätigkeitswahl nach Nutzwert, H3 Energiekosten | Nutzerentscheidung 2026-11-28: Triebe verschieben nur Schwellen |
+| D2 Orte, D3 Tageslauf, F13 Ankunft per WLAN, G1 Körbchen | bestätigte Pose über Sitzungen; G1 dazu Ladeplatte |
+| E2 Gewichtsverlagerung | jedes Rollbyte ≠ 128 schaltet „Roll halten“ ab; braucht einen Sollroll in der Firmware |
+| E4 Schütteln, E5 Hüpfen, E6 LED-Effekte, F2 Klaps, F3 Hochheben, Ladeflag | Firmware, siehe unten |
+| F7 Tanzen, F9 Blickkontakt, F10 Spiegel, F11 Laserpunkt, G3 Tricks | eigener größerer Bau |
+| G2 Streicheln per Touch | Hardware |
+
+**Antwort der Firmware-Sitzung 2026-12-03** (Vorschläge, kein Vertrag; nichts gebaut, nichts geflasht; in
+`ARBEITSPLAN.md` erst nach dem Ja des Nutzers):
+
+| Wunsch | Machbar | Vorschlag |
+|---|---|---|
+| Hebeschutz im Strom (F3) | ja, klein | Strom 28 → 34 Byte, caps bit6: Klopfzähler, Klopfstärke, Hebeschutz (greift + `trips`), Flags, Akku mV |
+| Klopfen (F2) | ja, mittel | Zähler + Stärke aus der Roh-Beschleunigung (333 Hz); Schwellen brauchen eine Messung am Rider |
+| Akkuspannung | ja, klein | mV im Strom, viel feiner als Prozent |
+| Ladeflag | nein | die Firmware liest keinen Lade-Eingang; Hardwarefrage |
+| LED-Effekte (E6) | ja, ~40 Zeilen | Register 0x13 (Effekt, Farbe, Periode, Wiederholungen, Maske); „LEDs sind Sache des Clients“ war Nutzerentscheidung |
+| Aktionen Schütteln (7), Freudenhüpfen (8) | ja, klein | Tabelle `kActions`; ungefahren |
+| Wippen, Atmen | ja, mittel | Wellengenerator Register 0x1c (Periode, Höhen- und Rollamplitude, Anzahl), nur im Stand |
+| Roll feiner als 1° | Protokoll 0,16°, Mechanik ~0,5° | genauer nur mit Sollroll für den Roll-Regler |
+| Touch-Pin (G2) | unklar | GPIO 2, 15, 32 in der Firmware frei; ob erreichbar, zeigt nur die Platine |
+
+Hinweis von dort: Die Höhenwelle der Aktionen 2, 5 und 6 geht laut Formel unter „Minimum + 10“.
 
 ## Bestand (2026-11-28)
 
 - pet ist Ereignis → Reaktion mit Abklingzeiten. Innere Größen nur `trust` (global, nicht je Person), `fright`,
   `habit`; Langeweile = Zeit seit der letzten Begegnung. Gedächtnis nur im RAM; jeder Moduswechsel baut ein neues
   `Pet`.
-- Töne: `tools/sounds.py` synthetisiert mit numpy, 15 pet-Töne × 3 Tonhöhen als WAV, ein `aplay`-Prozess je Ton.
+- Töne: `tools/sounds.py` synthetisiert mit numpy, 24 pet-Töne × 3 Tonhöhen als WAV, ein `aplay`-Prozess je Ton.
 - Ungenutzt: Nutzer-LEDs (`/proc/XGORider/leds/<i>`), freie Tasten, Firmware-Aktionen, Hebeschutz-Zähler, Nicken,
   die Emotionen `Angry`/`hate`.
 

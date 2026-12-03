@@ -1,5 +1,6 @@
 # Firmware
 - Kalibrierung durch LEDs anzeigen
+- Firmware-Vorschläge vom 2026-12-03 (`PET-IDEEN.md`): Entscheidung des Nutzers zu Hebeschutz/Klopfen/Akku-mV im Strom, LED-Effekten, Aktionen 7/8, Wellengenerator.
   
 
 # XGONAV
@@ -28,3 +29,4 @@ Alles uncommittet, am Rider nicht eingespielt, nicht gefahren. Diese Punkte brau
 - Ungenutzte Registerkonstanten in `constants.h` bleiben als Registerübersicht (`GPIO_LCD_*`/`SPI_FREQ_MHZ` nutzt `st7789/`).
 
 # Frontend
+- pet, Erweiterungen vom 2026-12-03 am Rider ansehen (nichts davon ist dort gelaufen): Display-Daemon neu bauen (ABI 2), Symbole/Größe/Schwappen liegend und beim Fahren; Töne schnurren/niesen/summen/hicks und die Babbelsprache anhören (Lautstärke, klingt es nach Stimme?); Kraulen mit Taste D; Augen zuhalten; Pfiff, Lob, Tadel mit echter Stimme (Schwellen `[stimme]` sind geschätzt); Strecken nach dem Aufstehen nur mit Beobachtung; Atmen (`[pet] atmen_mm`) erst danach einschalten. Rechenzeit am CM4 messen: Babbel-Synthese je Äußerung, `st_kontur`.

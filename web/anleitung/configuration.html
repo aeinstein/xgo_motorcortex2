@@ -2543,7 +2543,7 @@
 </tr>
 <tr>
 <td><code>classes</code></td>
-<td><code>["person", "chair", "couch", "dining table", "potted plant", "bed", "dog", "cat"]</code> (sim: <code>[]</code>)</td>
+<td><code>["person", "chair", "couch", "dining table", "potted plant", "bed", "dog", "cat", "sports ball", "teddy bear"]</code> (sim: <code>[]</code>)</td>
 <td>selectable targets for <code>follow</code>/<code>approach</code> (web dropdown); <code>[]</code> = all COCO. Recognition only, never obstacles</td>
 </tr>
 <tr>
@@ -2757,7 +2757,7 @@
 <p><code>web_host</code> 127.0.0.1, <code>web_port</code> 8088 (0 = off), <code>web_fps</code> 10, <code>jpeg_native</code> true (browser JPEG in the hardware encoder <code>jpeg_dev</code> = <code>/dev/video31</code>, fallback <code>cv2.imencode</code>), <code>lcd_fifo</code> <code>""</code> = off (sim: <code>/tmp/lcd0</code>), <code>lcd_fps</code> 15, <code>record_dir</code> <code>~/fahrt</code> (raw recording), <code>record_min_free_mb</code> 500 (below: recording switches itself off), <code>record_jpeg_q_hw</code> 95 (raw-recording JPEG in the hardware encoder; RiderPi: 4.6 instead of 8.6 ms CPU per image, mean deviation 0.70 vs 0.63, 51 vs 41 KB; above 95 only larger), <code>record_jpeg_q_cv</code> 92 (libjpeg fallback), <code>record_map_s</code> 2.0 (room map PNG every n s into <code>karte/</code>, 0 = off), <code>record_map_px</code> 480, <code>record_map_view_m</code> 6.0. <code>meta.jsonl</code> names the encoder per image (<code>"jpeg": "hw95"</code>/<code>"cv92"</code>; missing before 2026-11-19 = libjpeg q92).</p>
 <h3 id="emotion"><code>[emotion]</code><a class="headerlink" href="#emotion" title="Permanent link">&para;</a></h3>
 <p><code>enabled</code> true, <code>fifo</code> <code>/tmp/lcd0</code> (only <code>.owner</code>), <code>augen_fifo</code> <code>/tmp/lcd0.augen</code> (eye generator in the display daemon, the only way to show eyes and emotions; <code>""</code> = none, <a href="display-emotions.html#eye-generator-in-the-display-daemon">display-emotions.md</a>); <code>dir</code> removed 2026-11-28 (warning), <code>gap_s</code> 5, <code>lost_s</code> 2, <code>battery_low</code> 20 %, <code>battery_repeat_s</code> 300.
-Sounds: <code>sound</code> true, <code>sound_dir</code> <code>/opt/xgonav/sounds</code>, <code>sound_found</code> <code>freude.wav</code>, <code>sound_lost</code> <code>trauer.wav</code>, <code>sound_device</code> <code>""</code> (ALSA default).</p>
+Sounds: <code>sound</code> true, <code>sound_dir</code> <code>/opt/xgonav/sounds</code>, <code>sound_found</code> <code>freude.wav</code>, <code>sound_lost</code> <code>trauer.wav</code>, <code>sound_device</code> <code>""</code> (ALSA default). Babble: <code>babbel_datei</code> <code>/dev/shm/xgonav-babbel.wav</code>, <code>babbel_gain</code> 0.5 (the <code>pet</code> sound <code>brabbeln</code> is generated per utterance into this RAM file, <a href="audio.html">audio.md</a>; <code>""</code> = the fixed files).</p>
 <h3 id="pet-mode-pet-see-display-emotionsmd"><code>[pet]</code> (mode <code>pet</code>, see <a href="display-emotions.html">display-emotions.md</a>)<a class="headerlink" href="#pet-mode-pet-see-display-emotionsmd" title="Permanent link">&para;</a></h3>
 <p>All keys with comments: <code>PetCfg</code> in <code>xgonav/config.py</code>.</p>
 <table>
@@ -3019,6 +3019,71 @@ Sounds: <code>sound</code> true, <code>sound_dir</code> <code>/opt/xgonav/sounds
 <td>600, 0.6, 6, 0.5, 0.5</td>
 <td>longing, reunion joy, tired height; personality (0.5 = factor 1)</td>
 </tr>
+<tr>
+<td><code>symbole</code>, <code>augen_gross</code>, <code>augen_traeg</code>, <code>stimmungsfarbe</code>, <code>traum</code></td>
+<td>true</td>
+<td>eye generator extras: symbols for events, size by light and arousal, slosh on speed changes, mood tint, dream bubble in the REM phase (<code>docs/display-emotions.md</code>)</td>
+</tr>
+<tr>
+<td><code>blick_vor_s</code></td>
+<td>0.2</td>
+<td>turning towards a sound starts this long after the gaze jumped</td>
+</tr>
+<tr>
+<td><code>kraul_taste</code>, <code>kraul_max_s</code>, <code>kraul_trust</code></td>
+<td>8, 1, 0.01</td>
+<td>petting button (bit mask of <code>/proc/XGORider/buttons</code>, D = 8, 0 = off), longest press, trust per petting</td>
+</tr>
+<tr>
+<td><code>zuhalten</code>, <code>zu_hell</code>, <code>zu_dunkel</code>, <code>zu_s</code></td>
+<td>true, 60, 15, 6</td>
+<td>covering the eyes: brightness before/after, time to uncover</td>
+</tr>
+<tr>
+<td><code>dunkel_vertraut</code></td>
+<td>2</td>
+<td>fear of the dark waits <code>[dunkel] dark_s</code> × this with a trusted person (≥ 0.5) in view</td>
+</tr>
+<tr>
+<td><code>mut</code>, <code>gespraechig</code></td>
+<td>0.5, 0.5</td>
+<td>personality (0.5 = factor 1): startle threshold × (0.5 + <code>mut</code>); joining in and humming more often with <code>gespraechig</code></td>
+</tr>
+<tr>
+<td><code>gesicht_hunger_aus</code></td>
+<td>true</td>
+<td>from battery stage hungry on: no face recognition</td>
+</tr>
+<tr>
+<td><code>eifersucht</code>, <code>eifersucht_repeat_s</code>, <code>spielzeug</code></td>
+<td>true, 120, true</td>
+<td>jealousy with person and cat in view; ball/teddy as a target to look at</td>
+</tr>
+<tr>
+<td><code>summen_s</code>, <code>hicks_s</code>, <code>niesen_p</code></td>
+<td>240, 1800, 0.2</td>
+<td>humming, hiccups (mean interval, 0 = never), sneeze after waking up</td>
+</tr>
+<tr>
+<td><code>lob_trust</code>, <code>tadel_trust</code></td>
+<td>0.02, 0.02</td>
+<td>trust change on praise / scolding (<code>[stimme] ton</code>)</td>
+</tr>
+<tr>
+<td><code>strecken</code>, <code>strecken_s</code>, <code>strecken_mm</code></td>
+<td>true, 3, 15</td>
+<td>stretch after standing up by himself: duration, extra height (≤ <code>[robot] height_max_mm</code>); leans by <code>roll_deg</code></td>
+</tr>
+<tr>
+<td><code>atmen_mm</code>, <code>atmen_hz</code></td>
+<td>0, 0.25</td>
+<td>breathing while standing: height amplitude (0 = off) and rate</td>
+</tr>
+<tr>
+<td><code>tonfall_echo</code>, <code>echo_s</code></td>
+<td>true, 8</td>
+<td>joining in sings the melody of the utterance heard at most this long ago (<a href="audio.html">audio.md</a>)</td>
+</tr>
 </tbody>
 </table>
 <h3 id="ruhe-sleep-mode-see-web-interfacemd"><code>[ruhe]</code> (sleep mode, see <a href="web-interface.html#sleep-mode-ruhe">web-interface.md</a>)<a class="headerlink" href="#ruhe-sleep-mode-see-web-interfacemd" title="Permanent link">&para;</a></h3>
@@ -3166,6 +3231,16 @@ Sounds: <code>sound</code> true, <code>sound_dir</code> <code>/opt/xgonav/sounds
 <td><code>voiced_min</code>, <code>flat_max</code>, <code>per_min</code></td>
 <td>0.4, 0.3, 0.5</td>
 <td>share of voiced frames; voiced = flatness below and pitch strength above</td>
+</tr>
+<tr>
+<td><code>ton</code>, <code>pfiff_lo</code>, <code>pfiff_hi</code>, <code>pfiff_s</code>, <code>pfiff_anteil</code>, <code>pfiff_st</code></td>
+<td>true, 900, 4000, 0.5, 0.6, 3</td>
+<td>tone of voice in <code>pet</code> (<a href="audio.html">audio.md</a>); whistle = pure tone in this band, this long, wandering at most this many semitones</td>
+</tr>
+<tr>
+<td><code>lob_hz</code>, <code>lob_st</code>, <code>lob_s</code>, <code>tadel_hz</code>, <code>tadel_s</code>, <code>tadel_laut</code></td>
+<td>260, 5, 0.6, 170, 0.8, 1.8</td>
+<td>praise: high and moving; scolding: low, short, louder than usual. Estimated</td>
 </tr>
 <tr>
 <td><code>match_dist</code>, <code>dtw_band</code>, <code>len_ratio</code></td>

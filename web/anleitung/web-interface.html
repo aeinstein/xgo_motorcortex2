@@ -1694,6 +1694,10 @@
 <td>Gesichter (collapsed, after Samples)</td>
 <td>learned faces of <code>pet</code> from <code>[gesicht] dir</code> (<a href="faces.html">faces.md</a>); card = table (name, greeting, eyes, ✎ opens the window at that name, ✕), button <strong>Anlernen …</strong> opens the window (dialog like Einstellungen) with learning, upload and per name the aligned crops (loaded only while the window is open) (✕ per photo, ✕ per name with confirm) and the greeting (emotion + sound or voice sample + eye colour, default/none → <code>api.php?a=gesicht_gruss</code>); upload: name + photos, shrunk to ≤ 1024 px JPEG in the browser → <code>api.php?a=gesicht_hochladen</code>; <strong>Anlernen</strong> → <code>api.php?a=gesicht_anlernen</code> (progress from the live status, Cancel), ✎ per name → <code>api.php?a=gesicht_umbenennen</code>, trust per name (current value from <code>GET /gesicht</code>, number field 0–1 → <code>api.php?a=gesicht_vertrauen</code>; read-only without xgonav), ＋ per name → <code>api.php?a=gesicht_anlernen&amp;name=</code> (extend: 20 s more images, no minimum, up to 50 photos); list via <code>api.php?a=gesichter</code> only when opened or on Reload; open/closed in <code>localStorage</code> <code>xgonav.gesichter</code></td>
 </tr>
+<tr>
+<td>Tagebuch (collapsed, after Gesichter)</td>
+<td>diary of <code>pet</code>: state changes, expressions and sounds with time, newest first, equal entries in a row merged in the browser; <code>api.php?a=tagebuch</code> → xgonav <code>GET /tagebuch</code> (last 200, RAM only, lost on restart), loaded only when opened or on „Neu laden“. Since 2026-12-03, not seen on the Rider</td>
+</tr>
 </tbody>
 </table>
 <p>Language: German is in the HTML, English in the dictionaries <code>EN</code>/<code>EN_HTML</code> of <code>index.php</code> (keyed by the German text; long help blocks via <code>data-i18n-html</code>). Switched in the browser only, choice in <code>localStorage</code> <code>xgonav.lang</code>; free text from xgonav/<code>api.php</code> (status, errors) stays German. <code>?i18n=debug</code> logs missing translations to the console. No cost on the Pi.</p>
@@ -2134,6 +2138,11 @@ works without xgonav.</p>
 <td>GET</td>
 <td><code>/detector</code></td>
 <td>selectable targets (detector classes), computed on request only</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/tagebuch</code></td>
+<td><code>{jetzt, eintraege: [[epoch_s, text], …]}</code>: events of mode <code>pet</code> (last 200, RAM only)</td>
 </tr>
 <tr>
 <td>POST</td>
