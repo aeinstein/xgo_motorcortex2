@@ -236,7 +236,8 @@ def test_begruessung_nach_abwesenheit():
     evs, _ = k.lauf(2.0, "anna", u + 6.0 + 520.0 + 7200.0)       # 2 h: voll
     assert like in evs and ton in evs and lacht not in evs
     evs, gesten = k.lauf(5.0, "anna", u + 8.0 + 7720.0 + 9 * 3600.0)   # 9 h: Ausbruch
-    assert like in evs and lacht in evs and evs.count(ton) == 2 and "wackeln" in gesten
+    assert like in evs and lacht in evs and evs.count(ton) == 2
+    assert k.b.want_geste == 8 and "wackeln" not in gesten      # Freudenhüpfen der Firmware ([pet] huepfen) statt Wackeln
     assert k.g.personen["anna"]["begegnungen"] == 4
     assert k.b.info()["vertrauen_von"] == "anna"
 

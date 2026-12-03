@@ -4012,13 +4012,13 @@
       {
        "key": "schuetteln",
        "typ": "bool",
-       "default": false,
-       "hilfe": "Gesten der Firmware (bewegen den Körper, erst nach einem Test mit Beobachtung einschalten; nie gelaufen): Aktion 7 nach dem Absetzen aus der Hand und nach einem Schreck"
+       "default": true,
+       "hilfe": "Gesten der Firmware (bewegen den Körper; vom Nutzer am 2026-12-03 im Web ausgelöst und für gut befunden, in pet noch nicht gesehen): Aktion 7 nach dem Absetzen aus der Hand"
       },
       {
        "key": "huepfen",
        "typ": "bool",
-       "default": false,
+       "default": true,
        "hilfe": "Aktion 8 beim Freudenausbruch (statt Wackeln)"
       },
       {

@@ -1210,9 +1210,10 @@ class PetCfg:
     # LED-Effekte der Firmware zu Ereignissen (ein Schreiben je Ereignis): Puls bei Freude, Glimmen beim Dösen,
     # Blitz bei einem harten Klaps. Liegend zeigt die Firmware Amber, beim Fahren Grün (Effekt unsichtbar).
     led_effekte: bool = True
-    # Gesten der Firmware (bewegen den Körper, erst nach einem Test mit Beobachtung einschalten; nie gelaufen):
-    schuetteln: bool = False           # Aktion 7 nach dem Absetzen aus der Hand und nach einem Schreck
-    huepfen: bool = False              # Aktion 8 beim Freudenausbruch (statt Wackeln)
+    # Gesten der Firmware (bewegen den Körper; vom Nutzer am 2026-12-03 im Web ausgelöst und für gut befunden, in pet
+    # noch nicht gesehen):
+    schuetteln: bool = True            # Aktion 7 nach dem Absetzen aus der Hand
+    huepfen: bool = True               # Aktion 8 beim Freudenausbruch (statt Wackeln)
     # Körpersprache im Stand (bewegt den Körper, am Rider nur mit Beobachtung ansehen; nie gefahren):
     # Strecken, nachdem er von selbst aufgestanden ist: strecken_mm höher (höchstens height_max_mm), Roll nach links
     # und rechts (roll_deg), gähnen; dauert strecken_s.

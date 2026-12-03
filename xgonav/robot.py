@@ -1177,10 +1177,14 @@ class ProcRobot(Robot):
 
     def _hoehe_neu(self) -> None:
         """Nach einer Geste den Sollwert aus /proc neu schreiben: der gilt auch, wenn ihn das Web gesetzt hat."""
-        u = self._read_int("height")
+        text = self._read_text("height")
+        if not text or not text.isdigit():
+            return                              # nie geschrieben: Die Mittelstellung der Firmware (144) bleibt.
+        # Nie unter Minimum + 10 mm: Am 2026-12-03 las das hier die leere Datei als 0 und schrieb Höhe 0.
+        span = self.cfg.height_max_mm - self.cfg.height_min_mm
+        u = max(int(text), FW_HEIGHT_MIN_U8 + int(math.ceil(255 * 10.0 / span)))
         with self._height_lock:
-            if u is not None:
-                self._write("height", u)
+            self._write("height", u)
 
     def _lift_nach_sturz(self) -> None:
         """Nach einem Sturz einmal das Protokoll des Hebeschutzes lesen (Firmware-Patch 03-diagnostics, Treiber /proc/XGORider/lift)

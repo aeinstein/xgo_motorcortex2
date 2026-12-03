@@ -4906,3 +4906,25 @@ def test_app_klaps_wartet_und_verwirft():
     assert k(20.0) is None
     st.gehoben = True                                        # Hebeschutz: offenes Klopfen verfällt
     assert k(21.0) is None and a._klaps_offen is None
+
+
+def test_hoehe_nach_geste_nie_unter_minimum(tmp_path):
+    """Nach einer Geste schreibt ProcRobot den Höhen-Sollwert aus /proc neu: nichts, solange dort nie einer stand
+    (2026-12-03 wurde die leere Datei als 0 gelesen und Höhe 0 geschrieben), und nie unter Minimum + 10 mm."""
+    import dataclasses
+    from xgonav.robot import FW_HEIGHT_MIN_U8, ProcRobot
+    for name, text in (("height", ""), ("state", "1"), ("yaw", "0"), ("battery", "90"), ("buttons", "0")):
+        (tmp_path / name).write_text(text)
+    r = ProcRobot(dataclasses.replace(Config.neutral().robot, proc_dir=str(tmp_path)))
+    try:
+        r._hoehe_neu()
+        assert (tmp_path / "height").read_text() == ""
+        (tmp_path / "height").write_text("0")
+        r._hoehe_neu()
+        u = int((tmp_path / "height").read_text())
+        assert u > FW_HEIGHT_MIN_U8 and r.u8_to_mm(u) >= r.u8_to_mm(FW_HEIGHT_MIN_U8) + 10.0
+        (tmp_path / "height").write_text("150")
+        r._hoehe_neu()
+        assert (tmp_path / "height").read_text() == "150"
+    finally:
+        r.close()

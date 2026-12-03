@@ -269,7 +269,7 @@ All keys with comments: `PetCfg` in `xgonav/config.py`.
 | `klaps_warte_s`, `klaps_unruhe_n`, `klaps_sperre_s` | 0.8, 40, 2 | a knock counts this much later and only with at most this many stream samples above 0.10 g within ± `klaps_warte_s` (handling, carrying); lockout after a firmware state change or the lift guard |
 | `hochheben` | true | lifted (lift guard active): squeak, sigh when back down |
 | `led_effekte` | true | firmware LED effects on events (pulse on joy, glow while dozing, flash on a hard knock); one write per event |
-| `schuetteln`, `huepfen` | false, false | firmware gestures 7 (shake after being put down) and 8 (joy hop at the joy outburst); move the body, never run: enable only after a watched test |
+| `schuetteln`, `huepfen` | true, true | firmware gestures 7 (shake after being put down from the hand) and 8 (joy hop at the joy outburst instead of wiggling); triggered from the web UI and approved by the user 2026-12-03, not seen in `pet` yet |
 | `kraul_taste`, `kraul_max_s`, `kraul_trust` | 8, 1, 0.01 | petting button (bit mask of `/proc/XGORider/buttons`, D = 8, 0 = off), longest press, trust per petting |
 | `zuhalten`, `zu_hell`, `zu_dunkel`, `zu_s` | true, 60, 15, 6 | covering the eyes: brightness before/after, time to uncover |
 | `dunkel_vertraut` | 2 | fear of the dark waits `[dunkel] dark_s` × this with a trusted person (≥ 0.5) in view |
