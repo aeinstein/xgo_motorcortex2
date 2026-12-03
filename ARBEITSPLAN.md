@@ -407,13 +407,55 @@ Firmware-Sitzung“). Nichts davon ist gebaut oder geflasht; geflasht wird nur v
 
 | Thema | Entscheidung | Stand |
 |---|---|---|
-| Strom: Klopfzähler, Klopfstärke, Hebeschutz (greift + `trips`), Flags | ja, mit neuem caps-Bit (bit6) | Byte-Format offen: Vorschlag der Firmware-Sitzung ohne Akku-mV, dann hier eintragen |
-| Akkuspannung (mV) im Strom | **nein**, Nutzer: „die Akkuspannung nicht in den Strom, Poll reicht“ | über ein Leseregister abfragbar machen, falls noch keins da ist; Register nennt die Firmware-Sitzung |
+| Strom: Klopfzähler, Klopfstärke, Hebeschutz (greift + `trips`), Flags | ja, mit neuem caps-Bit (bit6) | Byte-Format unten; Firmware baut, Pi-Seite offen |
+| Akkuspannung (mV) im Strom | **nein**, Nutzer: „die Akkuspannung nicht in den Strom, Poll reicht“ | neues Leseregister 0x1d (unten) |
 | Aktionen 7 Schütteln, 8 Freudenhüpfen | ja | `kActions`; pet nutzt sie erst nach einem Test mit dem Nutzer am Rider |
-| LED-Effekte in der Firmware (Register 0x13: Effekt, Farbe, Periode, Wiederholungen, Maske) | ja; hebt für diese Effekte „LEDs sind Sache des Clients“ auf | Byte-Format wie vorgeschlagen, hier eintragen |
+| LED-Effekte in der Firmware (Register 0x13: Effekt, Farbe, Periode, Wiederholungen, Maske) | ja; hebt für diese Effekte „LEDs sind Sache des Clients“ auf | Byte-Format unten |
 | Wellengenerator 0x1c (Wippen, Atmen) | nicht entschieden | nicht bauen |
 
-Klopfschwellen brauchen eine Messung am Rider (Firmware-Sitzung nennt, was sie dafür braucht). Die Pi-Seite
-(Treiber `/proc`, `Robot`, pet: F2 Klaps, F3 Hochheben, E4/E5, E6) baut die xgonav-Sitzung, sobald das Byte-Format
-hier steht.
+Die Pi-Seite (Treiber `/proc`, `Robot`, pet: F2 Klaps, F3 Hochheben, E4/E5, E6) baut die xgonav-Sitzung.
+
+### Byte-Vertrag (Firmware-Sitzung 2026-12-03; sie baut Patches 02, 05, 06 danach, kein Flash)
+
+**Strom, Typ 0x14, Register 0x11:** Nutzdaten 28 → 33 Byte (Rahmen 41 Byte), Bytes 0–27 unverändert. Fähigkeit:
+0x1a lesen, Byte 1 bit6 (0x40). Der Treiber nimmt 28 und 33 Byte an; Reihenfolge: erst Treiber, dann Firmware.
+
+| Byte | Typ | Inhalt |
+|---|---|---|
+| 28 | u8 | Klopfzähler seit ESP32-Start, läuft über |
+| 29 | u8 | Stärke des letzten Klopfens: Spitze von \| \|a\| − Ruhemittel \| in 0,01 g, sättigt bei 255 (leicht/hart trennt der Pi) |
+| 30 | u8 | Hebeschutz: bit7 greift gerade, bit0–6 `trips` mod 128 (Zähler wie 0x19, übersteht Stopps) |
+| 31 | u8 | Flags: bit0 Klopfdetektor scharf (kein Fahrbefehl, keine Aktion, Räder langsam; nur dann zählt Byte 28), bit1 LED-Effekt läuft, bit2–7 = 0 |
+| 32 | u8 | Spitze von \| \|a\| − Ruhemittel \| seit dem vorigen Strompaket in 0,01 g, sättigt bei 255 (Messgröße für die Schwellen, bleibt drin) |
+
+Schwelle vorläufig 0,25 g, Sperrzeit 150 ms (beides geraten bis zur Messung); Konsole `!knock G [MS]` nur im RAM.
+
+**LED-Effekt, Register 0x13 schreiben, genau 7 Byte:**
+
+| Byte | Inhalt |
+|---|---|
+| 0 | Effekt: 0 aus, 1 Puls (dunkel ↔ Farbe), 2 Glimmen (30 % ↔ 100 %), 3 Lauflicht (0→1→2→3), 4 Blitz (1/8 der Periode an) |
+| 1–3 | R, G, B (Helligkeit weiter über 0x12) |
+| 4 | Periode in 10 ms (1–255; 0 gilt als 100 = 1 s) |
+| 5 | Wiederholungen in Perioden (0 = bis Effekt 0 geschrieben wird) |
+| 6 | Maske bit0–3 = LED 0–3 (0 = alle); LEDs außerhalb zeigen die Nutzerfarben |
+
+Jeder Schreibvorgang startet bei Phase 0; nach dem Ende Nutzerfarben, Strom-Flags bit1 fällt auf 0. Der Effekt
+ersetzt nur die Nutzerfarben; Vorrang davor unverändert: Pi aus/Herunterfahren, Fehlerfarben (auch Amber nach 254),
+Akku leer, Kalibrieren, Nick-Trimm, Grün beim Fahren. Folge: liegend nach 254 sieht man Amber, keinen Effekt
+(Effekte im Liegen wären eine eigene Entscheidung des Nutzers). Aufstehen/Scharfschalten (255/253) beendet den Effekt.
+
+**Akku, Leseregister 0x1d, 6 Byte, little endian** (Poll): 0 u16 Spannung mV (Blockmittel, neu alle ~30 ms), 2 u16
+ADC roh (12 bit, ~2,5 mV je Zählwert), 4 u8 Prozent (wie 0x01), 5 u8 Flags bit0 = gültig.
+
+**Aktionen (Register 0x3e wie 1–6):** 7 Schütteln (Rollbyte wechselt alle 2 Takte 90/166 = ±6°, ~3,5 Hz, 4 Perioden,
+~1,2 s; „Roll halten“ währenddessen aus), 8 Freudenhüpfen (Höhenbyte 100 → 200 → 144, ~0,7 s; tiefster Befehl 100 liegt
+über „Minimum + 10“). Am Ende setzt die Firmware Höhe 144 und Roll 128: der Pi schreibt seine Höhe danach neu.
+Fähigkeit für 0x13, 0x1d und Aktionen 7/8 gemeinsam: 0x1a Byte 1 bit7 (0x80).
+
+**Klopfmessung (für Schwelle und Sperrzeit, danach zweiter Flash):** Treiber schreibt Byte 31 und 32 mit Zeitstempel
+mit (zwei weitere Spalten in `imu_log`), Strom 100 Hz. Aufnahme mit dem Nutzer, Reihenfolge notiert: 1 min ruhig
+balancieren; 10 leichte, 10 harte Klapse auf den Kopf balancierend; dasselbe liegend; pet-Töne in üblicher
+Lautstärke ohne Berührung; kurze Handfahrt mit Anfahren, Stopp, Drehung; einmal hochheben und absetzen. Datei an
+die Firmware-Sitzung.
 
