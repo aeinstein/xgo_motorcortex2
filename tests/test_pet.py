@@ -790,11 +790,27 @@ def test_suchen_findet_person_wieder():
 
 
 @pytest.mark.parametrize("sense", [dict(ds_measured=False), dict(floor_ok=False), dict(free_center=None),
-                                   dict(battery=30), dict(battery=None)])
+                                   dict(battery=None)])
 def test_suchen_ohne_voraussetzung_faehrt_nicht(sense):
     k = Kin(brain(seek_m=1.0, roam_m=2.0))
     k.run(0.0, 120.0, weg_nach(3.0), **sense)
     assert k.moved == 0.0
+
+
+def test_hungrig_faehrt_trotzdem_und_zeigt_akku():
+    """Nutzer 2026-12-03: immer losfahren (keine Akkugrenze mehr, roam_battery 0; mit Grenze wie früher nicht);
+    ab hungrig steht das Akku-Symbol dauernd, unter akku_puls pulsiert es, die Statuszeile nennt die Stufe."""
+    k = Kin(brain(seek_m=1.0, roam_m=2.0))
+    k.run(0.0, 120.0, weg_nach(3.0), battery=35)
+    assert k.moved > 0.0 and k.b.akku.stufe == "hungrig" and k.b.augen_akku == "an"
+    assert ", hungrig" in k.acts[-1].status
+    k = Kin(brain(seek_m=1.0, roam_m=2.0, roam_battery=40))
+    k.run(0.0, 120.0, weg_nach(3.0), battery=35)
+    assert k.moved == 0.0
+    b = brain()
+    assert b.augen_akku == "aus"
+    run(b, 0.0, 3.0, battery=28)
+    assert b.akku.stufe == "hungrig" and b.augen_akku == "puls"
 
 
 def test_suchen_haelt_bei_blockierter_bahn():

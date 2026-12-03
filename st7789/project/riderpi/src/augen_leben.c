@@ -18,6 +18,8 @@
  *   symbol NAME [S] [blase]  Symbol rechts über den Augen für S s (Standard 1,5): frage ruf zzz note tropfen
  *                            akku herz; "blase": mit Gedankenblase (Traum); "symbol aus" nimmt es weg
  *   sprich S [HZ]            S s lang pulsieren die Augen im Silbentakt HZ (Standard 5) zur eigenen Stimme
+ *   akku an|puls|aus         Akku-Symbol dauernd über den Augen (pet hungrig), puls: Deckung pulsiert mit
+ *                            AKKU_PULS; ein Ereignis-Symbol hat Vorrang, danach steht es wieder da
  *   brille an|aus            Sonnenbrille über den Augen (er sieht nichts): gleitet von oben herein und bleibt,
  *                            auch ohne lebende Augen und über "aus" hinweg; mit Spiegelung in den Gläsern,
  *                            die gelegentlich einmal durchläuft
@@ -45,6 +47,7 @@
 #define SYM_SC 1.25f            /* Größe (1 = ~44 px hoch) */
 #define SYM_EIN 0.12f
 #define SYM_AUS 0.25f
+#define AKKU_PULS 1.2f         /* s je Puls des dauernden Akku-Symbols (akku puls) */
 #define BRILLE_EIN 0.4f         /* Aufsetzen, danach 0,4 s Nachwippen */
 #define BRILLE_AUS 0.3f
 #define BRILLE_WEG 170.0f       /* so weit oben beginnt sie (außerhalb des Bilds) */
@@ -78,6 +81,8 @@ struct leben {
     float sym_dauer;
     double sprich_t0;
     float sprich_dauer, sprich_hz;
+    int akku;                           /* dauerndes Akku-Symbol: 0 aus, 1 an, 2 pulsiert */
+    double akku_t0;
     int brille_an, brille_da;           /* gewünscht; sichtbar (auch noch beim Absetzen) */
     double brille_t0, glanz_t0;         /* letzter Wechsel; nächster Glanzstreifen */
 };
@@ -270,6 +275,10 @@ int leben_befehl(leben_t *l, const char *zeile, double jetzt)
                 else return 0;
             }
         }
+    } else if (!strcmp(c, "akku") && n >= 2 && (!strcmp(tok[1], "an") || !strcmp(tok[1], "puls") || !strcmp(tok[1], "aus"))) {
+        int z = !strcmp(tok[1], "an") ? 1 : !strcmp(tok[1], "puls") ? 2 : 0;
+        if (z && !l->akku) l->akku_t0 = jetzt;       /* neu: aufploppen; an <-> puls ohne Sprung */
+        l->akku = z;
     } else if (!strcmp(c, "sprich") && n >= 2 && zahl(tok[1], &a) && a > 0) {
         l->sprich_t0 = jetzt;
         l->sprich_dauer = klemm(a, 0.0f, 10.0f);
@@ -307,17 +316,35 @@ double leben_naechstes(const leben_t *l, double jetzt)
     return n;
 }
 
+/* Dauerndes Akku-Symbol, wenn kein Ereignis-Symbol steht. 1 = bewegt sich (aufploppen, pulsieren). */
+static int akku_dazu(const leben_t *l, double jetzt, bild_t *b)
+{
+    if (!l->akku) return 0;
+    float t = (float)(jetzt - l->akku_t0), ein = glatt(t / SYM_EIN);
+    b->sym = SYM_AKKU;
+    b->sym_a = ein;
+    b->sym_sc = SYM_SC * (0.6f + 0.4f * ein);
+    b->sym_x = SYM_X;
+    b->sym_y = SYM_Y;
+    if (l->akku == 2) {
+        b->sym_a *= 0.25f + 0.75f * (0.5f + 0.5f * cosf(2.0f * PI_F * t / AKKU_PULS));
+        return 1;
+    }
+    return t < SYM_EIN;
+}
+
 /* Symbol ins Bild: aufploppen, stehen (zzz und note wandern), ausblenden nach oben. 1 = bewegt sich gerade. */
 static int symbol_dazu(leben_t *l, double jetzt, bild_t *b)
 {
     b->sym = SYM_KEINS;
     b->sym_x = b->sym_y = b->sym_a = b->sym_blase = 0.0f;
     b->sym_sc = 1.0f;
-    if (!l->sym) return 0;
+    if (!l->sym) return akku_dazu(l, jetzt, b);
     float t = (float)(jetzt - l->sym_t0), T = l->sym_dauer;
     if (t < 0 || t >= T) {
         l->sym = 0;
-        return 1;                               /* einmal ohne Symbol zeichnen */
+        akku_dazu(l, jetzt, b);
+        return 1;                               /* einmal ohne Ereignis-Symbol zeichnen */
     }
     float ein = glatt(t / SYM_EIN), aus = glatt((t - (T - SYM_AUS)) / SYM_AUS);
     b->sym = l->sym;

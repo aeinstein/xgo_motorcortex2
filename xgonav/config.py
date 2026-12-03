@@ -1109,7 +1109,9 @@ class PetCfg:
     roam_after_s: float = 30.0         # so lange niemand: umschauen bzw. streifen
     roam_repeat_s: float = 45.0        # danach wieder
     roam_free_min: float = 0.55        # Freiraum im Zentrum (wie behavior.slow_free), sonst fährt er dort nicht hin
-    roam_battery: int = 40             # %: darunter weder suchen noch streifen
+    # %: darunter weder suchen noch streifen; 0 = keine Grenze (Nutzer 2026-12-03: „immer losfahren, damit er zum
+    # Start kommt“; vorher 40). Unter akku_leer setzt er ohnehin sofort ab.
+    roam_battery: int = 0
     drive_v: float = 0.24              # Anteil von robot.max_v; absolut 0,08 -> ~12,5 cm/s, 0,12 -> ~26 cm/s. Nutzer 2026-11-13: schneller
     accel_faktor: float = 0.5          # Beschleunigen/Verzögern im Fahrrahmen während pet (Nutzer 2026-11-28: 50 %); Vollbremsung voll
     look_w: float = 0.48               # Drehrate beim Umschauen und Horchen, Anteil von robot.max_w. Nutzer 2026-11-13: x2
@@ -1129,6 +1131,7 @@ class PetCfg:
     akku_hungrig: int = 40             # %: darunter hungrig (kein Streifen, bettelt, knurrt, Detektor auf doze_hz)
     akku_erschoepft: int = 25          # %: darunter erschöpft (heim mit Startbild, absetzen, Ruhemodus)
     akku_leer: int = 10                # %: darunter Akku leer (sofort absetzen, Ruhemodus)
+    akku_puls: int = 30                # %: darunter pulsiert das dauernde Akku-Symbol über den Augen (ab hungrig steht es)
     akku_hyst: int = 3                 # %: eine Stufe hinauf erst so weit über ihrer Grenze
     akku_median_s: float = 60.0        # Glättung: Median über so viele Sekunden (beim Fahren sackt der Wert ab)
     akku_ruhe: bool = True             # erschöpft/leer: absetzen und Ruhemodus (false: nichts)

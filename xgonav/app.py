@@ -1886,6 +1886,8 @@ class App:
         if self.emotions is not None:
             self.emotions.babbel_param = b.brain.babbel   # Stimmung und Melodie fürs nächste Brabbeln
             self.emotions.farbe = b.augen             # Augenfarbe: erkannte Person (vor ihrer Begrüßung) oder Stimmung
+            if self.emotions.augen is not None:
+                self.emotions.augen.akku(b.augen_akku)    # sendet nur Änderungen
         if b.brain.notizen:
             jetzt = self.wanduhr() if self.wanduhr is not None else time.time()
             self.tagebuch.extend((round(jetzt), n) for n in b.brain.notizen)
@@ -1965,6 +1967,8 @@ class App:
             return
         if self.emotions is not None:
             self.emotions.farbe = None
+            if self.emotions.augen is not None:
+                self.emotions.augen.akku("aus")
         det = getattr(self.det, "cfg", None)
         if det is not None and getattr(self, "_pet_det_hz", None) is not None:
             det.max_hz, self._pet_det_hz = self._pet_det_hz, None

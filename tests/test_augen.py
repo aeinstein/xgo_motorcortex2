@@ -446,6 +446,33 @@ def test_brille_raster():
     assert np.array_equal(augenlib.raster(LIB, ohne), augenlib.raster(LIB, neutral))
 
 
+def test_akku_symbol_dauernd_und_pulsierend():
+    """akku an: Akku-Symbol steht, bis akku aus; ein Ereignis-Symbol hat Vorrang, danach steht es wieder; puls:
+    Deckung pulsiert, der Daemon zeichnet weiter."""
+    akku, herz = LIB.augen_symbol_index(b"akku"), LIB.augen_symbol_index(b"herz")
+    le = Leben()
+    le.befehl("an")
+    assert le.befehl("akku an") and not le.befehl("akku vielleicht")
+    for _ in range(10):
+        art, b = le.bild()
+    assert b.sym == akku and b.sym_a == pytest.approx(1.0)
+    for _ in range(100):                                                # 4 s später steht es noch
+        art, b = le.bild()
+    assert b.sym == akku and b.sym_a == pytest.approx(1.0)
+    le.befehl("symbol herz 0.5")
+    assert le.bild()[1].sym == herz
+    for _ in range(20):
+        art, b = le.bild()
+    assert b.sym == akku and b.sym_a == pytest.approx(1.0)              # Herz vorbei: Akku wieder da
+    le.befehl("akku puls")
+    werte = [le.bild() for _ in range(60)]
+    a = [b.sym_a for _, b in werte]
+    assert all(art == 1 for art, _ in werte) and all(b.sym == akku for _, b in werte)
+    assert min(a) < 0.35 and max(a) > 0.95
+    le.befehl("akku aus")
+    assert le.bild()[1].sym == 0
+
+
 def test_brille_kommt_bleibt_und_geht():
     le = Leben()
     assert le.bild()[0] == 0

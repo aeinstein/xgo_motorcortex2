@@ -138,6 +138,16 @@ def test_daemon_neustart_sendet_alles_neu(tmp_path):
     assert _zeilen(f, n)[0] == "an" and len(_zeilen(f, n)) == 6
 
 
+def test_akku_symbol_nur_bei_aenderung(tmp_path):
+    f = tmp_path / "augen"
+    f.write_text("")
+    (tmp_path / "augen.namen").write_text("neutral" + chr(10))
+    a = Augen(str(f))
+    for z in ("aus", "an", "an", "puls", "puls", "aus"):
+        a.akku(z)
+    assert _zeilen(f) == ["akku an", "akku puls", "akku aus"]
+
+
 def test_brille_nur_bei_aenderung(tmp_path):
     f = tmp_path / "augen"
     f.write_text("")

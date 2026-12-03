@@ -2827,8 +2827,13 @@ Sounds: <code>sound</code> true, <code>sound_dir</code> <code>/opt/xgonav/sounds
 </tr>
 <tr>
 <td><code>roam_after_s</code>, <code>roam_repeat_s</code>, <code>roam_leg_m</code>, <code>roam_free_min</code>, <code>roam_battery</code></td>
-<td>30, 45, 0.4, 0.55, 40 %</td>
-<td></td>
+<td>30, 45, 0.4, 0.55, 0 %</td>
+<td><code>roam_battery</code>: no searching/roaming below; 0 = no limit (since 2026-12-03, before 40)</td>
+</tr>
+<tr>
+<td><code>akku_puls</code></td>
+<td>30 %</td>
+<td>below: the permanent battery symbol above the eyes pulses (shown from stage hungrig)</td>
 </tr>
 <tr>
 <td><code>accel_faktor</code></td>

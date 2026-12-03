@@ -3556,8 +3556,8 @@
       {
        "key": "roam_battery",
        "typ": "int",
-       "default": 40,
-       "hilfe": "%: darunter weder suchen noch streifen"
+       "default": 0,
+       "hilfe": "%: darunter weder suchen noch streifen; 0 = keine Grenze (Nutzer 2026-12-03: „immer losfahren, damit er zum Start kommt“; vorher 40). Unter akku_leer setzt er ohnehin sofort ab."
       },
       {
        "key": "drive_v",
@@ -3654,6 +3654,12 @@
        "typ": "int",
        "default": 10,
        "hilfe": "%: darunter Akku leer (sofort absetzen, Ruhemodus)"
+      },
+      {
+       "key": "akku_puls",
+       "typ": "int",
+       "default": 30,
+       "hilfe": "%: darunter pulsiert das dauernde Akku-Symbol über den Augen (ab hungrig steht es)"
       },
       {
        "key": "akku_hyst",

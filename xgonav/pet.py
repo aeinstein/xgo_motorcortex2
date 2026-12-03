@@ -395,6 +395,14 @@ class PetBrain:
         if self.cfg.symbole:
             self._queue.append((at, "symbol", "%s %.1f" % (name, dauer_s), False))
 
+    @property
+    def augen_akku(self) -> str:
+        """Dauerndes Akku-Symbol über den Augen (Augen.akku): ab hungrig "an", unter [pet] akku_puls "puls", sonst
+        "aus" (Nutzer 2026-12-03: Betteln und Knurren allein hat er nicht als Hunger erkannt)."""
+        if self.akku.stufe not in ("hungrig", "erschoepft", "leer"):
+            return "aus"
+        return "puls" if self.akku.wert is not None and self.akku.wert < self.cfg.akku_puls else "an"
+
     def _led(self, at: float, effekt: str, periode_s: float = 1.0, wdh: int = 0, rgb: tuple | None = None) -> None:
         """LED-Effekt der Firmware (Robot.led_effekt) in der Augenfarbe: Ereignis ("led", "effekt r g b periode
         wdh")."""
@@ -810,8 +818,10 @@ class PetBrain:
                                     act.height_mm + c.atmen_mm * math.sin(self._atem_ph))
         self._akku_detektor()
         act.target_id = self.target.id if self.target is not None else None
-        act.status = "pet: %s%s%s, Vertrauen %.2f" % (self.state, " " + self.zone if self.zone else "",
-                                                     " %s/%s" % (self.task, self.phase) if self.task else "", self.trust)
+        hunger = {"hungrig": ", hungrig", "erschoepft": ", erschöpft", "leer": ", Akku leer"}.get(self.akku.stufe, "")
+        act.status = "pet: %s%s%s%s, Vertrauen %.2f" % (self.state, " " + self.zone if self.zone else "",
+                                                       " %s/%s" % (self.task, self.phase) if self.task else "", hunger,
+                                                       self.trust)
         self._update_gaze(s)
         # Mitschneiden wach und liegend (zum Ausprobieren ohne Balancieren); die Mikrofone taugen liegend für den
         # Pegel, nur die Richtung nicht
@@ -2561,6 +2571,7 @@ class Pet(Behavior):
         self.augen_ziel = self.brain.augen_ziel   # lcd.py liest das aus seinem Thread (Tupel, atomar ersetzt)
         self.augen: str | None = None        # Augenfarbe (brain.augen_farbe): lcd.py und App -> Emotions.farbe
         self.augen_gross = 1.0               # Augengröße (brain.augen_gross): lcd.py
+        self.augen_akku = "aus"              # dauerndes Akku-Symbol (brain.augen_akku): App._pet_tick
         # Folgen: genau die Routine des Modus follow (Nutzer 2026-11-22), solange die Aufgabe folgen läuft
         self.follow_drive: Follow | None = None
         self._f_seek = self._f_found = 0     # Suchfahrten/Wiederfunde früherer Folgen (info)
@@ -2898,6 +2909,7 @@ class Pet(Behavior):
         self.augen_ziel = b.augen_ziel
         self.augen = b.augen_farbe
         self.augen_gross = b.augen_gross
+        self.augen_akku = b.augen_akku
 
     def _heim(self, w: World) -> Command | None:
         """Heimfahrt des Gehirns (Aufgabe heim, Phase extern) mit behaviors.Home fahren: Planer, Vorpunkt, gerade

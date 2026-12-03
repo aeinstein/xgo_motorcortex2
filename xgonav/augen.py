@@ -143,6 +143,15 @@ class Augen:
         if self.send("brille an" if an else "brille aus"):
             self._sent["brille"] = an
 
+    def akku(self, zustand: str) -> None:
+        """Dauerndes Akku-Symbol über den Augen: "an", "puls" oder "aus"; nur bei Änderung gesendet, nach einem
+        Neustart des Daemons erneut."""
+        self._daemon_neu()
+        if self._sent.get("akku", "aus") == zustand:
+            return
+        if self.send("akku " + zustand):
+            self._sent["akku"] = zustand
+
     def zeile(self, befehl: str, wert: str = "") -> bool:
         """Einmaliges Ereignis an den Generator: symbol NAME [S] [blase], traeg X Y, sprich S [HZ], blinzeln."""
         return self.send(f"{befehl} {wert}".strip())

@@ -114,6 +114,7 @@ send text lines, nothing is pre-rendered for it. On the Rider since 2026-11-28, 
 | `traeg X Y` | kick −1..1 for a damped spring (3 Hz, damping 0.35, 12 px at 1): the eyes slosh and settle within ~0.5 s |
 | `symbol NAME [S] [blase]` | symbol above the right eye for S s (default 1.5, 0.3..30): `frage`, `ruf`, `zzz`, `note`, `tropfen`, `akku`, `herz`; pops in 0.12 s, fades 0.25 s, `zzz`/`note` drift up; `blase` draws a thought bubble around it; `symbol aus` removes it. Eye colour (one colour table), not tilted with the eyes; also over an expression without living eyes |
 | `sprich S [HZ]` | for S s the eye height pulses 7 % at HZ (default 5, 1..12): own voice |
+| `akku an` / `akku puls` / `akku aus` | battery symbol permanently above the eyes (`puls`: opacity pulses, 1.2 s); an event symbol goes first, then it is back. `pet` sends `an` from stage hungrig, `puls` below `[pet] akku_puls` 30 % (`PetBrain.augen_akku`; user 2026-12-03, deployed, not seen yet) |
 | `brille an` / `brille aus` | sunglasses over the eyes (two filled lenses, bridge, temple stubs; eye colour): slide in from the top in 0.4 s, eyes behind fade out, a reflection (two slanted stripes cut out of the lenses) stays on them and sweeps once across every 6–10 s (0.6 s); off: slide up in 0.3 s. A state, kept across `aus` and without living eyes; expressions run hidden behind them. Sent by xgonav while image processing is stopped (`[emotion] brille`, default on; not in rest mode). Since 2026-12-03 (ABI 3) |
 
 Since 2026-12-03 (ABI 2): `gross`, `traeg`, `symbol`, `sprich`, and squinting below 0.25 m (vergence up to 1.8×). Symbols have no
@@ -294,7 +295,7 @@ height: with a full battery, by day and rested every factor is exactly 1 (behavi
 |---|---|---|
 | ≥ 60 % | munter | energy 1, as before |
 | 40–60 % | gesetzt | energy 0.85 |
-| 25–40 % | hungrig | energy 0.6; no driving (as before, `roam_battery`); person in view (zone mitte/nah/knien): begs (`grievance`, `wimmern`, head tilt) every `bettel_repeat_s` 120 s; alone: stomach growl (`knurren`) every `knurr_repeat_s` 180 s; detector at `doze_hz` without a target; nobody around for `timeout_s` (scaled): sleep mode instead of `idle` (user 2026-11-28) |
+| 25–40 % | hungrig | energy 0.6; battery symbol permanently above the eyes, pulsing below 30 %; status line says `hungrig`; drives as usual (`roam_battery` 0 since 2026-12-03, user: always drive off so that it reaches the start; before 40 = no driving); person in view (zone mitte/nah/knien): begs (`grievance`, `wimmern`, head tilt) every `bettel_repeat_s` 120 s; alone: stomach growl (`knurren`, rebuilt 2026-12-03: one long growl 1.3 s, 400–1600 Hz, full level; the old one was inaudible on the Rider) every `knurr_repeat_s` 180 s; detector at `doze_hz` without a target; nobody around for `timeout_s` (scaled): sleep mode instead of `idle` (user 2026-11-28) |
 | 10–25 % | erschoepft | `sad` + yawn (`gaehnen`); with start image and farther than 0.3 m from the start: drives home like `home` (allowed down to 10 %, nothing in view interrupts it, at most 180 s), then sets down and sleep mode; without: closes the eyes, after 2.5 s sets down and sleep mode. Lying: sleep mode. No faint, no stand-up |
 | < 10 % | leer | `sleep` + sigh, at once set down and sleep mode |
 
