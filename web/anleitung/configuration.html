@@ -3142,6 +3142,11 @@ Sounds: <code>sound</code> true, <code>sound_dir</code> <code>/opt/xgonav/sounds
 <td>1000</td>
 <td>driver main loop period in sleep mode (normally 200)</td>
 </tr>
+<tr>
+<td><code>auto_s</code></td>
+<td>300</td>
+<td>enter sleep mode by itself after lying (not balancing) this long without any request to the xgonav interface (browser via <code>live.php</code> every 1 s, images, MCP, BLE <code>nav</code>); only the user wakes it; 0 = off</td>
+</tr>
 </tbody>
 </table>
 <h3 id="ortung-sound-direction-see-audiomd"><code>[ortung]</code> (sound direction, see <a href="audio.html#sound-direction-xgonavortungpy">audio.md</a>)<a class="headerlink" href="#ortung-sound-direction-see-audiomd" title="Permanent link">&para;</a></h3>

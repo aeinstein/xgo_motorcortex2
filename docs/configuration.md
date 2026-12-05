@@ -288,6 +288,7 @@ All keys with comments: `PetCfg` in `xgonav/config.py`.
 |---|---|---|
 | `tick_s` | 1.0 | main loop and `robot` thread wake-up period in sleep mode |
 | `sleep_ms_on_loop` | 1000 | driver main loop period in sleep mode (normally 200) |
+| `auto_s` | 300 | enter sleep mode by itself after lying (not balancing) this long without any request to the xgonav interface (browser via `live.php` every 1 s, images, MCP, BLE `nav`); only the user wakes it; 0 = off |
 
 ### `[ortung]` (sound direction, see [audio.md](audio.md#sound-direction-xgonavortungpy))
 | Key | Default | Meaning |

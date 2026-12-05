@@ -42,6 +42,8 @@ from .dunkel import Dunkelangst, sperr_rechteck
 from .gedaechtnis import Gedaechtnis
 from .innen import Ladewaechter
 from .pet import SCHLAF_GRUND
+
+OHNE_VERBINDUNG = "liegt ohne Verbindung"   # Grund für _pet_ruhe aus _auto_ruhe_tick: Ladewächter weckt nie
 from .verstaerkung import GainSwitch, bildwerte
 
 log = logging.getLogger(__name__)
@@ -302,6 +304,9 @@ class App:
         self._rem_mur_t = -1e18                       # nächstes Murmeln in der Phase
         self.rawrec = None             # rawrec.RawRecorder, von __main__ gesetzt
         self._ruhe_saved: dict[str, str] | None = None   # Ruhemodus: alte Treiber-Einstellungen, sonst None
+        # Ruhemodus von selbst ([ruhe] auto_s): letzte Anfrage an die Schnittstelle (web.py), liegt seit
+        self.verbunden_t = time.monotonic()
+        self._liegt_seit: float | None = None
         # WLAN-Einrichtung über die Tasten (wlan.py): läuft in der Hauptschleife statt _step
         self.wlan: WlanSetup | None = None
         self._wlan_req: bool | None = None            # vom Web (POST /wlan), in der Hauptschleife übernommen
@@ -653,7 +658,7 @@ class App:
         Nutzers, den weckt der Ladewächter nie."""
         if self.ruhe:
             return                                    # schon (Dunkelangst im selben Schritt)
-        log.warning("pet: %s – setzt sich, Ruhemodus", grund)
+        log.warning("%s: %s – setzt sich, Ruhemodus", self.mode, grund)
         # erst pet verlassen, solange er noch balanciert (Höhe base_h, Roll 0): Im Ruhemodus liest der Roboter den
         # Zustand nur noch selten, _pet_leave schriebe sonst während des Absetzens
         self._pet_leave()
@@ -668,10 +673,27 @@ class App:
                 log.warning("pet: Schlafaugen: %s", e)
         self.set_ruhe(True)
         self._ruhe_system(True)
-        if grund == SCHLAF_GRUND:
+        if grund in (SCHLAF_GRUND, OHNE_VERBINDUNG):
             self.lade.vergessen()
         else:
             self.lade.einschlafen()
+
+    def _auto_ruhe_tick(self, now: float) -> None:
+        """Je Schleifendurchlauf: liegt er [ruhe] auto_s lang und kam so lange keine Anfrage an die Schnittstelle,
+        Ruhemodus wie der Sprachbefehl „schlaf“ (Schlafaugen, absetzen, CPU-Takt; nur der Nutzer weckt). Nicht
+        während der WLAN-Einrichtung."""
+        s = self.cfg.ruhe.auto_s
+        if s <= 0 or self.ruhe or self.wlan is not None:
+            return
+        if self.robot.state.balancing:
+            self._liegt_seit = None
+            return
+        if self._liegt_seit is None:
+            self._liegt_seit = now
+        if now - max(self._liegt_seit, self.verbunden_t) < s:
+            return
+        self._liegt_seit = None
+        self._pet_ruhe(OHNE_VERBINDUNG)
 
     def _lade_tick(self, now: float) -> None:
         """Je Schleifendurchlauf (auch im Ruhemodus): Akku glätten, Laden erkennen (nur ins Log, in jedem Modus); im
@@ -1144,6 +1166,7 @@ class App:
                 self._wlan_buttons()
                 self._ortung_tick()
                 self._lade_tick(time.monotonic())     # Akku in pet: auch im Ruhemodus (Laden, Aufwachen)
+                self._auto_ruhe_tick(time.monotonic())    # liegt lange ohne Verbindung: Ruhemodus
                 self.gedaechtnis.speichern(time.monotonic())    # höchstens einmal je Minute, nur wenn neu
                 if self.wlan is not None:
                     last = self._wlan_tick(last)

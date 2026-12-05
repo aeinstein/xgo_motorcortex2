@@ -2441,6 +2441,7 @@ service ~340 % → ~4 %. Web stays reachable. After start: drives only once a mo
 With full processing, the charging dock current is insufficient to charge.</p>
 <h2 id="sleep-mode-ruhe">Sleep mode (Ruhe)<a class="headerlink" href="#sleep-mode-ruhe" title="Permanent link">&para;</a></h2>
 <p>Header button <strong>Ruhe</strong> (with confirmation). Woken by <strong>Wecken</strong> in the web UI or by the <a href="mcp.html">MCP server</a> (<code>ruhemodus</code>).</p>
+<p>Automatically (since 2026-12-05, <code>[ruhe] auto_s</code>, default 300 s): lying for 5 min with no request to xgonav in that time (an open page asks every second via <code>live.php</code>). Same as the button plus <code>sleep</code> eyes from xgonav; charging never wakes it. Not during Wi-Fi setup. Cost on the Pi: one comparison per loop.</p>
 <table>
 <thead>
 <tr>

@@ -4211,6 +4211,12 @@
        "typ": "int",
        "default": 1000,
        "hilfe": "Treiber-Hauptschleife (Zustand, Akku); normal 200"
+      },
+      {
+       "key": "auto_s",
+       "typ": "float",
+       "default": 300.0,
+       "hilfe": "Von selbst in den Ruhemodus (Nutzer 2026-12-05: „wenn der Rider 5 Minuten liegt und keine Verbindung hat“): liegt (nicht balancierend) und so lange keine Anfrage an die Schnittstelle (Browser über live.php 1x/s, Bilder, MCP, BLE nav); 0 = aus. Ein Ruhemodus wie der Web-Knopf, nur der Nutzer weckt. CM4: ein Vergleich je Schleifendurchlauf."
       }
      ]
     },

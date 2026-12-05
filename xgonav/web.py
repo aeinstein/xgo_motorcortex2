@@ -164,6 +164,7 @@ def serve(app: App, host: str, port: int, fps: int, render_cpus=None) -> Threadi
             self.wfile.write(body)
 
         def do_GET(self):
+            app.verbunden_t = time.monotonic()     # Ruhemodus von selbst ([ruhe] auto_s): jemand ist verbunden
             u = urlparse(self.path)
             if u.path == "/":
                 return self._send(200, json.dumps({"xgonav": "Schnittstelle, Oberfläche unter / (nginx)", "api": API}).encode())
@@ -285,6 +286,7 @@ def serve(app: App, host: str, port: int, fps: int, render_cpus=None) -> Threadi
             self._send(404, b"{}")
 
         def do_POST(self):
+            app.verbunden_t = time.monotonic()
             u = urlparse(self.path)
             q = parse_qs(u.query)
             if u.path == "/stop":

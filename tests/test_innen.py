@@ -332,3 +332,34 @@ def test_traumblase_in_der_rem_phase():
             rem = [i for i, e in enumerate(ereignisse) if e == ("augen", "rem")]
             assert all(ereignisse[i - 1] == ("augen", "rem") for i, e in enumerate(ereignisse) if e[0] == "symbol")
             assert len(blasen) < len(rem)
+
+
+def test_auto_ruhe_liegt_ohne_verbindung():
+    """Nutzer 2026-12-05: liegt er 5 min und hat so lange keine Verbindung, Ruhemodus (wie „schlaf“, Laden weckt nie)."""
+    import types
+    from xgonav.app import App, OHNE_VERBINDUNG
+    gruende = []
+    app = types.SimpleNamespace(cfg=Config.neutral(), ruhe=False, wlan=None, verbunden_t=0.0, _liegt_seit=None,
+                                robot=types.SimpleNamespace(state=types.SimpleNamespace(balancing=True)),
+                                _pet_ruhe=gruende.append)
+    tick = lambda t: App._auto_ruhe_tick(app, t)                      # noqa: E731
+    assert app.cfg.ruhe.auto_s == 300.0
+    for t in range(0, 1000, 10):                                       # balanciert: nie
+        tick(float(t))
+    assert gruende == []
+    app.robot.state.balancing = False                                  # liegt ab 1000 s
+    tick(1000.0)
+    tick(1290.0)
+    assert gruende == []
+    app.verbunden_t = 1200.0                                           # Browser fragt bei 1200 s
+    tick(1310.0)
+    tick(1499.0)
+    assert gruende == []
+    tick(1500.0)                                                       # 5 min nach der letzten Anfrage
+    assert gruende == [OHNE_VERBINDUNG]
+    app.cfg.ruhe.auto_s = 0.0                                          # aus
+    gruende.clear()
+    app._liegt_seit = None
+    tick(5000.0)
+    tick(9000.0)
+    assert gruende == []

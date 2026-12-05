@@ -249,6 +249,8 @@ With full processing, the charging dock current is insufficient to charge.
 
 Header button **Ruhe** (with confirmation). Woken by **Wecken** in the web UI or by the [MCP server](mcp.md) (`ruhemodus`).
 
+Automatically (since 2026-12-05, `[ruhe] auto_s`, default 300 s): lying for 5 min with no request to xgonav in that time (an open page asks every second via `live.php`). Same as the button plus `sleep` eyes from xgonav; charging never wakes it. Not during Wi-Fi setup. Cost on the Pi: one comparison per loop.
+
 | Part | On | Wake |
 |---|---|---|
 | Rider | set down (action 254) if balancing | stays lying |

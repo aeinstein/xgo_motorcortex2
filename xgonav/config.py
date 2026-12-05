@@ -1244,6 +1244,11 @@ class RuheCfg:
     # wacht nur noch selten auf. Den CPU-Takt schaltet deploy/xgo-ruhe (root), die Schlafaugen spielt api.php.
     tick_s: float = 1.0                # Hauptschleife und robot-Thread: so oft aufwachen
     sleep_ms_on_loop: int = 1000       # Treiber-Hauptschleife (Zustand, Akku); normal 200
+    # Von selbst in den Ruhemodus (Nutzer 2026-12-05: „wenn der Rider 5 Minuten liegt und keine Verbindung hat“):
+    # liegt (nicht balancierend) und so lange keine Anfrage an die Schnittstelle (Browser über live.php 1x/s,
+    # Bilder, MCP, BLE nav); 0 = aus. Ein Ruhemodus wie der Web-Knopf, nur der Nutzer weckt. CM4: ein Vergleich je
+    # Schleifendurchlauf.
+    auto_s: float = 300.0
 
 
 @dataclass
