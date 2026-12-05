@@ -1909,8 +1909,8 @@
       {
        "key": "mode",
        "typ": "str",
-       "default": "idle",
-       "hilfe": "idle | follow | explore | approach | home"
+       "default": "pet",
+       "hilfe": "Startmodus: idle | follow | explore | approach | home | pet. RiderPi seit 2026-12-05 pet (Nutzer: nach dem Booten direkt in den Haustier-Modus); Simulator und Tests starten über NEUTRAL in idle."
       },
       {
        "key": "target_class",

@@ -373,7 +373,9 @@ class MapCfg:
 
 @dataclass
 class BehaviorCfg:
-    mode: str = "idle"             # idle | follow | explore | approach | home
+    # Startmodus: idle | follow | explore | approach | home | pet. RiderPi seit 2026-12-05 pet (Nutzer: nach dem
+    # Booten direkt in den Haustier-Modus); Simulator und Tests starten über NEUTRAL in idle.
+    mode: str = "pet"
     target_class: str = "person"
     follow_dist_m: float = 0.9
     approach_dist_m: float = 0.5
@@ -1559,8 +1561,9 @@ UMBENANNT = {"freespace.shadow_net": "freespace.net"}
 # nur was der Simulator physikalisch nicht nachbildet, ist neutral: Kamera (Linse, Ausschnitt, Belichtung, Einbau),
 # IMU (Vorzeichen/Versatz erst die Automatik, SimImu), Radmaßstab, Nivellieren der Firmware,
 # Detektor-Takt (FakeDetector), FloorNet (SimFloorNet), Display, CPU-Pinning. Fahr-, Dreh-, Verhaltens-, Karten- und
-# Taktwerte gehören NIE hierher.
-NEUTRAL = {"camera.gain_switch": False, "robot.level_after_standup": False, "robot.level_while_driving": False,
+# Taktwerte gehören NIE hierher. Ausnahme Startmodus (Nutzer 2026-12-05): Simulator und Tests wählen ihn selbst.
+NEUTRAL = {"behavior.mode": "idle",
+"camera.gain_switch": False, "robot.level_after_standup": False, "robot.level_while_driving": False,
            "camera.sensor_mode": "", "camera.scaler_crop": [], "camera.lens_knots_px": [], "camera.lens_g_px": [],
            "camera.lens_center": [], "camera.lens_roll_deg": 0.0, "camera.lens_yaw_deg": 0.0,
            "camera.exposure_us": 4000, "camera.analogue_gain": 0.0, "camera.mount_offset_mm": 45.0,

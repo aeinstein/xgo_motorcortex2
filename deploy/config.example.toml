@@ -75,7 +75,7 @@ file = "/opt/xgonav/raumkarte.npz"   # Raumkarte speichern/laden; beim Laden mus
 confirm = 3              # Kartenpunkt blockiert die Bahn erst nach 3 Beobachtungen
 
 [behavior]
-mode = "idle"         # idle | follow | explore | approach | home
+# mode = "pet"          # Startmodus (Standard pet): idle | follow | explore | approach | home | pet
 target_class = "person"
 follow_dist_m = 0.9
 dist_deadband = 0.10

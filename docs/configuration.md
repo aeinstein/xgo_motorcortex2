@@ -178,7 +178,7 @@ Floor boundary from FloorNet only (`xgonav/freespace.py`, `docs/floornet.md`). T
 ### `[behavior]`
 | Key | Default | RiderPi |
 |---|---|---|
-| `mode` | idle | idle |
+| `mode` | pet (start mode after boot; sim/tests: idle) | pet |
 | `target_class` | person | person |
 | `follow_dist_m` | 0.9 | |
 | `approach_dist_m` | 0.5 | 0.5 |
