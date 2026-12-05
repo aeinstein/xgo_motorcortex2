@@ -41,8 +41,8 @@
       {
        "key": "tempo",
        "typ": "float",
-       "default": 1.0,
-       "hilfe": "Tempo (Anteil, 0,05..1): jeder Fahr- und Drehbefehl aller Modi wird nach der Begrenzung auf max_v/max_w damit malgenommen (Robot.drive). Startwert; zur Laufzeit über den Temporegler im Web (POST /tempo), gilt bis zum Neustart. Firmware-Aktionen (POST /action) fahren mit eigener Geschwindigkeit."
+       "default": 0.75,
+       "hilfe": "Tempo (Anteil, 0,05..1): jeder Fahr- und Drehbefehl aller Modi wird nach der Begrenzung auf max_v/max_w damit malgenommen (Robot.drive). Startwert; zur Laufzeit über den Temporegler im Web (POST /tempo), gilt bis zum Neustart. Firmware-Aktionen (POST /action) fahren mit eigener Geschwindigkeit. Nutzer 2026-12-05: Temporegler im Web startet auf 75 % (vorher 1,0)"
       },
       {
        "key": "vel_frame",

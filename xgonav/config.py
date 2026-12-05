@@ -24,7 +24,7 @@ class RobotCfg:
     # Tempo (Anteil, 0,05..1): jeder Fahr- und Drehbefehl aller Modi wird nach der Begrenzung auf max_v/max_w
     # damit malgenommen (Robot.drive). Startwert; zur Laufzeit über den Temporegler im Web (POST /tempo),
     # gilt bis zum Neustart. Firmware-Aktionen (POST /action) fahren mit eigener Geschwindigkeit.
-    tempo: float = 1.0
+    tempo: float = 0.75            # Nutzer 2026-12-05: Temporegler im Web startet auf 75 % (vorher 1,0)
     # Fahrrahmen (Firmware-Patch 08-velocity, xgonav/fahrrahmen.py, ARBEITSPLAN.md Punkt 4): Kennt der Treiber
     # /proc/XGORider/vel und antwortet die Firmware, schickt Robot statt speed_x/speed_z Sollwerte in echten Einheiten
     # (normiert x vx_limit bzw. x vyaw_limit_dps) mit Beschleunigung und Ruck; die Firmware rampt (S-Kurve) und regelt

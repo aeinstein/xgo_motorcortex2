@@ -45,7 +45,7 @@ RiderPi = `deploy/config.example.toml` where it still differs (blank = default).
 |---|---|---|---|
 | `max_v` | 0.5 | | maximum drive value (share of the firmware range); all speeds are factors of it. RiderPi 0.15 → 0.5 on 2026-11-13 (user), **never driven above 0.24 absolute**. Sent 0.12 ≈ 26 cm/s, 0.24 ≈ 50 cm/s |
 | `max_w` | 1.0 | | maximum turn value; 1.0 = 360 °/s (`vyaw_limit_dps`); 0.30 → 0.5 on 2026-11-13, → 1.0 on 2026-11-27 (user: 180 °/s was not enough for a 40° snake at 0.9 m/s) |
-| `tempo` | 1.0 | | start value of the speed slider: every drive and turn command of every mode is multiplied by it after the `max_v`/`max_w` clamp (`Robot.drive`); at runtime `POST /tempo?f=0.05..1` (web slider), until restart. Firmware actions run at their own speed |
+| `tempo` | 0.75 | | start value of the speed slider: every drive and turn command of every mode is multiplied by it after the `max_v`/`max_w` clamp (`Robot.drive`); at runtime `POST /tempo?f=0.05..1` (web slider), until restart. Firmware actions run at their own speed |
 | `level_pulse_s` | 3.0 | | length of one leveling pulse (roll command 0, firmware `roll_balance` on, then off) |
 | `level_after_standup` | true (sim: false) | | one pulse after each stand-up, 2.5 s after it; web button „Neu ausrichten“ triggers the same pulse |
 | `level_while_driving` | true (sim: false) | | firmware leveling (0x61) on after `level_drive_delay_s` (1.0) of straight driving (\|w\| ≤ `level_drive_w_max` 0.06, roll command 0), off when turning, stopping or rolling; trim stays (patch 0012) |

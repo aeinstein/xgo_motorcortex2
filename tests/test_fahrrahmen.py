@@ -238,6 +238,7 @@ def test_generator_wie_firmware():
 
 def _cfg(**kw):
     c = Config.neutral().robot
+    c.tempo = 1.0                        # Tests rechnen ohne Temporegler (Standard 0,75)
     assert c.vel_frame                                                     # Default: wie am Rider mit 08-velocity
     # Die Rahmen-Tests rechnen mit den Werten bis 2026-11-26 (S-Kurve, Ruck 2,5 / 10; a 0,5 / 1,0 / 1,5); ohne Ruck:
     # test_ohne_ruck_*
@@ -579,6 +580,7 @@ def test_handsteuerung_im_bogen_setzt_kruemmung():
     from xgonav.behaviors import Manual
     from xgonav.mathe import w_to_yaw_rate
     cfg = Config.neutral()
+    cfg.robot.tempo = 1.0                        # Tests rechnen ohne Temporegler (Standard 0,75)
     m = Manual(cfg.behavior, cfg.robot)
     t = time.monotonic()
     m.set(0.2, 0.3, t, bogen=True)
@@ -596,6 +598,7 @@ def test_handdrehung_schickt_kursziel_im_nachlauf():
     hält den Kurs nur, solange Kursziel-Rahmen kommen), danach Stillstand ohne Kursziel."""
     from xgonav.behaviors import Manual
     cfg = Config.neutral()
+    cfg.robot.tempo = 1.0                        # Tests rechnen ohne Temporegler (Standard 0,75)
     m = Manual(cfg.behavior, cfg.robot)
     t = 100.0
     m.turn(90.0, 0.25, 3.0, t, 0.0, 10.0)
@@ -680,6 +683,7 @@ def test_strecke_text_und_robot_haelt_am_ende():
 def test_handsteuerung_mit_strecke():
     from xgonav.behaviors import Manual
     cfg = Config.neutral()
+    cfg.robot.tempo = 1.0                        # Tests rechnen ohne Temporegler (Standard 0,75)
     m = Manual(cfg.behavior, cfg.robot)
     m.set(0.2, 0.0, 10.0, strecke=1.0)
     assert m.strecke_soll == 1.0 and m.strecke_odo0 is None
@@ -697,6 +701,7 @@ def test_ohne_ruck_rampe_nur_mit_amax():
     rampt linear mit a_max (wie velocity_cmd.h approach mit jmax 0)."""
     from xgonav.fahrrahmen import Achse
     c = Config.neutral().robot
+    c.tempo = 1.0                        # Tests rechnen ohne Temporegler (Standard 0,75)
     assert c.vel_jerk_mps3 == 0.0 and c.vel_brake_jerk_mps3 == 0.0
     ax = Achse()
     ax.schritt(0.5, 2.0, 0.0, 0.01)
@@ -710,6 +715,7 @@ def test_pursuit_beschleunigung_nivellieren_hoehe():
     """Fahrmodus Pursuit (Nutzer 2026-11-27): a × 1,5, Nivellieren + Einlegen (232), Höhe sinkt mit dem Tempo; aus:
     normale Rampe, Nivellieren und Einlegen aus (231), Höhe zurück auf den Sollwert."""
     c = Config.neutral().robot
+    c.tempo = 1.0                        # Tests rechnen ohne Temporegler (Standard 0,75)
     r = SimRobot(c)
     r.vel = True
     r.state.balancing = True

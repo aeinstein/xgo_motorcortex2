@@ -28,6 +28,7 @@ def test_u8_mapping():
 
 def test_robot_ramp_clamp_and_watchdog():
     cfg = Config.neutral().robot
+    cfg.tempo = 1.0                        # Tests rechnen ohne Temporegler (Standard 0,75)
     cfg.vel_frame = False  # Byteweg (speed_x/speed_z); Fahrrahmen: test_fahrrahmen*
     r = SimRobot(cfg)
     r.start()
@@ -800,6 +801,7 @@ def test_manual_drive_and_deadman():
     import threading
     from xgonav.app import App, ModeNotAllowed
     cfg = Config.neutral(); cfg.output.web_port = 0; cfg.detector.enabled = False
+    cfg.robot.tempo = 1.0                        # Tests rechnen ohne Temporegler (Standard 0,75)
     cfg.robot.vel_frame = False  # Byteweg (speed_x/speed_z, Rampe am Pi); Fahrrahmen: test_fahrrahmen*
     robot = SimRobot(cfg.robot)
     world = SimWorld(cfg.camera, robot, None, start=(1.0, 1.5, 0.0))
@@ -828,6 +830,7 @@ def test_manual_checked_uses_safety():
     import threading
     from xgonav.app import App
     cfg = Config.neutral(); cfg.output.web_port = 0; cfg.detector.enabled = False
+    cfg.robot.tempo = 1.0                        # Tests rechnen ohne Temporegler (Standard 0,75)
     cfg.robot.vel_frame = False  # Byteweg (speed_x/speed_z, Rampe am Pi); Fahrrahmen: test_fahrrahmen*
     robot = SimRobot(cfg.robot)
     world = SimWorld(cfg.camera, robot, None, start=(1.0, 1.5, 0.0))
@@ -865,6 +868,7 @@ def test_manual_without_pipeline():
     import threading
     from xgonav.app import App, ModeNotAllowed
     cfg = Config.neutral(); cfg.output.web_port = 0; cfg.detector.enabled = False
+    cfg.robot.tempo = 1.0                        # Tests rechnen ohne Temporegler (Standard 0,75)
     cfg.robot.vel_frame = False  # Byteweg (speed_x/speed_z, Rampe am Pi); Fahrrahmen: test_fahrrahmen*
     robot = SimRobot(cfg.robot)
     world = SimWorld(cfg.camera, robot, None, start=(1.0, 1.5, 0.0))
@@ -936,6 +940,7 @@ def test_drive_faktor_mal_tempo_mal_max_v():
     from xgonav.app import App
     from xgonav.behaviors import Command, Manual
     cfg = Config.neutral()
+    cfg.robot.tempo = 1.0                        # Tests rechnen ohne Temporegler (Standard 0,75)
     cfg.robot.vel_frame = False  # Byteweg (speed_x/speed_z, Rampe am Pi); Fahrrahmen: test_fahrrahmen*
     rc = cfg.robot
     assert rc.v_of(0.5) == pytest.approx(0.5 * rc.max_v) and rc.w_of(1.0) == pytest.approx(rc.max_w)
@@ -4236,6 +4241,7 @@ def test_robot_tempo_alle_befehle():
     """Temporegler: jeder Fahrbefehl wird nach der Begrenzung auf max_v/max_w mit tempo malgenommen (alle Modi,
     auch Drehen); außerhalb 0,05..1 abgelehnt, Wert bleibt."""
     cfg = Config.neutral()
+    cfg.robot.tempo = 1.0                        # Tests rechnen ohne Temporegler (Standard 0,75)
     cfg.robot.vel_frame = False  # Byteweg (speed_x/speed_z, Rampe am Pi); Fahrrahmen: test_fahrrahmen*
     r = SimRobot(cfg.robot)
     assert r.tempo == 1.0
