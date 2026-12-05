@@ -1130,6 +1130,9 @@ class PetCfg:
     timeout_s: float = 600.0           # so lange niemand: absetzen, Modus idle (Akku)
     active_hz: float = 4.0             # Detektor in pet; spart gegen ~7 Hz fast die Hälfte
     doze_hz: float = 1.0
+    # Wach ohne Ziel (kein Hund/Katze/Person): Detektor höchstens so oft (Nutzer 2026-12-05). Gemessen liegend am
+    # CM4: YOLO bei 4 Hz ~85 % eines Kerns, der ganze Aufschlag von pet; neues Ziel bis ~0,5 s später erkannt.
+    leer_hz: float = 2.0
     # Innenleben mit Akku (xgonav/innen.py, Nutzer 2026-11-28): Akku geglättet in Stufen munter / gesetzt / hungrig /
     # erschöpft / Akku leer; Triebe (Energie, Geselligkeit, Erregung) verschieben die Zeiten oben, Tempo, Gesten,
     # Augen und Höhe. Bei vollem Akku, am Tag und ausgeruht ist jeder Faktor 1 (Verhalten wie ohne Innenleben).

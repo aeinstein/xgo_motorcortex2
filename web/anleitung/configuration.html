@@ -2981,9 +2981,9 @@ Sounds: <code>sound</code> true, <code>sound_dir</code> <code>/opt/xgonav/sounds
 <td>raised to minimum + 10 mm; cap 12°</td>
 </tr>
 <tr>
-<td><code>active_hz</code>, <code>doze_hz</code></td>
-<td>4, 1</td>
-<td>detector rate in this mode</td>
+<td><code>active_hz</code>, <code>doze_hz</code>, <code>leer_hz</code></td>
+<td>4, 1, 2</td>
+<td>detector rate in this mode; awake without a target at most <code>leer_hz</code> (CM4: YOLO at 4 Hz ≈ 85 % of a core)</td>
 </tr>
 <tr>
 <td><code>doze_s</code>, <code>timeout_s</code></td>

@@ -254,7 +254,7 @@ All keys with comments: `PetCfg` in `xgonav/config.py`.
 | `dog_fear_m`, `dog_close_m`, `cat_stop_m` | 2.0, 0.5, 0.8 | |
 | `nap_s`, `eyes_open_s`, `clear_s`, `nap_max_s` | 10, 3, 2.5, 60 | eyes shut, opening, nobody in view, give up |
 | `duck_mm`, `roll_deg` | 75, 8 | raised to minimum + 10 mm; cap 12° |
-| `active_hz`, `doze_hz` | 4, 1 | detector rate in this mode |
+| `active_hz`, `doze_hz`, `leer_hz` | 4, 1, 2 | detector rate in this mode; awake without a target at most `leer_hz` (CM4: YOLO at 4 Hz ≈ 85 % of a core) |
 | `doze_s`, `timeout_s` | 180, 600 | nobody around: doze; set down and `idle` |
 | `akku_gesetzt`, `akku_hungrig`, `akku_erschoepft`, `akku_leer`, `akku_hyst`, `akku_median_s` | 60, 40, 25, 10 %, 3, 60 | battery stages ([inner life](display-emotions.md#inner-life-and-battery-xgonavinnenpy-2026-11-28)) |
 | `akku_ruhe`, `akku_heim` | true, true | exhausted/empty, and hungry after `timeout_s`: set down + sleep mode; exhausted: first home with start image |

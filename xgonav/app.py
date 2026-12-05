@@ -1911,7 +1911,8 @@ class App:
         if det is not None:
             if getattr(self, "_pet_det_hz", None) is None:
                 self._pet_det_hz = det.max_hz
-            hz = b.brain.det_hz if b.brain.det_hz is not None else self._pet_det_hz   # None: wie im Modus follow
+            hz = b.brain.det_rate()
+            hz = hz if hz is not None else self._pet_det_hz        # None: wie im Modus follow
             if det.max_hz != hz:
                 det.max_hz = hz
         if self.gesichter is not None:

@@ -710,6 +710,13 @@ class PetBrain:
             at = t + self.rng.uniform(3.0, 5.0)
             self._queue += [(at, "sound", "niesen", False), (at, "blinzeln", "", False)]
 
+    def det_rate(self) -> float | None:
+        """Detektorrate für die App: det_hz, wach ohne Ziel höchstens leer_hz (Rechenzeit). None: wie im Modus follow."""
+        hz = self.det_hz
+        if hz is not None and self.target is None and self.cfg.leer_hz > 0:
+            return min(hz, self.cfg.leer_hz)
+        return hz
+
     def _akku_detektor(self) -> None:
         """Ab hungrig: Detektor ohne Ziel auf doze_hz (Rechenzeit ist Strom); mit Ziel wie sonst, damit Schreck und
         Folgen schnell bleiben. Wieder satt: zurück. Folgen (det_hz None) bleibt unberührt."""

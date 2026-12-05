@@ -1562,6 +1562,17 @@ def test_dreh_w_gemeinsamer_drehregler():
     assert dreh_w(math.radians(2), 1.5, 0.4, r, w_min=0.0) == pytest.approx(math.degrees(1.5 * math.radians(2)) / r.vyaw_limit_dps)
 
 
+def test_detektor_ohne_ziel_langsam():
+    """Wach ohne Ziel: Detektor höchstens leer_hz (Rechenzeit, Nutzer 2026-12-05); mit Person active_hz."""
+    b = brain()
+    t, _, _ = run(b, 0.0, 2.0)
+    assert b.target is None and b.det_rate() == min(b.cfg.active_hz, b.cfg.leer_hz)
+    run(b, t, t + 2.0, lambda t: [seen("person", 2.0, t, vs=0)])
+    assert b.target is not None and b.det_rate() == b.cfg.active_hz
+    b.det_hz = None                                             # folgen: wie im Modus follow
+    assert b.det_rate() is None
+
+
 # ---- Innenleben mit Akku (xgonav/innen.py, Nutzer 2026-11-28) -------------------------------------------------
 FAHRBAR = dict(floor_ok=True, free_center=1.0)
 
