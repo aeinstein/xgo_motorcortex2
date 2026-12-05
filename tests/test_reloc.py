@@ -375,3 +375,30 @@ def test_gridmap_shift_pose_und_worker_abgleich():
     assert w._abgleich(fs, 0.0, (0.2, 0.0, 0.0), 0.0) is None
     g.pose_ok = False                                           # Pose unbekannt: Abgleich ruht und fängt neu an
     assert w._abgleich(fs, 0.0, (0.2, 0.0, 0.0), 0.0) == (0.2, 0.0, 0.0) and w.track.resets == 1
+
+
+def test_frisch_gebootet(tmp_path):
+    from xgonav.app import frisch_gebootet
+    bid, merk = tmp_path / "boot_id", str(tmp_path / "karte.npz.boot")
+    assert not frisch_gebootet(merk, str(tmp_path / "fehlt"))     # kein Linux: nie
+    bid.write_text("a\n")
+    assert not frisch_gebootet(merk, str(bid))                   # erster Aufruf: Merker anlegen
+    assert not frisch_gebootet(merk, str(bid))                   # Neustart ohne Booten
+    bid.write_text("b\n")
+    assert frisch_gebootet(merk, str(bid))                       # gebootet
+    assert not frisch_gebootet(merk, str(bid))
+
+
+def test_karte_nach_booten_leer(tmp_path, monkeypatch):
+    import os
+    import xgonav.app as A
+    f = str(tmp_path / "karte.npz")
+    app = _app_reloc(file=f)
+    app.gridmap.lo[100, 100] = 2.0
+    app.gridmap.save(f)
+    monkeypatch.setattr(A, "frisch_gebootet", lambda merker: False)
+    assert _app_reloc(file=f).gridmap.lo[100, 100] == 2.0       # Neustart ohne Booten: geladen
+    monkeypatch.setattr(A, "frisch_gebootet", lambda merker: True)
+    app2 = _app_reloc(file=f)
+    assert app2.gridmap.lo[100, 100] == 0.0 and not app2.gridmap.locked
+    assert not os.path.exists(f) and os.path.exists(f + ".vorher")

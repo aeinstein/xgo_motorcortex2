@@ -361,6 +361,7 @@ All keys with comments: `PetCfg` in `xgonav/config.py`.
 | `native` | true: one observation in one call in the C++ core (`xgonav/native/gridfast.cpp`) if built: rays from the floor boundary, free rays, hits with `confirm_dr_m`; same map as numpy (CM4 1.64 → 0.18 ms per observation). Also `wall_dist` (`navfast.cpp`) |
 | `file` | `""` (off); RiderPi example: `/opt/xgonav/raumkarte.npz` |
 | `save_every_s` | 60.0 (only if changed; also on exit) |
+| `boot_reset` | true: after a reboot (kernel boot ID differs from `<file>.boot`) start with an empty, unlocked map incl. route; old map kept as `<file>.vorher`; restarting xgonav without reboot loads it |
 
 ### `[reloc]` (pose state, map matching)
 

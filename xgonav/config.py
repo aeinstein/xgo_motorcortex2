@@ -643,6 +643,10 @@ class GridCfg:
     # vor dem Start von xgonav wieder dort stehen (ohne Marker findet er sich nicht wieder).
     file: str = ""
     save_every_s: float = 60.0         # höchstens so oft, und nur bei Änderungen; dazu beim Beenden
+    # Nach dem Booten leere Karte (Nutzer 2026-12-05): Boot-ID des Kernels neben der Karte (<file>.boot); ist sie
+    # neu, wird die Karte samt Route nicht geladen (wie „leeren“ im Web, entsperrt). Ein Neustart von xgonav
+    # ohne Booten lädt sie weiter. Fehlt <file>.boot, gilt es nicht als Booten (die Datei wird angelegt).
+    boot_reset: bool = True
 
 
 @dataclass

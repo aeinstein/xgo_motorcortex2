@@ -81,6 +81,7 @@ Status JSON `grid`: `pose [x m, y m, yaw °]`, `start [x m, y m, yaw °]`, `zum_
 |---|---|
 | File | `grid.file` (npz: log-odds float16, resolution, size, start, driven path); empty = off |
 | Save | every `grid.save_every_s` (60 s) if changed, in the `GridWorker` thread; on exit; web „Speichern“ / `POST /map/save` |
+| After reboot | `grid.boot_reset`: empty map; old file moved to `<file>.vorher` |
 | Write | `<file>.tmp` + rename (atomic) |
 | Load | at xgonav start if the file exists; resolution/size mismatch → ignored with warning |
 | Pose after load | **= start point**. No relocalisation: place the Rider on the start point (same heading) before starting xgonav. With `[reloc] enabled`: pose = pose at the last save, state "unknown" until confirmed |

@@ -91,6 +91,28 @@ def _gc_cb(phase, info):
 gc.callbacks.append(_gc_cb)
 
 
+def frisch_gebootet(merker: str, boot_id_pfad: str = "/proc/sys/kernel/random/boot_id") -> bool:
+    """True, wenn seit dem letzten Aufruf (Boot-ID in merker) gebootet wurde; schreibt die aktuelle Boot-ID.
+    Ohne Boot-ID (kein Linux) oder ohne merker (erster Aufruf): False."""
+    try:
+        with open(boot_id_pfad) as f:
+            jetzt = f.read().strip()
+    except OSError:
+        return False
+    try:
+        with open(merker) as f:
+            vorher = f.read().strip()
+    except OSError:
+        vorher = None
+    if vorher != jetzt:
+        try:
+            with open(merker, "w") as f:
+                f.write(jetzt + "\n")
+        except OSError as e:
+            log.warning("Boot-ID nicht nach %s geschrieben: %s", merker, e)
+    return vorher is not None and vorher != jetzt
+
+
 class _Marks:
     """Zeitmarken eines Schleifendurchlaufs: Wanduhr und CPU-Zeit des Threads je Abschnitt."""
     __slots__ = ("t", "c", "t0", "c0", "gc0", "seg", "fs_ran")
@@ -179,7 +201,18 @@ class App:
         self.pose_grund = ""             # warum die Pose in der Raumkarte unbekannt ist ("" = gültig)
         self._pose_bal: bool | None = None
         self._pose_wheels_t = 0.0
-        if self.gridmap is not None and cfg.grid.file and os.path.exists(cfg.grid.file):
+        karte_laden = bool(self.gridmap is not None and cfg.grid.file)
+        gebootet = karte_laden and cfg.grid.boot_reset and frisch_gebootet(cfg.grid.file + ".boot")  # Merker immer
+        karte_laden = karte_laden and os.path.exists(cfg.grid.file)
+        if karte_laden and gebootet:
+            # beiseite legen, sonst lüde ein Neustart von xgonav ohne Booten die alte Karte wieder
+            try:
+                os.replace(cfg.grid.file, cfg.grid.file + ".vorher")
+                log.warning("Raumkarte: nach dem Booten leer begonnen (alte Karte: %s.vorher)", cfg.grid.file)
+            except OSError as e:
+                log.warning("Raumkarte: nach dem Booten leer begonnen, alte nicht beiseite gelegt: %s", e)
+            karte_laden = False
+        if karte_laden:
             if self.gridmap.load(cfg.grid.file) and cfg.reloc.enabled:
                 # Wo der Rider beim Beenden stand, ist die beste Vermutung; ob er noch dort steht, weiß niemand
                 if self.gridmap.saved_pose is not None:
@@ -193,7 +226,7 @@ class App:
         if self.gridmap is not None and cfg.linien.enabled:
             from .wandlinien import Wandlinien
             self.gridmap.linien = Wandlinien(cfg.linien)
-            if cfg.grid.file and os.path.exists(cfg.grid.file):
+            if karte_laden:
                 try:
                     with np.load(cfg.grid.file) as d:
                         self.gridmap.linien.laden(d)

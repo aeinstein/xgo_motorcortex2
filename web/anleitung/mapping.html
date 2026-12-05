@@ -1839,6 +1839,10 @@ Status JSON <code>grid</code>: <code>pose [x m, y m, yaw °]</code>, <code>start
 <td>every <code>grid.save_every_s</code> (60 s) if changed, in the <code>GridWorker</code> thread; on exit; web „Speichern“ / <code>POST /map/save</code></td>
 </tr>
 <tr>
+<td>After reboot</td>
+<td><code>grid.boot_reset</code>: empty map; old file moved to <code>&lt;file&gt;.vorher</code></td>
+</tr>
+<tr>
 <td>Write</td>
 <td><code>&lt;file&gt;.tmp</code> + rename (atomic)</td>
 </tr>
