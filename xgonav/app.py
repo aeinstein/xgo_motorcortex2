@@ -1689,36 +1689,46 @@ class App:
         if self.gridmap is not None:
             self.gridmap.move(st.ds, st.dyaw)
 
-    # Kursänderung seit dem letzten Regelschritt, die _bildpose() noch übernimmt; mehr ist ein Sprung oder eine Lücke
+    # Bewegung seit dem letzten Regelschritt, die _bildpose() noch übernimmt; mehr ist ein Sprung oder eine Lücke
     BILDPOSE_MAX_RAD = math.radians(30.0)
+    BILDPOSE_MAX_M = 0.20
 
     def _bildpose(self) -> tuple | None:
         """Pose der Raumkarte zur Zeit des aktuellen Bildes. Die Karte rückt erst im Regelschritt weiter, der nach
         FloorNet kommt; gridmap.pose() ist also die des vorigen Schritts (am Rider ein Bild = 41,7 ms alt, bei
-        50 °/s Drehung ~2° in Drehrichtung, Fahrt 20261201-165624). Den IMU-Kurs zur Bildzeit gibt es hier schon:
-        Kursänderung seit dem letzten Schritt dazu, nur wenn die Koppelnavigation gerade nach der IMU dreht. Der Weg
-        bleibt (beim Drehen auf der Stelle null, bei 0,25 m/s ~1 cm)."""
+        50 °/s Drehung ~2° in Drehrichtung, Fahrt 20261201-165624; Weg 0,6–2,5 cm je Bild, sieben Fahrten bis
+        20261202). Hinzu kommt deshalb die Bewegung bis zum Bild, gerechnet wie gleich in GridMap.move()."""
         if self.gridmap is None:
             return None
         x, y, th = self.gridmap.pose()
-        return x, y, th + self._bildkurs()
+        ds, dyaw = self._bildweg()
+        mid = th + dyaw / 2
+        return x + ds * math.cos(mid), y + ds * math.sin(mid), th + dyaw
 
-    def _bildkurs(self) -> float:
-        """Kursänderung (rad) vom letzten Regelschritt bis zum aktuellen Bild nach der IMU, 0 ohne gültige IMU."""
-        fr, ref = self._imu_frame, self._kurs_imu_ref
+    def _bildweg(self) -> tuple[float, float]:
+        """Bewegung vom letzten Regelschritt bis zum aktuellen Bild: Strecke (m) aus den Radwegen, Drehung (rad) aus der
+        IMU, jeweils 0 ohne gültige Quelle. Kosten: ein Nachschlagen der Radwege je Bodennetz-Bild und Karte."""
+        fr, ref, dyaw = self._imu_frame, self._kurs_imu_ref, None
         if fr is not None and fr.yaw is not None and ref is not None and self.yaw_src == "imu":
             d = fr.yaw - ref
             if abs(d) < self.BILDPOSE_MAX_RAD:
-                return d
-        return 0.0
+                dyaw = d
+        ds = 0.0
+        if fr is not None and self.wheels is not None and self.odom_src == "räder":
+            ds = self.odomf.weg_seit(self.wheels.at(fr.t_imu), dyaw)
+            if abs(ds) >= self.BILDPOSE_MAX_M:
+                ds = 0.0
+        return ds, dyaw if dyaw is not None else 0.0
 
     def _bildodo(self) -> tuple | None:
         """Wegsumme der Merkkarte zur Zeit des aktuellen Bildes: wie _bildpose(), sonst trägt die Merkkarte beim
-        Drehen jede Bodengrenze um ein Bild verdreht ein (150 °/s: ~6°; gesehen 2026-12-02 gegen die Raumkarte)."""
+        Drehen jede Bodengrenze um ein Bild verdreht ein (150 °/s: ~6°; gesehen 2026-12-02 gegen die Raumkarte).
+        Gerechnet wie LocalMap.move() (Weg in der Richtung vor der Drehung)."""
         if self.lmap is None:
             return None
         x, y, th = self.lmap.odo
-        return x, y, th + self._bildkurs()
+        ds, dyaw = self._bildweg()
+        return x + ds * math.cos(th), y + ds * math.sin(th), th + dyaw
 
     def _odom_step(self, t: float, yaw_imu: float | None, dyaw_vis: float | None, dt: float):
         """Ein Schritt der Koppelnavigation (odomfusion.py) zur Zeit t (IMU-Zeit des Bildes): Radwege zu t, IMU-Kurs

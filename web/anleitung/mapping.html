@@ -1712,7 +1712,7 @@ Status JSON: <code>odom.src</code> = <code>räder</code> | <code>befehl</code>, 
 </tr>
 <tr>
 <td>Pitch, pose</td>
-<td>pitch of the captured image (<code>FreeSpace.pitch_dev</code>); pose (<code>.pose</code>) as of the last control step before that image was processed, not of the later frame the result arrives in. Not interpolated to the capture time: while turning the pose is older than the image by an unmeasured amount (40 °/s × 50 ms = 2°)</td>
+<td>pitch of the captured image (<code>FreeSpace.pitch_dev</code>); pose (<code>.pose</code>) at capture time, not of the later frame the result arrives in: pose of the last control step plus the motion up to the image (<code>App._bildpose</code>, local map <code>_bildodo</code>): IMU heading since 2026-12-01, wheel distance since 2026-12-22 (before: one frame late, median 0.6–2.5 cm along the driving direction in seven recorded drives)</td>
 </tr>
 <tr>
 <td>Filter</td>

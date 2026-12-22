@@ -4839,6 +4839,7 @@ def test_bildpose_kurs_zur_bildzeit():
     a = App.__new__(App)
     a.gridmap = SimpleNamespace(pose=lambda: (1.0, 2.0, 0.5))
     a._kurs_imu_ref, a.yaw_src = 0.30, "imu"
+    a.wheels, a.odom_src = None, "befehl"
     a._imu_frame = SimpleNamespace(yaw=0.34)
     x, y, th = a._bildpose()
     assert (x, y) == (1.0, 2.0) and math.isclose(th, 0.54)
@@ -4850,6 +4851,40 @@ def test_bildpose_kurs_zur_bildzeit():
     assert a._bildpose() == (1.0, 2.0, 0.5)
     a.gridmap = None
     assert a._bildpose() is None
+
+
+@pytest.mark.parametrize("schlupf", [False, True])
+def test_bildpose_weg_wie_naechster_regelschritt(schlupf):
+    """App._bildpose/_bildodo: samt Radweg genau die Pose, die GridMap.move/LocalMap.move im nächsten Regelschritt
+    ergeben, vorwärts wie rückwärts; der Zustand der Koppelnavigation bleibt unberührt, Sprünge zählen nicht."""
+    from types import SimpleNamespace
+    from xgonav.app import App
+    from xgonav.gridmap import GridMap
+    from xgonav.localmap import LocalMap
+    from xgonav.odomfusion import OdomFusion
+    cfg = Config.neutral()
+    for weg in (0.025, -0.025):
+        a = App.__new__(App)
+        a.gridmap, a.lmap, a.odomf = GridMap(cfg.grid, None, 160, 120), LocalMap(None, 160, 120), OdomFusion(cfg.odom)
+        for m in (a.gridmap, a.lmap):
+            m.move(0.4, 0.7)
+        a.odomf.step(1.0, 0.30, 0, (5.0, 5.1), None, 0.0)
+        a.odomf.schlupf = schlupf
+        a._kurs_imu_ref, a.yaw_src, a.odom_src = 0.30, "imu", "räder"
+        a._imu_frame = SimpleNamespace(yaw=0.33, t_imu=1.04)
+        h = 0.03 * cfg.odom.track_m / 2
+        rad = (5.0 + weg - h, 5.1 + weg + h + (0.01 * (weg > 0) - 0.01 * (weg < 0) if schlupf else 0.0))
+        a.wheels = SimpleNamespace(at=lambda t: rad if t == 1.04 else None)
+        assert a.odomf.weg_seit(rad, 0.03) == pytest.approx(weg)
+        pose, odo = a._bildpose(), a._bildodo()
+        assert a.odomf._s == (5.0, 5.1)
+        for m in (a.gridmap, a.lmap):
+            m.move(weg, 0.03)
+        assert pose == pytest.approx(a.gridmap.pose()) and odo == pytest.approx(a.lmap.odo)
+        a.wheels = SimpleNamespace(at=lambda t: (7.0, 7.1))      # Sprung: kein Weg
+        assert a._bildweg()[0] == 0.0
+        a.wheels = SimpleNamespace(at=lambda t: None)            # keine frischen Raddaten
+        assert a._bildweg()[0] == 0.0
 
 
 def test_klopf_mitschnitt_nur_neue_proben(tmp_path):

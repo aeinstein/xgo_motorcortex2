@@ -124,6 +124,17 @@ class OdomFusion:
         self.letzter = Schritt(ds, dyaw, ksrc, dsrc)
         return self.letzter
 
+    def weg_seit(self, wheels_s: tuple[float, float] | None, dyaw: float | None) -> float:
+        """Strecke (m) vom letzten Schritt bis zu den Radwegen wheels_s, gerechnet wie in step(), ohne den Zustand zu
+        ändern (Pose zur Bildzeit, App._bildpose). dyaw: IMU-Drehung seit dem letzten Schritt oder None. 0 ohne Räder."""
+        if wheels_s is None or self._s is None:
+            return 0.0
+        dl, dr = wheels_s[0] - self._s[0], wheels_s[1] - self._s[1]
+        if self.schlupf and dyaw is not None:
+            h = self.cfg.track_m / 2 * dyaw
+            return min(dl + h, dr - h, key=abs)
+        return (dl + dr) / 2.0
+
     def _pruefe(self, t: float, di, dw, dv, dsw) -> None:
         c, w = self.cfg, self._win
         if di is None or dw is None:
