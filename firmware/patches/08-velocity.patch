@@ -1,20 +1,20 @@
 velocity: Fahrrahmen in mm/s und °/s mit Sollwertgenerator, absolutes Kursziel, Geschwindigkeits- und Drehratenregler
 
 diff --git a/firmware/src/command_protocol.cpp b/firmware/src/command_protocol.cpp
-index b828775..e7577b1 100644
+index 6f77ce5..67ba634 100644
 --- a/firmware/src/command_protocol.cpp
 +++ b/firmware/src/command_protocol.cpp
-@@ -20,6 +20,7 @@ uint8_t readLength(uint8_t reg) {
-     case 0x15:return 32;
+@@ -21,6 +21,7 @@ uint8_t readLength(uint8_t reg) {
      case 0x18:return 4;
+     case 0x1d:return 6;
      case 0x19:return 32;
 +    case 0x1a:return 12;
      case 0x62: case 0x63: case 0x64:return 4;
      case 0x65:return 24;
      case 0x66: case 0x67: case 0x68:return 2;
-@@ -49,8 +50,9 @@ CommandKind commandKind(const CommandEvent &e) {
+@@ -50,8 +51,9 @@ CommandKind commandKind(const CommandEvent &e) {
      case 0x11:
-     case 0x12:
+     case 0x12:case 0x13:
      case 0x17:case 0x18:
 +    case 0x1a:case 0x1b:
      case 0x30:case 0x32:case 0x35:case 0x36:case 0x39:case 0x3e:case 0x60:case 0x61:
@@ -23,7 +23,7 @@ index b828775..e7577b1 100644
      case 0xb4:case 0xb5:case 0xb6:case 0xb7:case 0xb8:
          return static_cast<CommandKind>(e.reg);
      default:return CommandKind::Unknown;
-@@ -69,6 +71,8 @@ const char *commandName(CommandKind kind) {
+@@ -71,6 +73,8 @@ const char *commandName(CommandKind kind) {
      case CommandKind::HeadingHold:return "heading_hold";
      case CommandKind::PiTunnel:return "pi_tunnel";
      case CommandKind::PiIp:return "pi_ip";
@@ -32,7 +32,7 @@ index b828775..e7577b1 100644
      case CommandKind::Forward:return "forward";
      case CommandKind::Turn:return "turn";
      case CommandKind::Height:return "height";
-@@ -80,8 +84,6 @@ const char *commandName(CommandKind kind) {
+@@ -82,8 +86,6 @@ const char *commandName(CommandKind kind) {
      case CommandKind::Rgb0:return "rgb0";case CommandKind::Rgb1:return "rgb1";
      case CommandKind::Rgb2:return "rgb2";case CommandKind::Rgb3:return "rgb3";
      case CommandKind::HeightWave:return "height_wave";
@@ -41,16 +41,16 @@ index b828775..e7577b1 100644
      case CommandKind::PolicyMode:return "policy_mode";
      default:return "unknown";
      }
-@@ -91,6 +93,8 @@ bool validCommand(const CommandEvent &e) {
-     if(e.type>1 || commandKind(e)==CommandKind::Unknown)return false;
+@@ -94,6 +96,8 @@ bool validCommand(const CommandEvent &e) {
      if(e.reg==0x17)return e.length>=1 && e.length<=24;   // Pi tunnel: kind + data
      if(e.reg==0x18)return e.length==4;
+     if(e.reg==0x13)return e.length==7;   // board_support.h LedEffect
 +    if(e.reg==0x1a)return e.length==13||e.length==15||e.length==5;   // velocity_cmd.h (15 = mit Reststrecke, 5 = absolutes Kursziel)
 +    if(e.reg==0x1b)return e.length==14||e.length==18;   // 18 = mit alpha/Drehruck des absoluten Kursziels
      if(e.reg>=0x69 && e.reg<=0x6c)return e.length==3 || e.length==12;
      if(e.reg==0x05)return e.length<=1;
      if(e.reg==0xb0)return e.length==1&&e.data[0]<=2;
-@@ -179,6 +183,7 @@ size_t buildReadResponse(const CommandEvent &r,const Telemetry &t,uint8_t *out,s
+@@ -186,6 +190,7 @@ size_t buildReadResponse(const CommandEvent &r,const Telemetry &t,uint8_t *out,s
      case 0x15:std::memcpy(data,t.rawdiag,32);break;    // custom: raw IMU sums, main.cpp fillRawDiag()
      case 0x19:std::memcpy(data,t.liftdiag,32);break;   // custom: lift-guard log, main.cpp fillLiftDiag()
      case 0x18:std::memcpy(data,t.pi_ip,4);break;       // custom: IPv4 of the Pi
@@ -59,12 +59,12 @@ index b828775..e7577b1 100644
      }
      return buildFrame(0x12,r.reg,data,n,out,cap);
 diff --git a/firmware/src/command_protocol.h b/firmware/src/command_protocol.h
-index a69366e..e4f1bd0 100644
+index 355c2c9..15c012f 100644
 --- a/firmware/src/command_protocol.h
 +++ b/firmware/src/command_protocol.h
 @@ -11,11 +11,12 @@ enum class CommandKind : uint8_t {
      ImuStream = 0x11,
-     LedBrightness = 0x12,
+     LedBrightness = 0x12, LedEffect = 0x13,
      PiTunnel = 0x17, PiIp = 0x18,
 +    Velocity = 0x1a, VelocityLimits = 0x1b,
      Forward = 0x30,
@@ -76,7 +76,7 @@ index a69366e..e4f1bd0 100644
      PolicyMode = 0xb0,
      WheelGain = 0xb4, WheelSmoothMs = 0xb5,
      WheelSlew = 0xb6, YawSlew = 0xb7, SpeedCal = 0xb8,
-@@ -63,6 +64,8 @@ struct Telemetry {
+@@ -66,6 +67,8 @@ struct Telemetry {
      uint8_t diag[32] = {};
      uint8_t rawdiag[32] = {};
      uint8_t liftdiag[32] = {};
@@ -446,10 +446,10 @@ index 776c330..acc7c10 100644
  void addWheelFriction(Wheels &);
  
 diff --git a/firmware/src/main.cpp b/firmware/src/main.cpp
-index 46e6741..b03ca43 100644
+index a39862e..178b971 100644
 --- a/firmware/src/main.cpp
 +++ b/firmware/src/main.cpp
-@@ -28,6 +28,7 @@ extern "C" {extern const volatile uint32_t rider_rl_only_build=0x524c4f31;}
+@@ -29,6 +29,7 @@ extern "C" {extern const volatile uint32_t rider_rl_only_build=0x524c4f31;}
  #include "trace.h"
  #include "lift_guard.h"
  #include "lift_log.h"
@@ -457,7 +457,7 @@ index 46e6741..b03ca43 100644
  #include "fall_guard.h"
  #include "led_status.h"
  #include "policy/policy.h"
-@@ -99,6 +100,10 @@ constexpr const char* kBuildId="rider2-rl-only | rider_balance_v6 | lift guard v
+@@ -104,6 +105,10 @@ constexpr const char* kBuildId="rider2-rl-only | rider_balance_v6 | lift guard v
  volatile uint32_t wheel_smooth_ms=0;
  volatile float yaw_slew_per_second=20000.0f;
  bool battery_low_seen=false;   // Akku-Warnung war aktiv (nur Robot-Task)
@@ -468,7 +468,7 @@ index 46e6741..b03ca43 100644
  // In schnellen Kurven einlegen (Aktion 232 an / 231 aus, !lean on|off): Roll halten regelt auf
  // -atan(v * Gierrate / g) statt auf 0 (control::updateCurveLean). Default aus, nicht gespeichert.
  volatile bool curve_lean_enabled=false;
-@@ -203,6 +208,9 @@ public:
+@@ -208,6 +213,9 @@ public:
      uint8_t sensor_loops=0,trim_stage=0;
      rider2::lift::State lift_state;rider2::lift::Config lift_config;bool lift_acting=false;uint32_t control_dt_us=0;
      rider2::lift::Log lift_log;   // überlebt stop(), Register 0x19
@@ -478,15 +478,15 @@ index 46e6741..b03ca43 100644
      rider::control::CurveLean curve_lean{};uint32_t lean_us=0;
      int16_t diag_ctrl11=0,diag_ctrl21=0;   // classic controller output before gain/smoothing/slew (0x0e)
      rider::control::YawBiasTracker yaw_bias_tracker;   // gyro-z bias tracking
-@@ -211,7 +219,6 @@ public:
-     rider2::fall::State fall_state,fall_deep_state;rider2::fall::Config fall_config,fall_deep_config=rider2::fall::deepConfig();uint32_t fall_last_us=0;
+@@ -217,7 +225,6 @@ public:
+     rider2::knock::State knock_state;rider2::knock::Config knock_config;
      double trim_to_save=0;
      bool save_trim_pending=false;
 -    float heading_limit=300;
      void result(const char* text){std::snprintf(s.last_result,sizeof s.last_result,"%s",text);}
      void resetFusion(){s.imu={};s.imu.last_us=micros();imu_valid=false;imu_low_g_only=false;controller.reset(millis());policy.resetHistory();}
      bool prepareMotorBus() {
-@@ -254,6 +261,7 @@ public:
+@@ -260,6 +267,7 @@ public:
          loadExtendedTrim();
      }
      void stop(StopReason reason,bool latch) {
@@ -494,7 +494,7 @@ index 46e6741..b03ca43 100644
          if(!manual_stop||latch)s.last_stop_reason=reason;
          if(driving)standup_phase=false;
          if(latch)standup_requested=false;
-@@ -309,6 +317,7 @@ public:
+@@ -315,6 +323,7 @@ public:
          {auto& st=actions.state();if(st.command.height==0)st.command.height=128;}
  #endif
          cancelTrim();
@@ -502,10 +502,10 @@ index 46e6741..b03ca43 100644
          manual_stop=false;actions.cancel(millis());actions.requestMode(253,true);
          controller.reset(millis(),s.imu.yaw_deg);policy.resetHistory();stop_sent=false;
          auto_rearm_ticks=0;
-@@ -385,13 +394,25 @@ public:
-         case CommandKind::YawSlew:yaw_slew_per_second=1000.0f+float(value)*18000.0f/255.0f;result("yaw slew updated");break;
-         case CommandKind::HeadingHold:a.heading_hold=value!=0;break;
-         case CommandKind::LedBrightness:rider::board::setLedBrightness(value);result("led brightness updated");break;   // n/256
+@@ -395,13 +404,25 @@ public:
+             rider::board::LedEffect fx;
+             if(!rider::board::parseLedEffect(e.data,now,fx)){++s.rejected_commands;result("led effect: unknown kind");break;}
+             board.setLedEffect(fx);result(fx.kind?"led effect started":"led effect off");break;}
 -        case CommandKind::Forward:a.command.forward=value;break;
 -        case CommandKind::Turn:a.command.turn=value;if(std::abs(int(value)-128)>16)a.leveling=false;break;
 +        case CommandKind::Forward:rider2::velocity::cancel(vel);a.command.forward=value;break;   // der zuletzt beschriebene Weg gilt
@@ -530,7 +530,7 @@ index 46e6741..b03ca43 100644
              if(value==255)arm();else if(value==254)emergencyStop();
              else if(value==253)standup();
              else if(value==237)restart();
-@@ -404,10 +425,6 @@ public:
+@@ -414,10 +435,6 @@ public:
              break;
          case CommandKind::PositionHoldProtection:a.hold_protection=value!=0;break;
          case CommandKind::Leveling:a.leveling=value!=0;break;
@@ -541,7 +541,7 @@ index 46e6741..b03ca43 100644
          case CommandKind::Rgb0:case CommandKind::Rgb1:case CommandKind::Rgb2:case CommandKind::Rgb3:
              if(e.length==12){for(uint8_t n=0;n<4;++n)board.setUserLed(n,e.data[n*3],e.data[n*3+1],e.data[n*3+2]);}
              else board.setUserLed(uint8_t(e.reg-0x69),e.data[0],e.data[1],e.data[2]);
-@@ -429,7 +446,7 @@ public:
+@@ -439,7 +456,7 @@ public:
          for(unsigned n=0;n<4&&xQueueReceive(commands,&event,0)==pdTRUE;++n) {
              switch(event.kind){
              case EventKind::Arm:arm();break;
@@ -550,7 +550,7 @@ index 46e6741..b03ca43 100644
              case EventKind::ResetOdometry:odometry={};odometry.last_ms=millis();break;
              case EventKind::Protocol:dispatch(event.command);break;
              }
-@@ -515,7 +532,7 @@ public:
+@@ -538,7 +555,7 @@ public:
          default:break;
          }
          const auto power=board.state();
@@ -559,7 +559,7 @@ index 46e6741..b03ca43 100644
          if(power.stop_required)actions.requestMode(250,true);
          // Akku-Warnung aufgehoben -> aus 250 nach 253 (disarmed, bereit; Aufstehen mit 253/255)
          if(battery_low_seen&&!power.low_stage){
-@@ -535,6 +552,7 @@ public:
+@@ -558,6 +575,7 @@ public:
  #if !RIDER2_RL_ONLY
          if(!trim_stage)return;
          if(trim_stage==1){actions.enable(millis());s.calibration.pitch_trim=0;trim_stage=2;trim_stable=0;}
@@ -567,7 +567,7 @@ index 46e6741..b03ca43 100644
          auto& a=actions.state();a.command.forward=a.command.turn=a.command.roll=128;a.command.height=144;
          a.action_id=0;a.roll_phase=a.height_phase=0;
          if(!driving||a.mode!=1||outputGuard(guard(millis()))!=StopReason::None){trim_stable=0;return;}
-@@ -718,13 +736,35 @@ public:
+@@ -741,13 +759,35 @@ public:
          in.encoder11=bus.sample(11).encoder_ticks;in.encoder21=bus.sample(21).encoder_ticks;in.leg12_position=bus.sample(12).position_ticks;
          in.zero_a=s.calibration.zero_a;in.zero_b=s.calibration.zero_b;in.pitch_trim=s.calibration.pitch_trim;
          request.command=a.command;
@@ -604,7 +604,7 @@ index 46e6741..b03ca43 100644
          // Positionshalten auch beim Drehen auf der Stelle, Integral beim Fahren (Byteweg)
          request.turn_hold=true;request.drive_integral=true;
          // Roll laufend auf 0 halten, nur balancierend und ohne eigenen Rollbefehl (Gesten, Rollwelle)
-@@ -908,6 +948,7 @@ public:
+@@ -933,6 +973,7 @@ public:
          fillDiag(t.diag);
          fillRawDiag(t.rawdiag);
          fillLiftDiag(t.liftdiag);
@@ -612,7 +612,7 @@ index 46e6741..b03ca43 100644
          t.leg12_zero=s.calibration.zero_a;t.leg22_zero=s.calibration.zero_b;
          t.policy_mode=uint8_t(s.policy.mode);t.policy_model_id=policy.model().id;
          t.policy_trained=s.policy.trained;t.policy_valid=s.policy.model_valid;
-@@ -1112,6 +1153,43 @@ void console(const char* line,Print& out) {
+@@ -1153,6 +1194,43 @@ void console(const char* line,Print& out) {
      {float g=0;if(sscanf(line,"!gain %f",&g)==1){wheel_gain=g;out.printf("wheel gain %.3f\n",g);return;}}
      {float g=0;if(sscanf(line,"!speedcal %f",&g)==1){if(g>=.2f&&g<=4.f&&!shared.driving){speed_cal=g;out.printf("policy speed scale %.3f\n",g);}else out.println("ERR speedcal 0.2..4.0 and standstill");return;}}
      {int ms=0;if(sscanf(line,"!smooth %d",&ms)==1&&ms>=0){wheel_smooth_ms=unsigned(ms);out.printf("wheel smoothing %d ms\n",ms);return;}}
@@ -656,7 +656,7 @@ index 46e6741..b03ca43 100644
      char cmd[20]={};int a=0,b=0,c=0,d=0;
      const int count=sscanf(line,"%19s %d %d %d %d",cmd,&a,&b,&c,&d);
      if(count==3&&!strcmp(cmd,"!move")){if(a<0||a>255||b<0||b>255){out.println("ERR expected bytes 0..255");return;}valueCommand(CommandKind::Forward,a,out);valueCommand(CommandKind::Turn,b,out);return;}
-@@ -1120,14 +1198,14 @@ void console(const char* line,Print& out) {
+@@ -1161,14 +1239,14 @@ void console(const char* line,Print& out) {
          const struct{const char* text;CommandKind kind;} maps[]={
              {"!action",CommandKind::Action},{"!loop",CommandKind::ActionLoop},{"!height",CommandKind::Height},
              {"!roll",CommandKind::Roll},{"!level",CommandKind::Leveling},{"!heading",CommandKind::HeadingHold},
@@ -665,10 +665,10 @@ index 46e6741..b03ca43 100644
 +            {"!rollwave",CommandKind::RollWave},{"!heightwave",CommandKind::HeightWave}};
          for(const auto& m:maps)if(!strcmp(cmd,m.text)){valueCommand(m.kind,a,out);return;}
      }
--    out.print("!status | !policy off/shadow/active/status | !stop | !arm | !neutral | !move FORWARD TURN (bytes,128 neutral) | !height BYTE | !roll BYTE | !action 0..6/255 | !loop 0/1 | !level 0/1 | !heading 0/1 | !heightwave BYTE | !rollwave BYTE | !maxforward BYTE | !maxturn BYTE | !rgb INDEX R G B | !cal begin | !cal save | !trim | !odom reset | !trace dump | !trace usb on/off | !liftguard on/off/status | !fallguard on/off/status/clear/ms N | !dzcomp [off|on|reset|MAX [HYST [RAMP [START [GROW]]]]]");
-+    out.print("!status | !policy off/shadow/active/status | !stop | !arm | !neutral | !move FORWARD TURN (bytes,128 neutral) | !height BYTE | !roll BYTE | !action 0..6/255 | !loop 0/1 | !level 0/1 | !heading 0/1 | !heightwave BYTE | !rollwave BYTE | !rgb INDEX R G B | !cal begin | !cal save | !trim | !odom reset | !trace dump | !trace usb on/off | !liftguard on/off/status | !fallguard on/off/status/clear/ms N | !dzcomp [off|on|reset|MAX [HYST [RAMP [START [GROW]]]]]");
+-    out.print("!status | !policy off/shadow/active/status | !stop | !arm | !neutral | !move FORWARD TURN (bytes,128 neutral) | !height BYTE | !roll BYTE | !action 0..6/255 | !loop 0/1 | !level 0/1 | !heading 0/1 | !heightwave BYTE | !rollwave BYTE | !maxforward BYTE | !maxturn BYTE | !rgb INDEX R G B | !cal begin | !cal save | !trim | !odom reset | !trace dump | !trace usb on/off | !liftguard on/off/status | !fallguard on/off/status/clear/ms N | !knock [G [MS]] | !dzcomp [off|on|reset|MAX [HYST [RAMP [START [GROW]]]]]");
++    out.print("!status | !policy off/shadow/active/status | !stop | !arm | !neutral | !move FORWARD TURN (bytes,128 neutral) | !height BYTE | !roll BYTE | !action 0..6/255 | !loop 0/1 | !level 0/1 | !heading 0/1 | !heightwave BYTE | !rollwave BYTE | !rgb INDEX R G B | !cal begin | !cal save | !trim | !odom reset | !trace dump | !trace usb on/off | !liftguard on/off/status | !fallguard on/off/status/clear/ms N | !knock [G [MS]] | !dzcomp [off|on|reset|MAX [HYST [RAMP [START [GROW]]]]]");
      out.print(" | !standup | !restart");
-     out.print(" | !led BYTE | !shutdown on/off/pi");
+     out.print(" | !led BYTE | !effect KIND R G B PERIOD_10MS REPEATS MASK | !effect off | !shutdown on/off/pi");
      out.print(" | !lean on/off");
 +    out.print(" | !vel limits VMAX_mm_s WMAX_deg_s TIMEOUT_ms | !vel V_mm_s W_deg_s | !vel accel A_mm_s2 W_deg_s | !vel kappa V_mm_s K_1_per_m | !vel turn DEG | !vel dist V_mm_s S_mm | !vel status | !velctl KI FF IMAX [KP [KF [TAPER]]] | !turnctl KP KD FF [KI_HOLD]");
      out.println();
@@ -743,7 +743,7 @@ index 8cf9b55..b3898d0 100644
      float pitchTarget() const {return balance_.pitch.target;}
 diff --git a/firmware/src/velocity_cmd.h b/firmware/src/velocity_cmd.h
 new file mode 100644
-index 0000000..39cbb9d
+index 0000000..3a78489
 --- /dev/null
 +++ b/firmware/src/velocity_cmd.h
 @@ -0,0 +1,407 @@
@@ -837,7 +837,7 @@ index 0000000..39cbb9d
 +constexpr std::uint8_t kFrameLen = 13, kFrameLenDist = 15, kFrameLenAbs = 5, kLimitsLen = 14, kLimitsLenAbs = 18, kDiagLen = 12;
 +constexpr std::uint8_t kFlagNoSpeed = 1, kFlagKappa = 2, kFlagCourse = 4, kFlagDist = 8, kFlagCourseSeq = 16, kFlagCourseAbs = 32;
 +constexpr std::uint8_t kFlagsKnown = kFlagNoSpeed | kFlagKappa | kFlagCourse | kFlagDist | kFlagCourseSeq | kFlagCourseAbs;
-+constexpr std::uint8_t kCaps = 1 | 2 | 4 | 16 | 32;   // Fähigkeitsbyte 0x1a lesen: bit0 Krümmung, bit1 Kursziel, bit2 Strecke, bit4 absolutes Kursziel, bit5 Höhe im IMU-Strom
++constexpr std::uint8_t kCaps = 1 | 2 | 4 | 16 | 32 | 64 | 128;   // Fähigkeitsbyte 0x1a lesen: bit0 Krümmung, bit1 Kursziel, bit2 Strecke, bit4 absolutes Kursziel, bit5 Höhe im IMU-Strom, bit6 Ereignisse im IMU-Strom (33 Byte: Klopfen, Hebeschutz, Flags), bit7 LED-Effekt 0x13 + Akku 0x1d + Aktionen 7/8
 +constexpr float kCourseReopen = 1.0f;        // ° Rest, ab dem das absolute Kursziel nach der Ankunft wieder dreht
 +constexpr float kDistArrive = 5.0f;          // mm Reststrecke für „erreicht“
 +constexpr float kDistCoastS = 0.25f;         // s, Nachlauf je Radtempo (gefahren: vorwärts 0,23, rückwärts 0,31)

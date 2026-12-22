@@ -1,7 +1,7 @@
 leds: LED-Helligkeit 0x12, Lauflicht beim Kalibrieren, LEDs Sache des Clients, Blau beim Herunterfahren 234, Pi aus 235 (absetzen, IMU-Strom aus, blinken, dann aus)
 
 diff --git a/firmware/src/board_support.cpp b/firmware/src/board_support.cpp
-index 73d65a1..e4c0c08 100644
+index 73d65a1..7d31a91 100644
 --- a/firmware/src/board_support.cpp
 +++ b/firmware/src/board_support.cpp
 @@ -63,23 +63,36 @@ Rgb paletteColor(std::uint8_t index) {
@@ -52,10 +52,42 @@ index 73d65a1..e4c0c08 100644
          if(std::fabs(c.forward_request)>5 || std::fabs(c.turn_request)>5) {
              out={};
              if(c.forward_request>5){out[0].g=240;out[3].g=240;}
-@@ -93,6 +106,17 @@ bool renderLeds(const LedControl &c,std::uint32_t now,const LedPixels &user,LedP
+@@ -93,6 +106,49 @@ bool renderLeds(const LedControl &c,std::uint32_t now,const LedPixels &user,LedP
      return true;
  }
  
++bool parseLedEffect(const std::uint8_t d[7],std::uint32_t now,LedEffect &out) {
++    if(d[0]>kLedEffectKinds)return false;
++    LedEffect e;
++    e.kind=d[0];e.color=Rgb{d[1],d[2],d[3]};
++    e.period_ms=std::uint16_t((d[4]?d[4]:100)*10);
++    e.repeats=d[5];e.mask=std::uint8_t((d[6]&0x0f)?(d[6]&0x0f):0x0f);e.start_ms=now;
++    out=e;return true;
++}
++bool ledEffectActive(const LedEffect &e,std::uint32_t now) {
++    if(e.kind==0||e.kind>kLedEffectKinds||e.period_ms==0)return false;
++    return e.repeats==0||std::uint32_t(now-e.start_ms)<std::uint32_t(e.repeats)*e.period_ms;
++}
++void renderLedEffect(const LedEffect &e,std::uint32_t now,const LedPixels &user,LedPixels &out) {
++    out=user;
++    if(!ledEffectActive(e,now))return;
++    const float p=float(std::uint32_t(now-e.start_ms)%e.period_ms)/float(e.period_ms);   // Phase 0..1
++    const float s=std::sin(p*3.14159265f),wave=s*s;                                      // 0 -> 1 -> 0
++    for(unsigned i=0;i<4;++i) {
++        if(!(e.mask&(1u<<i)))continue;
++        float f=0;
++        switch(e.kind) {
++            case 1:f=wave;break;
++            case 2:f=0.3f+0.7f*wave;break;
++            case 3:{float d=p-0.25f*float(i);d-=std::floor(d+0.5f);
++                    const float c=std::fabs(d)<0.25f?std::cos(d*6.2831853f):0.0f;
++                    const float lo=float(kCalibrationSpinMin)/255.0f;f=lo+c*c*(1.0f-lo);break;}
++            default:f=p<0.125f?1.0f:0.0f;break;
++        }
++        out[i]=Rgb{std::uint8_t(float(e.color.r)*f+0.5f),std::uint8_t(float(e.color.g)*f+0.5f),std::uint8_t(float(e.color.b)*f+0.5f)};
++    }
++}
++
 +bool renderShutdownLeds(const LedControl &c,std::uint32_t now,LedPixels &out) {
 +    if(c.pi_off) {
 +        const std::uint32_t t=now-c.pi_off_ms;
@@ -70,7 +102,7 @@ index 73d65a1..e4c0c08 100644
  bool renderFaultLeds(const LedControl &c,std::uint32_t now,LedPixels &out) {
      if(c.fault==LedFault::None||c.robot_mode==1||c.robot_mode==250)return false;
      Rgb color{};
-@@ -120,7 +144,7 @@ bool BoardSupport::begin() {
+@@ -120,7 +176,7 @@ bool BoardSupport::begin() {
      config.tx_config.idle_output_en=true;config.tx_config.idle_level=RMT_IDLE_LEVEL_LOW;
      leds_ready_=rmt_config(&config)==ESP_OK && rmt_driver_install(RMT_CHANNEL_0,0,0)==ESP_OK;
      last_poll_ms_=millis();last_led_ms_=last_poll_ms_;started_=true;
@@ -79,16 +111,19 @@ index 73d65a1..e4c0c08 100644
      return leds_ready_;
  }
  void BoardSupport::poll(std::uint32_t now) {
-@@ -147,11 +171,16 @@ void BoardSupport::fillPalette(std::uint8_t first,std::uint8_t count,std::uint8_
+@@ -146,12 +202,18 @@ void BoardSupport::fillPalette(std::uint8_t first,std::uint8_t count,std::uint8_
+ }
  void BoardSupport::updateLeds(const LedControl &control,std::uint32_t now) {
      if(std::uint32_t(now-last_led_ms_)<20)return;
-     last_led_ms_=now;LedPixels pixels;
+-    last_led_ms_=now;LedPixels pixels;
 -    if(renderFaultLeds(control,now,pixels)||renderLeds(control,now,user_,pixels))show(pixels);
-+    if(renderShutdownLeds(control,now,pixels)||renderFaultLeds(control,now,pixels)||renderLeds(control,now,user_,pixels))show(pixels);
++    last_led_ms_=now;LedPixels pixels,base;
++    renderLedEffect(effect_,now,user_,base);   // Nutzerfarben, mit dem Effekt des Clients darüber
++    if(renderShutdownLeds(control,now,pixels)||renderFaultLeds(control,now,pixels)||renderLeds(control,now,base,pixels))show(pixels);
 +    // no state picture due (disarmed without a fault): the user colours, drawn only when they or the
 +    // brightness differ from what is on the LEDs. So the LEDs turn steady after the gyro calibration, pink after
 +    // arming, and colours written by the client show at once, also while the robot lies.
-+    else if(shown_!=user_||shown_brightness_!=ledBrightness())show(user_);
++    else if(shown_!=base||shown_brightness_!=ledBrightness())show(base);
  }
  void BoardSupport::show(const LedPixels &pixels) {
      if(!leds_ready_)return;
@@ -97,7 +132,7 @@ index 73d65a1..e4c0c08 100644
      for(const auto &pixel:pixels) {
          const std::uint8_t channels[]={brightnessScale(pixel.g),brightnessScale(pixel.r),brightnessScale(pixel.b)};
          for(auto channel:channels)for(int shift=7;shift>=0;--shift) {
-@@ -161,7 +190,7 @@ void BoardSupport::show(const LedPixels &pixels) {
+@@ -161,7 +223,7 @@ void BoardSupport::show(const LedPixels &pixels) {
          }
      }
      items[96].level0=0;items[96].duration0=3000;items[96].level1=0;items[96].duration1=3000;
@@ -107,7 +142,7 @@ index 73d65a1..e4c0c08 100644
  #endif
  }} // namespace rider::board
 diff --git a/firmware/src/board_support.h b/firmware/src/board_support.h
-index fbc631b..db57134 100644
+index fbc631b..6f87a7d 100644
 --- a/firmware/src/board_support.h
 +++ b/firmware/src/board_support.h
 @@ -45,6 +45,8 @@ private:
@@ -119,7 +154,7 @@ index fbc631b..db57134 100644
  using LedPixels=std::array<Rgb,4>;
  // RL-only addition (the original firmware has no such thing): why the servos are released.  The original leaves the LEDs
  // untouched in most stopped modes, so a protective stop could pass unnoticed, or an old colour stayed on.
-@@ -52,18 +54,41 @@ enum class LedFault : std::uint8_t { None, Tilt, Fall, Other, Manual };
+@@ -52,18 +54,62 @@ enum class LedFault : std::uint8_t { None, Tilt, Fall, Other, Manual };
  struct LedControl {
      std::uint8_t robot_mode=0,pitch_trim_stage=0;
      bool low_blink=false;
@@ -137,7 +172,7 @@ index fbc631b..db57134 100644
 +// Geht allem vor (Fehlerfarben, Akku, Fahren, Nutzerfarben); sonst ändert sich nichts. false = nichts zu zeichnen.
 +constexpr Rgb kShutdownColor{0,0,200};
 +constexpr std::uint32_t kPiOffBlinkMs=250;
-+constexpr unsigned kPiOffBlinks=3;
++constexpr unsigned kPiOffBlinks=9;   // 4,5 s
 +bool renderShutdownLeds(const LedControl&,std::uint32_t now_ms,LedPixels &out);
 +// While the gyro boot calibration runs, a bright spot circles over the four LEDs (0 -> 1 -> 2 -> 3,
 +// front left, rear left, rear right, front right) in the user colours, like a spinning top.
@@ -151,6 +186,27 @@ index fbc631b..db57134 100644
 +// Returns false where the firmware has no picture of its own; BoardSupport::updateLeds() then shows the user
 +// colours (the original left the previous LED frame untouched).
  bool renderLeds(const LedControl&,std::uint32_t now_ms,const LedPixels &user,LedPixels &out);
++// LED-Effekt (Register 0x13, 7 Byte: Effekt, R, G, B, Periode in 10 ms, Wiederholungen, Maske). Er ersetzt nur die
++// Nutzerfarben: Wo die Firmware ein eigenes Bild hat (Pi aus, Fehlerfarben, Akku, Nick-Trimm, Grün beim Fahren), sieht
++// man ihn nicht. Der Client schreibt einmal je Ereignis; gezeichnet wird hier alle 20 ms.
++//   Effekt 0 aus | 1 Puls: weich dunkel -> Farbe -> dunkel | 2 Glimmen: weich 30 % -> 100 % -> 30 % |
++//          3 Lauflicht: heller Punkt läuft 0 -> 1 -> 2 -> 3 wie beim Kalibrieren | 4 Blitz: 1/8 der Periode an, sonst aus
++//   Periode 1..255 = 10 ms..2,55 s (0 gilt als 100 = 1 s); Wiederholungen = Perioden, 0 = bis Effekt 0 geschrieben wird;
++//   Maske bit0..3 = LED 0..3 (0 gilt als alle), die übrigen LEDs zeigen die Nutzerfarben.
++// Jeder Schreibvorgang beginnt bei Phase 0; Scharfschalten (resetUserLeds) beendet den Effekt.
++struct LedEffect {
++    std::uint8_t kind=0;
++    Rgb color{};
++    std::uint16_t period_ms=1000;
++    std::uint8_t repeats=0,mask=0x0f;
++    std::uint32_t start_ms=0;
++};
++constexpr std::uint8_t kLedEffectKinds=4;
++// false: unbekannter Effekt (> kLedEffectKinds), out bleibt unverändert
++bool parseLedEffect(const std::uint8_t data[7],std::uint32_t now_ms,LedEffect &out);
++bool ledEffectActive(const LedEffect&,std::uint32_t now_ms);
++// Nutzerfarben mit dem Effekt darüber; ohne laufenden Effekt out = user.
++void renderLedEffect(const LedEffect&,std::uint32_t now_ms,const LedPixels &user,LedPixels &out);
  // The servos-released indication, drawn instead of renderLeds() while `fault` is set and the robot is not balancing:
  // solid red = fallen over (tilt stop), fast red flicker (5 Hz) = free fall, slow red blink (1 Hz) = another protective stop (servo or IMU
  // lost, policy fault, ...), solid amber = stopped by a command.  Returns false when nothing is due (no fault, balancing, low battery).
@@ -163,17 +219,22 @@ index fbc631b..db57134 100644
  
  #ifdef ARDUINO
  class BoardSupport {
-@@ -77,6 +102,8 @@ public:
+@@ -77,6 +123,10 @@ public:
          return setUserLed(index,Rgb{r,g,b});
      }
      void fillPalette(std::uint8_t first,std::uint8_t count,std::uint8_t color);
 +    // User LEDs back to the power-on colour (pink, palette 234); called when the robot is armed.
-+    void resetUserLeds() { fillPalette(0,4,kUserLedPalette); }
++    void resetUserLeds() { fillPalette(0,4,kUserLedPalette);effect_=LedEffect{}; }
++    void setLedEffect(const LedEffect &e) { effect_=e; }
++    bool ledEffectRunning(std::uint32_t now_ms) const { return ledEffectActive(effect_,now_ms); }
      void updateLeds(const LedControl&,std::uint32_t now_ms);
      bool ledsReady() const { return leds_ready_; }
  private:
-@@ -87,6 +114,7 @@ private:
+@@ -85,8 +135,10 @@ private:
+     CalibrationSwitch switch_;
+     CalibrationSwitchEvent event_=CalibrationSwitchEvent::None;
      LedPixels user_{},shown_{};
++    LedEffect effect_{};
      std::uint32_t last_poll_ms_=0,last_led_ms_=0;
      bool started_=false,leds_ready_=false;
 +    std::uint8_t shown_brightness_=0;   // brightness the shown frame was drawn with
@@ -181,42 +242,51 @@ index fbc631b..db57134 100644
  #endif
  }} // namespace rider::board
 diff --git a/firmware/src/command_protocol.cpp b/firmware/src/command_protocol.cpp
-index 8915b58..b828775 100644
+index ef10d26..6f77ce5 100644
 --- a/firmware/src/command_protocol.cpp
 +++ b/firmware/src/command_protocol.cpp
-@@ -47,6 +47,7 @@ CommandKind commandKind(const CommandEvent &e) {
+@@ -48,6 +48,7 @@ CommandKind commandKind(const CommandEvent &e) {
      switch(e.reg) {
      case 0x03:case 0x04:case 0x05:case 0x06:case 0x08:case 0x09:case 0x0a:
      case 0x11:
-+    case 0x12:
++    case 0x12:case 0x13:
      case 0x17:case 0x18:
      case 0x30:case 0x32:case 0x35:case 0x36:case 0x39:case 0x3e:case 0x60:case 0x61:
      case 0x69:case 0x6a:case 0x6b:case 0x6c:case 0x82:case 0xa0:case 0xa1:case 0xb0:
-@@ -63,6 +64,7 @@ const char *commandName(CommandKind kind) {
+@@ -64,6 +65,8 @@ const char *commandName(CommandKind kind) {
      case CommandKind::UnknownSetting06:return "setting_06_no_known_consumer";
      case CommandKind::TelemetryStream:return "telemetry_stream";
      case CommandKind::ImuStream:return "imu_stream";
 +    case CommandKind::LedBrightness:return "led_brightness";
++    case CommandKind::LedEffect:return "led_effect";
      case CommandKind::PitchCalibration:return "pitch_calibration";
      case CommandKind::HeadingHold:return "heading_hold";
      case CommandKind::PiTunnel:return "pi_tunnel";
+@@ -90,6 +93,7 @@ bool validCommand(const CommandEvent &e) {
+     if(e.type>1 || commandKind(e)==CommandKind::Unknown)return false;
+     if(e.reg==0x17)return e.length>=1 && e.length<=24;   // Pi tunnel: kind + data
+     if(e.reg==0x18)return e.length==4;
++    if(e.reg==0x13)return e.length==7;   // board_support.h LedEffect
+     if(e.reg>=0x69 && e.reg<=0x6c)return e.length==3 || e.length==12;
+     if(e.reg==0x05)return e.length<=1;
+     if(e.reg==0xb0)return e.length==1&&e.data[0]<=2;
 diff --git a/firmware/src/command_protocol.h b/firmware/src/command_protocol.h
-index 22bcb78..a69366e 100644
+index 6026680..355c2c9 100644
 --- a/firmware/src/command_protocol.h
 +++ b/firmware/src/command_protocol.h
 @@ -9,6 +9,7 @@ enum class CommandKind : uint8_t {
      UnknownSetting06 = 0x06, TelemetryStream = 0x08, PitchCalibration = 0x09,
      HeadingHold = 0x0a,
      ImuStream = 0x11,
-+    LedBrightness = 0x12,
++    LedBrightness = 0x12, LedEffect = 0x13,
      PiTunnel = 0x17, PiIp = 0x18,
      Forward = 0x30,
      Turn = 0x32, Height = 0x35, Roll = 0x36, RollWave = 0x39,
 diff --git a/firmware/src/main.cpp b/firmware/src/main.cpp
-index 66436b4..c6752b1 100644
+index d60ba79..0473007 100644
 --- a/firmware/src/main.cpp
 +++ b/firmware/src/main.cpp
-@@ -99,6 +99,13 @@ constexpr const char* kBuildId="rider2-rl-only | rider_balance_v6 | lift guard v
+@@ -104,6 +104,13 @@ constexpr const char* kBuildId="rider2-rl-only | rider_balance_v6 | lift guard v
  volatile uint32_t wheel_smooth_ms=0;
  volatile float yaw_slew_per_second=20000.0f;
  bool battery_low_seen=false;   // Akku-Warnung war aktiv (nur Robot-Task)
@@ -230,7 +300,7 @@ index 66436b4..c6752b1 100644
  // Ausgleich des Gleichgewichtspunkts: Die Lagefusion liefert den wahren Nick, der gespeicherte Nick-Trimm ist
  // aber mit dem ~2° zu hohen Nick des Originals eingelernt (Nullpunkt des Nick-Kreisels nie abgezogen). Regler,
  // Aufstehen und Wächter bekommen Nick + kBalanceOffsetDeg; nach außen (Register, Datenstrom, Status) geht der wahre.
-@@ -301,6 +308,8 @@ public:
+@@ -307,6 +314,8 @@ public:
          manual_stop=false;actions.cancel(millis());actions.requestMode(253,true);
          controller.reset(millis(),s.imu.yaw_deg);policy.resetHistory();stop_sent=false;
          auto_rearm_ticks=0;
@@ -239,7 +309,7 @@ index 66436b4..c6752b1 100644
          result("arm requested; waiting for valid upright sensor state");
      }
      void standup() {
-@@ -339,7 +348,7 @@ public:
+@@ -345,7 +354,7 @@ public:
          // Neustart (237) auch bei Akku-Warnung, er balanciert dann ohnehin nicht (restart() prüft es)
          if(board.state().low_stage && kind!=CommandKind::TelemetryStream
             && kind!=CommandKind::ImuStream
@@ -248,15 +318,19 @@ index 66436b4..c6752b1 100644
             ){++s.rejected_commands;return;}
          switch(kind) {
          case CommandKind::ActionLoop:actions.setLoop(value,now);break;
-@@ -371,6 +380,7 @@ public:
+@@ -377,6 +386,11 @@ public:
          case CommandKind::WheelSlew:policy.setSlewRate(1000.0f+float(value)*18000.0f/255.0f);result("wheel slew updated");break;
          case CommandKind::YawSlew:yaw_slew_per_second=1000.0f+float(value)*18000.0f/255.0f;result("yaw slew updated");break;
          case CommandKind::HeadingHold:a.heading_hold=value!=0;break;
 +        case CommandKind::LedBrightness:rider::board::setLedBrightness(value);result("led brightness updated");break;   // n/256
++        case CommandKind::LedEffect: {   // 7 Byte, board_support.h LedEffect
++            rider::board::LedEffect fx;
++            if(!rider::board::parseLedEffect(e.data,now,fx)){++s.rejected_commands;result("led effect: unknown kind");break;}
++            board.setLedEffect(fx);result(fx.kind?"led effect started":"led effect off");break;}
          case CommandKind::Forward:a.command.forward=value;break;
          case CommandKind::Turn:a.command.turn=value;if(std::abs(int(value)-128)>16)a.leveling=false;break;
          case CommandKind::Height:a.command.height=value;break;
-@@ -381,6 +391,10 @@ public:
+@@ -387,6 +401,10 @@ public:
              if(value==255)arm();else if(value==254)emergencyStop();
              else if(value==253)standup();
              else if(value==237)restart();
@@ -267,7 +341,16 @@ index 66436b4..c6752b1 100644
              else if(!leg_calibrating)actions.request(value,now);
              break;
          case CommandKind::PositionHoldProtection:a.hold_protection=value!=0;break;
-@@ -501,7 +515,7 @@ public:
+@@ -483,7 +501,7 @@ public:
+                     // Höhe aus den zuletzt gestellten Beinlängen; liegt er (Motoren aus), unbekannt
+                     x.height=driving?rider2::imustream::heightX100(s.motion.legs.extension_a,s.motion.legs.extension_b):rider2::imustream::kHeightUnknown;
+                     x.knock_count=knock_state.count;x.knock_strength=knock_state.strength;x.accel_peak=accel_peak;
+-                    x.flags=knock_state.armed?rider2::imustream::kFlagKnockArmed:0;
++                    x.flags=uint8_t((knock_state.armed?rider2::imustream::kFlagKnockArmed:0)|(board.ledEffectRunning(now)?rider2::imustream::kFlagLedEffect:0));
+                     x.lift=uint8_t((lift_acting?rider2::imustream::kLiftActive:0)|(lift_log.trips&0x7f));
+                     imuStreamRing.push(x);
+                 }
+@@ -520,7 +538,7 @@ public:
          // Akku-Warnung aufgehoben -> aus 250 nach 253 (disarmed, bereit; Aufstehen mit 253/255)
          if(battery_low_seen&&!power.low_stage){
              battery_low_seen=false;
@@ -276,7 +359,7 @@ index 66436b4..c6752b1 100644
          } else if(power.low_stage)battery_low_seen=true;
          if(imu_valid)odometry.update(millis(),bus.sample(21).encoder_ticks,bus.sample(11).filtered_speed_mm_s,s.imu.yaw_deg);
          // Original runaway criterion is count based and uses wheel11.
-@@ -662,7 +676,7 @@ public:
+@@ -681,7 +699,7 @@ public:
                  if(policy.arm()) {
                      manual_stop=false;actions.cancel(now);actions.requestMode(253,true);
                      if(a.command.height==0)a.command.height=128;
@@ -285,7 +368,7 @@ index 66436b4..c6752b1 100644
                      result("RL auto re-armed after protective stop; waiting for upright start");
                  }
              }
-@@ -900,10 +914,11 @@ public:
+@@ -921,10 +939,11 @@ public:
              persistence();bus.poll(millis());
              const uint32_t now=millis();
              rider::board::LedControl led;led.robot_mode=actions.state().mode;led.pitch_trim_stage=trim_stage;
@@ -299,7 +382,7 @@ index 66436b4..c6752b1 100644
              board.updateLeds(led,now);
              if(uint32_t(now-last_publish_ms)>=10){last_publish_ms=now;publish();}
              vTaskDelay(1);
-@@ -1017,7 +1032,11 @@ void console(const char* line,Print& out) {
+@@ -1038,7 +1057,19 @@ void console(const char* line,Print& out) {
      Event e;
      if(!strcmp(line,"!arm")){e.kind=EventKind::Arm;enqueue(e);return;}
      if(!strcmp(line,"!standup")){valueCommand(CommandKind::Action,253,out);return;}
@@ -308,14 +391,22 @@ index 66436b4..c6752b1 100644
 +    if(!strcmp(line,"!shutdown pi")){valueCommand(CommandKind::Action,235,out);return;}
      if(!strcmp(line,"!restart")){valueCommand(CommandKind::Action,237,out);return;}   // nur wenn er nicht balanciert
 +    if(!strncmp(line,"!led ",5)){valueCommand(CommandKind::LedBrightness,int(strtol(line+5,nullptr,10)),out);return;}   // global LED multiplier n/256
++    {   // !effect KIND R G B PERIOD_10MS REPEATS MASK: LED-Effekt wie Register 0x13 (board_support.h LedEffect)
++        int v[7];
++        if(sscanf(line,"!effect %d %d %d %d %d %d %d",v,v+1,v+2,v+3,v+4,v+5,v+6)==7){
++            uint8_t d[7];bool ok=true;for(int n=0;n<7;++n){ok=ok&&v[n]>=0&&v[n]<=255;d[n]=uint8_t(v[n]);}
++            if(!ok){out.println("ERR !effect KIND R G B PERIOD_10MS REPEATS MASK (bytes)");return;}
++            protocolCommand(CommandKind::LedEffect,d,7,out);return;}
++        if(!strcmp(line,"!effect off")){const uint8_t d[7]={0,0,0,0,0,0,0};protocolCommand(CommandKind::LedEffect,d,7,out);return;}
++    }
      if(!strcmp(line,"!neutral")){e.kind=EventKind::Neutral;enqueue(e);return;}
      if(!strcmp(line,"!odom reset")){e.kind=EventKind::ResetOdometry;enqueue(e);return;}
      if(!strcmp(line,"!cal begin")){valueCommand(CommandKind::LegCalibration,1,out);return;}
-@@ -1089,6 +1108,7 @@ void console(const char* line,Print& out) {
+@@ -1118,6 +1149,7 @@ void console(const char* line,Print& out) {
      }
-     out.print("!status | !policy off/shadow/active/status | !stop | !arm | !neutral | !move FORWARD TURN (bytes,128 neutral) | !height BYTE | !roll BYTE | !action 0..6/255 | !loop 0/1 | !level 0/1 | !heading 0/1 | !heightwave BYTE | !rollwave BYTE | !maxforward BYTE | !maxturn BYTE | !rgb INDEX R G B | !cal begin | !cal save | !trim | !odom reset | !trace dump | !trace usb on/off | !liftguard on/off/status | !fallguard on/off/status/clear/ms N | !dzcomp [off|on|reset|MAX [HYST [RAMP [START [GROW]]]]]");
+     out.print("!status | !policy off/shadow/active/status | !stop | !arm | !neutral | !move FORWARD TURN (bytes,128 neutral) | !height BYTE | !roll BYTE | !action 0..6/255 | !loop 0/1 | !level 0/1 | !heading 0/1 | !heightwave BYTE | !rollwave BYTE | !maxforward BYTE | !maxturn BYTE | !rgb INDEX R G B | !cal begin | !cal save | !trim | !odom reset | !trace dump | !trace usb on/off | !liftguard on/off/status | !fallguard on/off/status/clear/ms N | !knock [G [MS]] | !dzcomp [off|on|reset|MAX [HYST [RAMP [START [GROW]]]]]");
      out.print(" | !standup | !restart");
-+    out.print(" | !led BYTE | !shutdown on/off/pi");
++    out.print(" | !led BYTE | !effect KIND R G B PERIOD_10MS REPEATS MASK | !effect off | !shutdown on/off/pi");
      out.println();
  }
  }

@@ -12,11 +12,11 @@
 # Referenz: github.com/LuwuDynamics/xgorider2_rl (R-1.1.6-Reimplementierung, PlatformIO).
 # Patches (firmware/patches/, in Reihenfolge; Inhalt: firmware/README.md):
 #   01-ble           eigener BLE-Dienst RiderKerk, Tunnel zum Pi, Konsole an den Kanal der Zeile
-#   02-pi-interface  Register 0x0d, IMU-/Radstrom 0x11
+#   02-pi-interface  Register 0x0d, IMU-/Radstrom 0x11 mit Klopfen/Hebeschutz, Akku 0x1d
 #   03-diagnostics   Diagnose-Register 0x0e, 0x15, Hebeschutz-Protokoll 0x19
 #   04-attitude      Lagefusion als Richtungsvektor, Kreisel-Nullpunkte, Startkalibrierung im Stillstand
 #   05-actions       Not-Aus 254, Aufstehen 253, Neustart 237, Aktionstabelle, Akku-Warnung, kein Selbststart
-#   06-leds          LED-Helligkeit 0x12, Lauflicht beim Kalibrieren, LEDs Sache des Clients, Blau 234/233
+#   06-leds          LED-Helligkeit 0x12, Lauflicht beim Kalibrieren, LED-Effekt 0x13, Blau 234/233
 #   07-balance       Positionshalten beim Drehen, Roll-Trimm, Roll halten, Fahr-Integral, Einlegen 232/231
 #   08-velocity      Fahrrahmen 0x1a/0x1b in mm/s und °/s, Sollwertgenerator, Geschwindigkeits-/Drehratenregler
 # Braucht: git, python3 (venv), Internet beim ersten Lauf (PlatformIO lädt Toolchain ~1 GB).

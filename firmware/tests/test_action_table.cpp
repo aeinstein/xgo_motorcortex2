@@ -1,6 +1,6 @@
 // Host-Test 05-actions: gespeicherte Aktionen als Tabelle (action_engine.cpp, kActions).
 // Prüft die Aktionen 1..6 an ihren Schaltpunkten (Werte wie im Original; xgonav/robot.py FW_ACTIONS
-// spiegelt 3..5), die Schleife (Register 0x03), unbekannte Nummern und den Abbruch.
+// spiegelt 3..5), die Gesten 7 (Schütteln) und 8 (Hüpfen), die Schleife (Register 0x03), unbekannte Nummern und den Abbruch.
 // Mit -DTRACE gibt das Programm stattdessen den Zustand je Tick aus (Vergleich mit der switch-Fassung des Originals).
 // Aufruf: firmware/tests/run.sh test_action_table
 #include "action_engine.h"
@@ -85,8 +85,9 @@ int main() {
     (void)trace;
     // Tabelle
     for (int id = 1; id <= 6; ++id) check(rider2::findAction(std::uint8_t(id)) != nullptr, "Aktion 1..6 in der Tabelle");
-    check(!rider2::findAction(7) && !rider2::findAction(0) && !rider2::findAction(255), "7, 0, 255 nicht in der Tabelle");
-    check(ActionEngine::supported(3) && ActionEngine::supported(255) && ActionEngine::supported(0) && !ActionEngine::supported(7)
+    check(rider2::findAction(7) && rider2::findAction(8), "Gesten 7 und 8 in der Tabelle");
+    check(!rider2::findAction(9) && !rider2::findAction(0) && !rider2::findAction(255), "9, 0, 255 nicht in der Tabelle");
+    check(ActionEngine::supported(3) && ActionEngine::supported(255) && ActionEngine::supported(0) && !ActionEngine::supported(9)
           && !ActionEngine::supported(254), "supported(): Tabelle, 0 und 255");
 
     {   // 1: Rollwelle bei Höhe 112, Ende Tick 50
@@ -137,9 +138,28 @@ int main() {
         auto f = run(6, 79); check(f.state().action_id == 6, "6: Tick 79 läuft noch");
         f = run(6, 80); check(neutral(f), "6: Tick 80 fertig");
     }
+    {   // 7: Schütteln, Rollbyte 166/90 im Wechsel alle 2 Ticks, sonst nichts, Ende 18
+        auto e = run(7, 0);
+        check(e.state().command.roll == 166 && e.state().command.height == 144 && e.state().command.forward == 128
+              && e.state().command.turn == 128 && e.state().roll_phase == 0 && e.state().height_phase == 0, "7: Start Roll 166, nur Roll");
+        bool ok = true;
+        for (int k = 0; k < 16; ++k) ok = ok && run(7, k).state().command.roll == ((k / 2) % 2 ? 90 : 166);
+        check(ok, "7: Tick 0..15 Roll 166/90 im Wechsel alle 2 Ticks (4 Perioden)");
+        e = run(7, 16); check(e.state().command.roll == 128 && e.state().action_id == 7, "7: Tick 16 Roll 128, läuft noch");
+        e = run(7, 18); check(neutral(e), "7: Tick 18 fertig");
+    }
+    {   // 8: Hüpfen, Höhe 100 -> 200 -> 144, nie unter 100, Ende 10
+        auto e = run(8, 0); check(e.state().command.height == 100 && e.state().command.roll == 128, "8: Start Höhe 100");
+        int low = 255;
+        for (int k = 0; k < 10; ++k) { const int h = run(8, k).state().command.height; if (h < low) low = h; }
+        check(low == 100, "8: Höhenbefehl nie unter 100 (14 von 36 Einheiten)");
+        e = run(8, 3); check(e.state().command.height == 200, "8: Tick 3 Höhe 200");
+        e = run(8, 6); check(e.state().command.height == 144 && e.state().action_id == 8, "8: Tick 6 Höhe 144, läuft noch");
+        e = run(8, 10); check(neutral(e), "8: Tick 10 fertig");
+    }
     {   // unbekannt, Abbruch
         ActionEngine e;
-        check(!e.request(7, 1000) && e.state().action_id == 0 && e.takeEvents().has(rider2::ActionUnknown), "7: unbekannt, nichts läuft");
+        check(!e.request(9, 1000) && e.state().action_id == 0 && e.takeEvents().has(rider2::ActionUnknown), "9: unbekannt, nichts läuft");
         check(!e.request(236, 1000) && e.state().action_id == 0, "236: unbekannt");
         e.request(4, 1000); e.tick(1070); e.cancel(1100);
         check(neutral(e) && e.takeEvents().has(rider2::ActionCancelled), "Abbruch: Befehle neutral");

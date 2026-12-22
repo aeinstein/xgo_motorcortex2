@@ -1,18 +1,20 @@
 pi-interface: Register 0x0d und IMU-/Radstrom 0x11 für den Pi
 
 diff --git a/firmware/src/command_protocol.cpp b/firmware/src/command_protocol.cpp
-index f95d26d..d374451 100644
+index f95d26d..d7d2d3a 100644
 --- a/firmware/src/command_protocol.cpp
 +++ b/firmware/src/command_protocol.cpp
-@@ -15,6 +15,7 @@ uint8_t readLength(uint8_t reg) {
+@@ -15,7 +15,9 @@ uint8_t readLength(uint8_t reg) {
      case 0xb2:return 16;
      case 0x07:return 10;
      case 0x0b:return 16;
 +    case 0x0d:return 24;
      case 0x18:return 4;
++    case 0x1d:return 6;
      case 0x62: case 0x63: case 0x64:return 4;
      case 0x65:return 24;
-@@ -26,6 +27,10 @@ void putFloat(uint8_t *out, float value) {
+     case 0x66: case 0x67: case 0x68:return 2;
+@@ -26,6 +28,10 @@ void putFloat(uint8_t *out, float value) {
      uint32_t bits;std::memcpy(&bits,&value,4);
      for (unsigned i=0;i<4;++i) out[i]=uint8_t(bits>>(i*8));
  }
@@ -23,7 +25,7 @@ index f95d26d..d374451 100644
  void putAngle(uint8_t *out, float value) {
      // Firmware trunc.s then sext16. Nonfinite inputs have no valid wire angle.
      int32_t v=0;
-@@ -38,6 +43,7 @@ CommandKind commandKind(const CommandEvent &e) {
+@@ -38,6 +44,7 @@ CommandKind commandKind(const CommandEvent &e) {
      if(e.isRead())return CommandKind::Unknown;
      switch(e.reg) {
      case 0x03:case 0x04:case 0x05:case 0x06:case 0x08:case 0x09:case 0x0a:
@@ -31,7 +33,7 @@ index f95d26d..d374451 100644
      case 0x17:case 0x18:
      case 0x30:case 0x32:case 0x35:case 0x36:case 0x39:case 0x3e:case 0x60:case 0x61:
      case 0x69:case 0x6a:case 0x6b:case 0x6c:case 0x82:case 0xa0:case 0xa1:case 0xb0:
-@@ -53,6 +59,7 @@ const char *commandName(CommandKind kind) {
+@@ -53,6 +60,7 @@ const char *commandName(CommandKind kind) {
      case CommandKind::ReservedNoop:return "reserved_noop";
      case CommandKind::UnknownSetting06:return "setting_06_no_known_consumer";
      case CommandKind::TelemetryStream:return "telemetry_stream";
@@ -39,10 +41,14 @@ index f95d26d..d374451 100644
      case CommandKind::PitchCalibration:return "pitch_calibration";
      case CommandKind::HeadingHold:return "heading_hold";
      case CommandKind::PiTunnel:return "pi_tunnel";
-@@ -159,6 +166,10 @@ size_t buildReadResponse(const CommandEvent &r,const Telemetry &t,uint8_t *out,s
+@@ -159,6 +167,14 @@ size_t buildReadResponse(const CommandEvent &r,const Telemetry &t,uint8_t *out,s
      case 0x66:putAngle(data,t.roll_deg);break;
      case 0x67:putAngle(data,t.pitch_deg);break;
      case 0x68:putAngle(data,t.yaw_deg);break;
++    case 0x1d:  // custom: Akku: u16 mV (Blockmittel), u16 ADC roh (12 bit), u8 Prozent wie 0x01, u8 Flags bit0 gültig
++        data[0]=uint8_t(t.battery_mv);data[1]=uint8_t(t.battery_mv>>8);data[2]=uint8_t(t.battery_adc);data[3]=uint8_t(t.battery_adc>>8);
++        data[4]=std::isfinite(t.battery_percent)?uint8_t(t.battery_percent<0?0:t.battery_percent>255?255:t.battery_percent):0;
++        data[5]=t.battery_valid?1:0;break;
 +    case 0x0d:  // custom: roll/pitch/yaw (3x float) + w11/w21 ticks (2x int32) + t_ms (uint32) = 24B
 +        putFloat(data,t.roll_deg);putFloat(data+4,t.pitch_deg);putFloat(data+8,t.yaw_deg);
 +        putI32(data+12,t.wheel11_ticks);putI32(data+16,t.wheel21_ticks);
@@ -51,7 +57,7 @@ index f95d26d..d374451 100644
      default:return 0;
      }
 diff --git a/firmware/src/command_protocol.h b/firmware/src/command_protocol.h
-index 1453ec0..663e6e4 100644
+index 1453ec0..ba11727 100644
 --- a/firmware/src/command_protocol.h
 +++ b/firmware/src/command_protocol.h
 @@ -8,6 +8,7 @@ enum class CommandKind : uint8_t {
@@ -62,22 +68,25 @@ index 1453ec0..663e6e4 100644
      PiTunnel = 0x17, PiIp = 0x18,
      Forward = 0x30,
      Turn = 0x32, Height = 0x35, Roll = 0x36, RollWave = 0x39,
-@@ -54,6 +55,9 @@ struct Telemetry {
+@@ -54,6 +55,12 @@ struct Telemetry {
      float odometry[4] = {};  // x, y, heading, integrated distance
      int32_t leg12_position = 512, leg22_position = 512;
      uint16_t leg12_zero = 512, leg22_zero = 512;
 +    // Custom reg 0x0d: wheel encoder ticks (continuous) and firmware millis of the combined IMU+wheel sample.
 +    int32_t wheel11_ticks = 0, wheel21_ticks = 0;
 +    uint32_t t_ms = 0;
++    // Custom reg 0x1d: Akkuspannung in mV (Blockmittel), ADC roh, gültig.
++    uint16_t battery_mv = 0, battery_adc = 0;
++    bool battery_valid = false;
      // Custom reg 0x18 read: IPv4 of the Pi; main.cpp receive() fills it in before answering.
      uint8_t pi_ip[4] = {};
      uint8_t policy_mode=0,policy_action_space=0;
 diff --git a/firmware/src/imu_stream.h b/firmware/src/imu_stream.h
 new file mode 100644
-index 0000000..fc519f7
+index 0000000..1f88a58
 --- /dev/null
 +++ b/firmware/src/imu_stream.h
-@@ -0,0 +1,106 @@
+@@ -0,0 +1,114 @@
 +#pragma once
 +// IMU- und Raddaten als Datenstrom an den Pi, statt sie per Leseanfrage abzufragen.
 +// Einschalten: Schreibbefehl auf Register 0x11, 1 Byte = Rate in Hz (0 = aus, höchstens 250 Hz).
@@ -85,7 +94,7 @@ index 0000000..fc519f7
 +// 3 ms gelesen (gemessen 2026-11-08, nicht 2 ms wie kImuPeriodUs), die Abstände springen daher
 +// um eine Abtastung (bei 100 Hz 9/12 ms), im Mittel stimmt die Rate. Nach Neustart aus.
 +// Paket im üblichen Rahmen (buildFrame), Typ 0x14 (Antworten haben 0x12), Register 0x11,
-+// 28 Byte Nutzdaten little endian (bis 2026-11-27: 26, ohne Höhe):
++// 33 Byte Nutzdaten little endian (ohne Fähigkeit 0x1a Byte 1 bit6: 28, Bytes 0..27 gleich):
 +//   0 u16 seq (läuft über; eine Lücke heißt verworfenes Paket)
 +//   2 u32 t_us  micros() der IMU-Lesung
 +//   6/10/14 float Roll, Nick, Kurs (Grad, wie 0x0d)
@@ -93,6 +102,11 @@ index 0000000..fc519f7
 +//   26 u16 Körperhöhe = gestellte Beinlängen (Bein A + Bein B) / 2 in der Skala des Höhenbytes × 100 (12800 = Byte 128,
 +//      0..25500; Beinweg 0..36 Längeneinheiten = Byte 0..255), mit allem, was die Beine gerade tun (Einlegen, Aufstehen);
 +//      0xFFFF = unbekannt, solange die Beine nicht gestellt werden (liegt, Motoren aus). Fähigkeit: 0x1a lesen, Byte 1 bit5.
++//   28 u8 Klopfzähler (knock.h, läuft über; zählt nur, solange Flags bit0 gesetzt ist)
++//   29 u8 Stärke des letzten Klopfens: Spitze von | |a| − Ruhemittel | in 0,01 g, sättigt bei 255
++//   30 u8 Hebeschutz: bit7 greift gerade, bit0..6 Auslösungen mod 128 (lift::Log::trips, übersteht Stopps)
++//   31 u8 Flags: bit0 Klopfdetektor scharf, bit1 LED-Effekt läuft (Register 0x13), sonst 0
++//   32 u8 Spitze von | |a| − Ruhemittel | seit dem vorigen Strompaket in 0,01 g, sättigt bei 255
 +// Die Regelung legt Proben nur in den Ring (ein Erzeuger, ein Verbraucher, ohne Sperre); loop()
 +// sendet und verwirft, wenn der UART-Puffer voll ist. Senden blockiert die Regelung damit nie.
 +#include <atomic>
@@ -104,8 +118,9 @@ index 0000000..fc519f7
 +namespace rider2 { namespace imustream {
 +
 +constexpr std::uint8_t kReg = 0x11, kType = 0x14;
-+constexpr std::size_t kPayload = 28, kFrame = kPayload + 8;
++constexpr std::size_t kPayload = 33, kFrame = kPayload + 8;
 +constexpr std::uint16_t kHeightUnknown = 0xFFFF;
++constexpr std::uint8_t kFlagKnockArmed = 1, kFlagLedEffect = 2, kLiftActive = 0x80;
 +constexpr std::uint32_t kIdleOffMs = 5000;   // Strom aus, wenn der Pi so lange nichts schickt
 +
 +// Rate in Hz -> Sollabstand in µs (0 = aus), höchstens 250 Hz.
@@ -120,6 +135,7 @@ index 0000000..fc519f7
 +    float roll = 0, pitch = 0, yaw = 0;
 +    std::int32_t w11 = 0, w21 = 0;
 +    std::uint16_t height = kHeightUnknown;   // Höhenbyte × 100 (Kopfkommentar)
++    std::uint8_t knock_count = 0, knock_strength = 0, lift = 0, flags = 0, accel_peak = 0;   // Bytes 28..32
 +};
 +// Gestellte Beinlängen (LegState::extension_a/b, 45..81) -> Höhenbyte × 100; nicht endlich -> unbekannt.
 +inline std::uint16_t heightX100(float extension_a, float extension_b) {
@@ -180,23 +196,127 @@ index 0000000..fc519f7
 +    putF(d + 6, s.roll); putF(d + 10, s.pitch); putF(d + 14, s.yaw);
 +    putU32(d + 18, std::uint32_t(s.w11)); putU32(d + 22, std::uint32_t(s.w21));
 +    d[26] = std::uint8_t(s.height); d[27] = std::uint8_t(s.height >> 8);
++    d[28] = s.knock_count; d[29] = s.knock_strength; d[30] = s.lift; d[31] = s.flags; d[32] = s.accel_peak;
 +    return protocol::buildFrame(kType, kReg, d, kPayload, out, cap);
 +}
 +
 +}} // namespace rider2::imustream
+diff --git a/firmware/src/knock.h b/firmware/src/knock.h
+new file mode 100644
+index 0000000..ff01839
+--- /dev/null
++++ b/firmware/src/knock.h
+@@ -0,0 +1,78 @@
++#pragma once
++// Klopfen (Klaps auf den Kopf) aus dem Betrag der Roh-Beschleunigung, für den Strom an den Pi (imu_stream.h).
++//
++// Der Beschleunigungsmesser zeigt in Ruhe ~1 g; ein Klaps ist eine kurze Spitze von |a| über oder unter dem
++// langsamen Mittel. Gemessen wird die Abweichung dev = | |a| − Mittel | je IMU-Probe (~3 ms):
++//   - window_peak: größte Abweichung seit dem letzten Strompaket, immer (auch unscharf); Messgröße für die Schwellen.
++//   - Klopfen: nur scharf. Scharf ist der Detektor, wenn die Bedingung des Aufrufers (kein Fahrbefehl, keine
++//     Aktion, Räder langsam) settle_ms lang ununterbrochen galt. Überschreitet dev die Schwelle, wird peak_ms lang
++//     die Spitze gesammelt, dann zählt count um eins und strength ist die Spitze; bis refractory_ms nach der
++//     Überschreitung zählt nichts Neues (das Ausregeln nach dem Klaps).
++// Schwelle und Sperrzeit sind vorläufig (nicht am Rider gemessen), Konsole !knock G [MS], nur RAM.
++//
++// Header-only und ohne Hardware, damit tests/test_knock.cpp es am Host prüfen kann.
++#include <cmath>
++#include <cstdint>
++
++namespace rider2 { namespace knock {
++
++struct Config {
++    float threshold_g = 0.25f;      // Abweichung, ab der ein Klopfen beginnt
++    float refractory_ms = 150.0f;   // Sperrzeit ab der Überschreitung
++    float peak_ms = 30.0f;          // so lange wird die Spitze gesammelt, dann zählt es
++    float settle_ms = 300.0f;       // so lange muss die Bedingung gelten, bevor der Detektor scharf ist
++    float mean_tau_ms = 500.0f;     // Zeitkonstante des Ruhemittels von |a|
++    float max_dt_ms = 30.0f;        // längere Lücke zwischen Proben: Sammeln abbrechen, neu einschwingen
++};
++
++struct State {
++    float mean_g = 1.0f;
++    bool init = false;
++    float quiet_ms = 0;             // seit wann die Bedingung des Aufrufers gilt
++    bool armed = false;             // scharf (Strom Flags bit0)
++    float since_ms = -1;            // Zeit seit der Überschreitung, < 0 = kein Klopfen läuft
++    bool counted = false;           // das laufende Klopfen ist schon gezählt
++    float peak_g = 0;               // Spitze des laufenden Klopfens
++    float window_peak_g = 0;        // Spitze seit takeWindowPeak()
++    std::uint8_t count = 0;         // läuft über
++    std::uint8_t strength = 0;      // Spitze des letzten gezählten Klopfens, 0,01 g
++};
++
++// g -> 0,01 g, sättigt bei 255; nicht endlich -> 0
++inline std::uint8_t centiG(float g) {
++    if (!(g == g) || g <= 0) return 0;
++    const float v = g * 100.0f + 0.5f;
++    return std::uint8_t(v >= 255.0f ? 255 : v);
++}
++
++// Einmal je gelesener IMU-Probe. accel_g = |a| in g, quiet = Bedingung des Aufrufers.
++inline void update(State& s, const Config& c, float accel_g, float dt_ms, bool quiet) {
++    if (!(accel_g == accel_g) || accel_g < 0 || accel_g > 16.0f) return;
++    const bool gap = !(dt_ms > 0) || dt_ms > c.max_dt_ms;
++    if (!s.init || gap) { s.init = true; s.mean_g = accel_g; s.since_ms = -1; s.quiet_ms = 0; s.armed = false; return; }
++    const float dev = std::fabs(accel_g - s.mean_g);
++    s.mean_g += (accel_g - s.mean_g) * (dt_ms / (c.mean_tau_ms + dt_ms));
++    if (dev > s.window_peak_g) s.window_peak_g = dev;
++    s.quiet_ms = quiet ? (s.quiet_ms < 1e6f ? s.quiet_ms + dt_ms : s.quiet_ms) : 0;
++    s.armed = s.quiet_ms >= c.settle_ms;
++    if (!s.armed) { s.since_ms = -1; return; }
++    if (s.since_ms < 0) {
++        if (dev >= c.threshold_g) { s.since_ms = 0; s.counted = false; s.peak_g = dev; }
++        return;
++    }
++    s.since_ms += dt_ms;
++    if (!s.counted) {
++        if (dev > s.peak_g) s.peak_g = dev;
++        if (s.since_ms >= c.peak_ms) { s.counted = true; ++s.count; s.strength = centiG(s.peak_g); }
++    }
++    if (s.since_ms >= c.refractory_ms && s.counted) s.since_ms = -1;
++}
++
++// Spitze seit dem letzten Aufruf in 0,01 g; setzt sie zurück (einmal je Strompaket).
++inline std::uint8_t takeWindowPeak(State& s) {
++    const std::uint8_t v = centiG(s.window_peak_g);
++    s.window_peak_g = 0;
++    return v;
++}
++
++}} // namespace rider2::knock
 diff --git a/firmware/src/main.cpp b/firmware/src/main.cpp
-index 784e9c7..11872c8 100644
+index 784e9c7..333463e 100644
 --- a/firmware/src/main.cpp
 +++ b/firmware/src/main.cpp
-@@ -22,6 +22,7 @@ extern "C" {extern const volatile uint32_t rider_rl_only_build=0x524c4f31;}
+@@ -22,6 +22,8 @@ extern "C" {extern const volatile uint32_t rider_rl_only_build=0x524c4f31;}
  #include "runtime_guard.h"
  #include "odometry.h"
  #include "command_protocol.h"
 +#include "imu_stream.h"
++#include "knock.h"
  #include "ble_transport.h"
  #include "pi_tunnel.h"
  #include "trace.h"
-@@ -128,6 +129,11 @@ portMUX_TYPE stateLock=portMUX_INITIALIZER_UNLOCKED;
+@@ -45,6 +47,7 @@ namespace rl = rider::policy;
+ static_assert(rl::weights::kExportedContract==rl::kContractVersion,"Regenerate policy weights for this observation contract");
+ namespace {
+ constexpr uint32_t kImuPeriodUs=2000,kControlPeriodUs=4000;
++constexpr float kKnockMaxWheelMmS=100.0f;   // schnellere Räder: der Klopfdetektor (knock.h) ist unscharf
+ // Consecutive 4 ms control ticks the robot must remain plausibly upright and
+ // still before a protective stop may re-select the learned controller.
+ constexpr uint16_t kAutoRearmTicks=250;
+@@ -71,6 +74,9 @@ volatile bool lift_guard_enabled=true;
+ // The detector always runs and is recorded; this switch (!fallguard on/off) decides whether it also stops the robot.
+ volatile bool fall_guard_enabled=true;
+ volatile float fall_guard_ms=rider2::fall::Config().freefall_ms;
++// Klopfdetektor (src/knock.h): Schwelle und Sperrzeit, Konsole !knock G [MS], nur RAM; knock_seen für !knock
++volatile float knock_threshold_g=rider2::knock::Config().threshold_g,knock_refractory_ms=rider2::knock::Config().refractory_ms;
++volatile uint8_t knock_seen_count=0,knock_seen_strength=0;
+ volatile bool fall_clear_request=false;   // !fallguard clear: the control task zeroes the statistics and the trip counters
+ // Dead-zone preload (src/policy/dead_zone_comp.h): the console writes these, the control task (which owns the controller)
+ // applies them.  dz_max_units 0 = off; what was learned is kept while it is off.
+@@ -128,6 +134,11 @@ portMUX_TYPE stateLock=portMUX_INITIALIZER_UNLOCKED;
  bool emergencyRequested=false;
  QueueHandle_t commands=nullptr;
  HardwareSerial commandSerial(1);
@@ -208,15 +328,17 @@ index 784e9c7..11872c8 100644
  StreamParser parser;
  bool bleReady=false;
  // Eigener BLE-Dienst (ble_transport.h, pi_tunnel.h). Fester Name; der Namenssektor 0x320000 bleibt unberührt.
-@@ -164,6 +170,7 @@ public:
+@@ -164,7 +175,9 @@ public:
      uint32_t save_started=0,last_imu_us=0,last_control_us=0,last_publish_ms=0;
      uint8_t sensor_loops=0,trim_stage=0;
      rider2::lift::State lift_state;rider2::lift::Config lift_config;bool lift_acting=false;uint32_t control_dt_us=0;
 +    rider2::imustream::Producer imu_stream_prod;
      rider2::fall::State fall_state,fall_deep_state;rider2::fall::Config fall_config,fall_deep_config=rider2::fall::deepConfig();uint32_t fall_last_us=0;
++    rider2::knock::State knock_state;rider2::knock::Config knock_config;
      double trim_to_save=0;
      bool save_trim_pending=false;
-@@ -266,13 +273,19 @@ public:
+     float heading_limit=300;
+@@ -266,13 +279,19 @@ public:
      void dispatch(const CommandEvent& e) {
          auto& a=actions.state();const uint8_t value=e.data[0];const uint32_t now=millis();
          const auto kind=commandKind(e);
@@ -237,26 +359,50 @@ index 784e9c7..11872c8 100644
          case CommandKind::PitchCalibration:
  #if RIDER2_RL_ONLY
              ++s.rejected_commands;result("wheel PID pitch trim unavailable in RL-only firmware");break;
-@@ -370,6 +383,18 @@ public:
+@@ -364,12 +383,36 @@ public:
+                 fin.dt_ms=float(uint32_t(sample_us-fall_last_us))*0.001f;fall_last_us=sample_us;
+                 fall_state=rider2::fall::update(fall_state,fall_config,fin);
+                 fall_deep_state=rider2::fall::update(fall_deep_state,fall_deep_config,fin);
++                // Klopfen: nur ohne Fahrbefehl, Aktion und Welle und mit langsamen Rädern (balancierend oder liegend)
++                const auto& ka=actions.state();
++                const bool knock_quiet=ka.action_id==0&&ka.roll_phase==0&&ka.height_phase==0&&
++                    (!driving||(std::fabs(s.motion.command.forward)<=5&&std::fabs(s.motion.command.turn)<=5))&&
++                    std::fabs(bus.sample(11).filtered_speed_mm_s)<kKnockMaxWheelMmS&&std::fabs(bus.sample(21).filtered_speed_mm_s)<kKnockMaxWheelMmS;
++                knock_config.threshold_g=knock_threshold_g;knock_config.refractory_ms=knock_refractory_ms;
++                rider2::knock::update(knock_state,knock_config,fin.accel_g,fin.dt_ms,knock_quiet);
++                knock_seen_count=knock_state.count;knock_seen_strength=knock_state.strength;
+             }
+             const bool low_g_read=norm<=1000000&&imu_board.diagnostics().identical_samples<250;   // the chip answered, the acceleration is ~0: a fall, not a fault
+             imu_valid=norm>1000000&&imu_board.diagnostics().identical_samples<250&&
                  rider::control::updateImu(s.imu,raw,12,sample_us,now,actions.state().mode)&&
                  std::isfinite(s.imu.pitch_deg)&&std::isfinite(s.imu.roll_deg)&&std::isfinite(s.imu.yaw_deg)&&std::isfinite(s.imu.pitch_rate_rad_s);
              imu_low_g_only=!imu_valid&&low_g_read;
 +            {   // Probe für den IMU-Strom nur in den Ring legen, gesendet wird in loop()
 +                uint32_t period=imuStreamPeriodUs.load(std::memory_order_relaxed);
 +                if(period&&imuStreamSource==uint8_t(Source::Aux)&&uint32_t(now-lastAuxRxMs)>rider2::imustream::kIdleOffMs){imuStreamPeriodUs.store(0);period=0;}
-+                if(imu_stream_prod.due(period,sample_us)&&imu_valid) {
++                const bool stream_due=imu_stream_prod.due(period,sample_us);
++                const uint8_t accel_peak=stream_due?rider2::knock::takeWindowPeak(knock_state):0;
++                if(stream_due&&imu_valid) {
 +                    rider2::imustream::Sample x;x.seq=imu_stream_prod.seq;x.t_us=sample_us;
 +                    x.roll=s.imu.roll_deg;x.pitch=s.imu.pitch_deg;x.yaw=s.imu.yaw_deg;
 +                    x.w11=bus.sample(11).encoder_ticks;x.w21=bus.sample(21).encoder_ticks;
 +                    // Höhe aus den zuletzt gestellten Beinlängen; liegt er (Motoren aus), unbekannt
 +                    x.height=driving?rider2::imustream::heightX100(s.motion.legs.extension_a,s.motion.legs.extension_b):rider2::imustream::kHeightUnknown;
++                    x.knock_count=knock_state.count;x.knock_strength=knock_state.strength;x.accel_peak=accel_peak;
++                    x.flags=knock_state.armed?rider2::imustream::kFlagKnockArmed:0;
 +                    imuStreamRing.push(x);
 +                }
 +            }
              if(imu_valid)s.imu_ms=now;else ++s.imu_rejected;
              // A tilt while already stopped is only the operator handling the
              // robot. Requesting mode 0 here would strand it (no arm button in
-@@ -661,6 +686,8 @@ public:
+@@ -657,10 +700,14 @@ public:
+         s.battery=board.state();s.bus=bus.stats();for(size_t n=0;n<4;++n)s.actuators[n]=bus.sample(kIds[n]);
+         s.policy=policy.status();s.lift_active=lift_state.active;s.lift_acting=lift_acting;s.lift_trips=lift_state.trips;s.fall_low=fall_state.low;s.fall_falling=fall_state.falling;s.fall_trips=fall_state.trips;s.fall_deep_trips=fall_deep_state.trips;s.fall_min_g=fall_state.min_g;s.fall_longest_low_ms=fall_state.longest_low_ms;
+         auto& t=s.telemetry;t.mode=s.mode;t.battery_percent=s.battery.percent;
++        t.battery_mv=uint16_t(std::max(0.0f,std::min(65535.0f,std::isfinite(s.battery.voltage)?s.battery.voltage*1000.0f+0.5f:0.0f)));
++        t.battery_adc=s.battery.adc_raw;t.battery_valid=s.battery.battery_valid;
+         t.pitch_deg=s.imu.pitch_deg;t.roll_deg=s.imu.roll_deg;t.yaw_deg=s.imu.yaw_deg;
          for(size_t n=0;n<3;++n)t.accel[n]=s.imu.acceleration[n];
          t.odometry[0]=odometry.x;t.odometry[1]=odometry.y;t.odometry[2]=odometry.heading;t.odometry[3]=odometry.distance;
          t.leg12_position=bus.sample(12).position_ticks;t.leg22_position=bus.sample(22).position_ticks;
@@ -265,7 +411,31 @@ index 784e9c7..11872c8 100644
          t.leg12_zero=s.calibration.zero_a;t.leg22_zero=s.calibration.zero_b;
          t.policy_mode=uint8_t(s.policy.mode);t.policy_model_id=policy.model().id;
          t.policy_trained=s.policy.trained;t.policy_valid=s.policy.model_valid;
-@@ -896,7 +923,9 @@ void loop() {
+@@ -808,6 +855,14 @@ void console(const char* line,Print& out) {
+     if(!strcmp(line,"!trace usb on")){trace_usb.stream(trace_head);out.println(rider2::trace::kCsvHeader);return;}
+     if(!strcmp(line,"!trace usb off")){trace_usb.stop();out.println("# trace usb off");return;}
+     if(!strcmp(line,"!fallguard on")){fall_guard_enabled=true;out.printf("fall guard on: free fall (below 0.5 g for %.0f ms) stops the robot and releases the servos before the impact\n",double(fall_guard_ms));return;}
++    {   // !knock [G [MS]]: Schwelle (g über dem Ruhemittel) und Sperrzeit des Klopfdetektors, nur RAM
++        float g=0,ms=0;const int n=sscanf(line,"!knock %f %f",&g,&ms);
++        if(!strcmp(line,"!knock")||n>=1){
++            if(n>=1&&(g<0.02f||g>2.0f||(n==2&&(ms<40||ms>2000)))){out.println("ERR !knock G(0.02..2) [MS(40..2000)]");return;}
++            if(n>=1)knock_threshold_g=g;
++            if(n==2)knock_refractory_ms=ms;
++            out.printf("knock threshold %.2f g, refractory %.0f ms, count %u, last strength %.2f g\n",double(knock_threshold_g),double(knock_refractory_ms),unsigned(knock_seen_count),double(knock_seen_strength)*0.01);return;}
++    }
+     if(!strcmp(line,"!fallguard clear")){fall_clear_request=true;out.println("fall guard statistics and trip counters cleared");return;}
+     if(!strcmp(line,"!fallguard off")){fall_guard_enabled=false;out.println("fall guard off (the detector keeps recording)");return;}
+     if(!strcmp(line,"!fallguard status")){const auto snap=snapshot();out.printf("fall guard %s, hold %.0f ms, falling %s, trips %u\n",fall_guard_enabled?"on":"off",double(fall_guard_ms),snap.fall_falling?"yes":"no",snap.fall_trips);return;}
+@@ -858,7 +913,7 @@ void console(const char* line,Print& out) {
+             {"!maxforward",CommandKind::MaxForward},{"!maxturn",CommandKind::MaxTurn}};
+         for(const auto& m:maps)if(!strcmp(cmd,m.text)){valueCommand(m.kind,a,out);return;}
+     }
+-    out.print("!status | !policy off/shadow/active/status | !stop | !arm | !neutral | !move FORWARD TURN (bytes,128 neutral) | !height BYTE | !roll BYTE | !action 0..6/255 | !loop 0/1 | !level 0/1 | !heading 0/1 | !heightwave BYTE | !rollwave BYTE | !maxforward BYTE | !maxturn BYTE | !rgb INDEX R G B | !cal begin | !cal save | !trim | !odom reset | !trace dump | !trace usb on/off | !liftguard on/off/status | !fallguard on/off/status/clear/ms N | !dzcomp [off|on|reset|MAX [HYST [RAMP [START [GROW]]]]]");
++    out.print("!status | !policy off/shadow/active/status | !stop | !arm | !neutral | !move FORWARD TURN (bytes,128 neutral) | !height BYTE | !roll BYTE | !action 0..6/255 | !loop 0/1 | !level 0/1 | !heading 0/1 | !heightwave BYTE | !rollwave BYTE | !maxforward BYTE | !maxturn BYTE | !rgb INDEX R G B | !cal begin | !cal save | !trim | !odom reset | !trace dump | !trace usb on/off | !liftguard on/off/status | !fallguard on/off/status/clear/ms N | !knock [G [MS]] | !dzcomp [off|on|reset|MAX [HYST [RAMP [START [GROW]]]]]");
+     out.println();
+ }
+ }
+@@ -896,7 +951,9 @@ void loop() {
              else if(used<sizeof(line)-1)line[used++]=char(b);else overflow=true;
          }else receive(Source::Usb,b);
      }
@@ -276,7 +446,7 @@ index 784e9c7..11872c8 100644
      // BLE: Cmd = Binärrahmen, Con = Konsole, Pi = Tunnel zum Pi (pi_tunnel.h).
      static bool previousBle=false;static uint32_t previousDrops=0;static uint8_t tunnelState=0;
      static rider2::tunnel::LineBuffer<96> bleLine;
-@@ -949,5 +978,13 @@ void loop() {
+@@ -949,5 +1006,13 @@ void loop() {
          if(trace_usb.finished){trace_usb.finished=false;Serial.printf("# end %u\n",trace_usb.sent);}
      }
      if(uint32_t(now-lastStream)>20){lastStream=now;const auto s=snapshot();if(s.stream&&s.stream_source!=Source::Ble&&uint32_t(now-s.ms)<50){uint8_t out[48];route(s.stream_source,out,buildStreamTelemetry(s.telemetry,out,sizeof out));}}

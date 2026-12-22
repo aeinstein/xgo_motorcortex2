@@ -1,10 +1,10 @@
 actions: Not-Aus, Aufstehen, Neustart, Aktionstabelle, Akku-Warnung, kein Selbststart, automatic_lean raus
 
 diff --git a/firmware/src/action_engine.cpp b/firmware/src/action_engine.cpp
-index aec9450..1c80285 100644
+index aec9450..77b4a7f 100644
 --- a/firmware/src/action_engine.cpp
 +++ b/firmware/src/action_engine.cpp
-@@ -1,8 +1,53 @@
+@@ -1,8 +1,68 @@
  #include "action_engine.h"
  #include <cmath>
 +#include <cstddef>
@@ -16,9 +16,11 @@ index aec9450..1c80285 100644
 +
 +// The stored actions as a table instead of two switch blocks; actions 1..6 behave exactly as the original.
 +// An action is a purely MOTOR sequence: drive, turn, height, roll and the two waves. No LEDs, no sound: those
-+// belong to the client. A new action = its steps plus one line in kActions; free numbers are 7..230
++// belong to the client. A new action = its steps plus one line in kActions; free numbers are 9..230
 +// (231 and up are commands of register 0x3e or reserved; the commands are handled before the engine sees them).
 +// Clients must know new numbers too: web/api.php (allows 1..6), xgonav/robot.py FW_ACTIONS (mirrors 3..5).
++// 7 and 8 are gestures for the mode pet; like every action they end with height 144 and roll 128, and they are
++// not part of the loop (register 0x03 runs 1..6). Their lowest height command is byte 100 = 14 of 36 leg units.
 +// One step = one tick() = every 21st sensor loop (~63..81 ms on the RiderPi).
 +constexpr ActionStep s1[]={{0,kKeep,kKeep,112,kKeep,10,kKeep}};              // roll wave at height 112
 +constexpr ActionStep s2[]={{0,kKeep,kKeep,kKeep,kKeep,kKeep,10}};            // height wave
@@ -31,12 +33,25 @@ index aec9450..1c80285 100644
 +constexpr ActionStep s5[]={{0,kKeep,32,kKeep,kKeep,kKeep,10},                // turn one way with a height wave ...
 +                           {46,kKeep,208,kKeep,kKeep,kKeep,kKeep}};          // ... and back
 +constexpr ActionStep s6[]={{0,kKeep,kKeep,kKeep,kKeep,10,750}};              // roll and height wave
++constexpr ActionStep s7[]={{0,kKeep,kKeep,kKeep,166,kKeep,kKeep},            // shake: roll command +-6 deg, a change every
++                           {2,kKeep,kKeep,kKeep,90,kKeep,kKeep},             // 2 ticks (~3.5 Hz), 4 periods; the roll low-pass
++                           {4,kKeep,kKeep,kKeep,166,kKeep,kKeep},            // (~80 ms) rounds it to about +-5 deg
++                           {6,kKeep,kKeep,kKeep,90,kKeep,kKeep},
++                           {8,kKeep,kKeep,kKeep,166,kKeep,kKeep},
++                           {10,kKeep,kKeep,kKeep,90,kKeep,kKeep},
++                           {12,kKeep,kKeep,kKeep,166,kKeep,kKeep},
++                           {14,kKeep,kKeep,kKeep,90,kKeep,kKeep},
++                           {16,kKeep,kKeep,kKeep,128,kKeep,kKeep}};
++constexpr ActionStep s8[]={{0,kKeep,kKeep,100,kKeep,kKeep,kKeep},            // hop: duck ...
++                           {3,kKeep,kKeep,200,kKeep,kKeep,kKeep},            // ... stretch ...
++                           {6,kKeep,kKeep,144,kKeep,kKeep,kKeep}};           // ... and back to the stand-up height
 +template<std::size_t N> constexpr ActionDef def(uint8_t id,uint16_t end,uint8_t flags,const ActionStep (&steps)[N]) {
 +    return ActionDef{id,end,flags,steps,uint8_t(N)};
 +}
 +constexpr ActionDef kActions[]={
 +    def(1,50,0,s1), def(2,40,0,s2), def(3,20,0,s3), def(4,60,0,s4),
 +    def(5,100,kActionFreeHeading,s5), def(6,80,kActionDefaultPeriods,s6),
++    def(7,18,0,s7), def(8,10,0,s8),
 +};
 +}
 +
@@ -59,7 +74,7 @@ index aec9450..1c80285 100644
  
  ActionEngine::ActionEngine() = default;
  
-@@ -17,7 +62,7 @@ void ActionEngine::clearCounters() {
+@@ -17,7 +77,7 @@ void ActionEngine::clearCounters() {
      for(auto &value:counters_) value=0;
  }
  void ActionEngine::resetCommands(uint32_t now_ms) {
@@ -68,7 +83,7 @@ index aec9450..1c80285 100644
      state_.last_reset_ms=now_ms;
      state_.leveling=false; state_.hold_protection=true;
      state_.roll_phase=0; state_.height_phase=0;
-@@ -92,47 +137,23 @@ void ActionEngine::tick(uint32_t now_ms) {
+@@ -92,47 +152,23 @@ void ActionEngine::tick(uint32_t now_ms) {
      const uint8_t id=state_.action_id;
      if(id==0) {clearCounters(); return;}
      if(id==255) {enable(now_ms); return;}
@@ -260,10 +275,10 @@ index 62e21b8..e6276d0 100644
      // Clamp the mapped targets BEFORE filtering, so a phone action cannot wind
      // the filters outside the actor's qualified reference profile.
 diff --git a/firmware/src/main.cpp b/firmware/src/main.cpp
-index 61fd8dd..c1efc52 100644
+index f22c39c..d60ba79 100644
 --- a/firmware/src/main.cpp
 +++ b/firmware/src/main.cpp
-@@ -50,6 +50,18 @@ constexpr uint32_t kImuPeriodUs=2000,kControlPeriodUs=4000;
+@@ -52,6 +52,18 @@ constexpr float kKnockMaxWheelMmS=100.0f;   // schnellere Räder: der Klopfdetek
  // Consecutive 4 ms control ticks the robot must remain plausibly upright and
  // still before a protective stop may re-select the learned controller.
  constexpr uint16_t kAutoRearmTicks=250;
@@ -282,7 +297,7 @@ index 61fd8dd..c1efc52 100644
  constexpr uint8_t kIds[]={11,21,12,22};
  // Diagnostic trace: 28-byte samples, about 55 Hz for 20 seconds. The control
  // task fills the ring (sample + USB-only companion record); the application
-@@ -86,6 +98,7 @@ volatile uint32_t dz_reset_request=0;
+@@ -91,6 +103,7 @@ volatile uint32_t dz_reset_request=0;
  constexpr const char* kBuildId="rider2-rl-only | rider_balance_v6 | lift guard v4 | dead-zone preload v3 | free-fall guard 60 ms + low-g = fall (v3) + LED fault codes | servo-dropout auto re-arm | 2026-10-24";
  volatile uint32_t wheel_smooth_ms=0;
  volatile float yaw_slew_per_second=20000.0f;
@@ -290,7 +305,7 @@ index 61fd8dd..c1efc52 100644
  // Ausgleich des Gleichgewichtspunkts: Die Lagefusion liefert den wahren Nick, der gespeicherte Nick-Trimm ist
  // aber mit dem ~2° zu hohen Nick des Originals eingelernt (Nullpunkt des Nick-Kreisels nie abgezogen). Regler,
  // Aufstehen und Wächter bekommen Nick + kBalanceOffsetDeg; nach außen (Register, Datenstrom, Status) geht der wahre.
-@@ -127,6 +140,7 @@ struct Snapshot {
+@@ -132,6 +145,7 @@ struct Snapshot {
      bool fall_low=false,fall_falling=false;
      uint32_t fall_trips=0,fall_deep_trips=0;
      float fall_min_g=0,fall_longest_low_ms=0;
@@ -298,7 +313,7 @@ index 61fd8dd..c1efc52 100644
      char last_result[64]="booting";
  };
  Snapshot shared;
-@@ -171,6 +185,9 @@ public:
+@@ -176,6 +190,9 @@ public:
      bool save_legs_pending=false,stop_sent=false,tilt_fault_stop=false;
      uint16_t save_a=0,save_b=0,trim_stable=0,runaway_count=0;
      uint16_t auto_rearm_ticks=0;
@@ -308,7 +323,7 @@ index 61fd8dd..c1efc52 100644
      uint32_t dz_reset_seen=0;
      uint32_t save_started=0,last_imu_us=0,last_control_us=0,last_publish_ms=0;
      uint8_t sensor_loops=0,trim_stage=0;
-@@ -205,8 +222,11 @@ public:
+@@ -211,8 +228,11 @@ public:
          loadExtendedTrim();
          board.begin();imu_board.begin();bus.pauseFeedback(false);
          s.imu.last_us=micros();last_imu_us=last_control_us=micros();
@@ -321,7 +336,7 @@ index 61fd8dd..c1efc52 100644
          {
              auto& st=actions.state();
              st.command.forward=st.command.turn=st.command.roll=128;
-@@ -224,6 +244,8 @@ public:
+@@ -230,6 +250,8 @@ public:
      }
      void stop(StopReason reason,bool latch) {
          if(!manual_stop||latch)s.last_stop_reason=reason;
@@ -330,7 +345,7 @@ index 61fd8dd..c1efc52 100644
          if(driving){policy.resetHistory();if(policy.status().mode==rl::Mode::Active)policy.setMode(rl::Mode::Off);}
          rider2::lift::logStop(lift_log,driving,uint8_t(reason),millis());   // vor dem Rücksetzen festhalten
          tilt_fault_stop=false;lift_state=rider2::lift::State();lift_acting=false;
-@@ -256,6 +278,7 @@ public:
+@@ -262,6 +284,7 @@ public:
      void enterCalibration() {
          policy.setMode(rl::Mode::Off);
          cancelTrim();
@@ -338,7 +353,7 @@ index 61fd8dd..c1efc52 100644
          actions.cancel(millis());actions.requestMode(255,true);leg_calibrating=true;
          save_legs_pending=false;
          stop(StopReason::Calibration,false);result("leg calibration entered; torque released");
-@@ -280,11 +303,43 @@ public:
+@@ -286,11 +309,43 @@ public:
          auto_rearm_ticks=0;
          result("arm requested; waiting for valid upright sensor state");
      }
@@ -382,7 +397,7 @@ index 61fd8dd..c1efc52 100644
             ){++s.rejected_commands;return;}
          switch(kind) {
          case CommandKind::ActionLoop:actions.setLoop(value,now);break;
-@@ -322,7 +377,12 @@ public:
+@@ -328,7 +383,12 @@ public:
          case CommandKind::Roll:a.command.roll=value;break;
          case CommandKind::RollWave:a.command.roll_period=value;a.roll_phase=value?10:0;break;
          case CommandKind::HeightWave:a.command.height_period=value;a.height_phase=value?10:0;break;
@@ -396,7 +411,7 @@ index 61fd8dd..c1efc52 100644
          case CommandKind::PositionHoldProtection:a.hold_protection=value!=0;break;
          case CommandKind::Leveling:a.leveling=value!=0;break;
          case CommandKind::MaxForward:a.command.max_forward=float(double(value)/255.0*210.0);break;
-@@ -341,7 +401,7 @@ public:
+@@ -347,7 +407,7 @@ public:
          portENTER_CRITICAL(&stateLock);emergency=emergencyRequested;emergencyRequested=false;portEXIT_CRITICAL(&stateLock);
          if(emergency) {
              policy.setMode(rl::Mode::Off);
@@ -405,7 +420,7 @@ index 61fd8dd..c1efc52 100644
              save_legs_pending=false;cancelTrim();
              actions.cancel(millis());actions.requestMode(254,true);stop(StopReason::Manual,true);result("manual stop latched");
          }
-@@ -413,7 +473,7 @@ public:
+@@ -434,7 +494,7 @@ public:
                  using rider::control::YawReference;
                  const auto& w11=bus.sample(11);const auto& w21=bus.sample(21);
                  YawReference ref=YawReference::None;
@@ -414,7 +429,7 @@ index 61fd8dd..c1efc52 100644
                  else if(!driving&&!leg_calibrating)ref=YawReference::Still;
                  rider::control::trackYawBias(s.imu,yaw_bias_tracker,ref,w11.encoder_ticks,w21.encoder_ticks,sample_us);
              }
-@@ -436,9 +496,14 @@ public:
+@@ -457,9 +517,14 @@ public:
          const auto power=board.state();
          if(power.neutralize){auto& a=actions.state();a.command.forward=a.command.turn=a.command.roll=128;a.command.height=0;a.height_phase=a.roll_phase=0;actions.cancel(millis());a.command.height=0;}
          if(power.stop_required)actions.requestMode(250,true);
@@ -430,7 +445,7 @@ index 61fd8dd..c1efc52 100644
             std::abs(int(s.motion.wheels.id11))>=701&&std::fabs(s.motion.command.forward)<20)++runaway_count;
          else runaway_count=0;
          if(runaway_count>350)actions.requestMode(0);
-@@ -563,14 +628,18 @@ public:
+@@ -584,14 +649,18 @@ public:
          if(driving&&tilt_fault_stop&&reason==StopReason::None)reason=StopReason::Tilt;
  #endif
          if(reason!=StopReason::None)a.upright_control_ticks=0;
@@ -451,7 +466,7 @@ index 61fd8dd..c1efc52 100644
          }
  #if RIDER2_RL_ONLY
          // A protective stop clears the actor and latches manual_stop. For stops
-@@ -661,6 +730,20 @@ public:
+@@ -682,6 +751,20 @@ public:
                  lift_in.pitch_rate_deg_s=s.imu.pitch_rate_rad_s*57.2957795f;lift_in.roll_rate_deg_s=s.imu.gyro_roll_filtered;
                  lift_state=rider2::lift::update(lift_state,lift_config,lift_in);
              }
@@ -472,7 +487,7 @@ index 61fd8dd..c1efc52 100644
              float wheel11=float(decision.wheel11),wheel21=float(decision.wheel21);
              wheel11*=wheel_gain;wheel21*=wheel_gain;
              const uint32_t filter_dt=uint32_t(us-last_filter_us);last_filter_us=us;
-@@ -681,6 +764,16 @@ public:
+@@ -702,6 +785,16 @@ public:
              wheel11=forward_command+yaw_command_filtered;wheel21=forward_command-yaw_command_filtered;
              wheel11=std::max(-1023.0f,std::min(1023.0f,wheel11));
              wheel21=std::max(-1023.0f,std::min(1023.0f,wheel21));
@@ -489,7 +504,7 @@ index 61fd8dd..c1efc52 100644
              s.motion.wheels.id11=int16_t(std::lround(wheel11));s.motion.wheels.id21=int16_t(std::lround(wheel21));
              // Wheels free in the air: the speed feedback has no ground to push against and runs away (see lift_guard.h).
              // Hold the wheel command at zero and keep the policy's history clean so nothing winds up meanwhile.
-@@ -768,6 +861,7 @@ public:
+@@ -789,6 +882,7 @@ public:
          put16(30,l.stops?uint16_t(std::min<uint32_t>((now-l.stop_ms)/10,65535)):uint16_t(65535));
      }
      void publish() {
@@ -497,7 +512,7 @@ index 61fd8dd..c1efc52 100644
          s.ms=millis();s.driving=driving;s.manual_stop=manual_stop;s.leg_calibrating=leg_calibrating;s.imu_valid=imu_valid;
          s.pitch_calibrating=trim_stage;s.mode=actions.state().mode;s.action=actions.state().action_id;
          s.battery=board.state();s.bus=bus.stats();for(size_t n=0;n<4;++n)s.actuators[n]=bus.sample(kIds[n]);
-@@ -893,6 +987,7 @@ void printStatus(Print& out) {
+@@ -916,6 +1010,7 @@ void printStatus(Print& out) {
      out.printf(",\"dzcomp\":{\"max\":%.1f,\"hysteresis\":%.1f,\"ramp\":%.2f,\"initial\":%.1f,\"grow_mean\":%.1f,\"preload\":%.2f,\"sign\":%d,\"flip_rate\":%.2f,\"trips\":%u,\"locked\":%s}",
          printable(dz_max_units),printable(dz_hysteresis),printable(dz_ramp),printable(dz_initial),printable(dz_grow_mean),printable(s.policy.dz_preload),int(s.policy.dz_sign),
          printable(s.policy.dz_flip_rate),s.policy.dz_trips,s.policy.dz_locked?"true":"false");
@@ -505,7 +520,7 @@ index 61fd8dd..c1efc52 100644
      out.printf(",\"policy\":{\"mode\":\"%s\",\"error\":\"%s\",\"model\":\"%s\",\"model_id\":%u,\"trained\":%s,\"model_valid\":%s,\"action_space\":\"%s\",\"action_scale\":%.3f,\"calls\":%u,\"failures\":%u,\"last_us\":%u,\"max_us\":%u,\"last_interval_us\":%u,\"action\":[%.6f,%.6f],\"command\":[%.3f,%.3f],\"yaw_integral\":%.6f,\"yaw_integral_gain\":%.6f,\"observation\":[",
          rl::modeName(p.mode),rl::errorName(p.error),p.model_valid?model.name:"invalid",model.id,
          p.trained?"true":"false",p.model_valid?"true":"false",rl::actionSpaceName(model.action_space),printable(model.action_scale),
-@@ -919,6 +1014,8 @@ void console(const char* line,Print& out) {
+@@ -942,6 +1037,8 @@ void console(const char* line,Print& out) {
      if(!strcmp(line,"!stop")){emergencyStop();out.println("stop requested");return;}
      Event e;
      if(!strcmp(line,"!arm")){e.kind=EventKind::Arm;enqueue(e);return;}
@@ -514,10 +529,10 @@ index 61fd8dd..c1efc52 100644
      if(!strcmp(line,"!neutral")){e.kind=EventKind::Neutral;enqueue(e);return;}
      if(!strcmp(line,"!odom reset")){e.kind=EventKind::ResetOdometry;enqueue(e);return;}
      if(!strcmp(line,"!cal begin")){valueCommand(CommandKind::LegCalibration,1,out);return;}
-@@ -989,6 +1086,7 @@ void console(const char* line,Print& out) {
+@@ -1020,6 +1117,7 @@ void console(const char* line,Print& out) {
          for(const auto& m:maps)if(!strcmp(cmd,m.text)){valueCommand(m.kind,a,out);return;}
      }
-     out.print("!status | !policy off/shadow/active/status | !stop | !arm | !neutral | !move FORWARD TURN (bytes,128 neutral) | !height BYTE | !roll BYTE | !action 0..6/255 | !loop 0/1 | !level 0/1 | !heading 0/1 | !heightwave BYTE | !rollwave BYTE | !maxforward BYTE | !maxturn BYTE | !rgb INDEX R G B | !cal begin | !cal save | !trim | !odom reset | !trace dump | !trace usb on/off | !liftguard on/off/status | !fallguard on/off/status/clear/ms N | !dzcomp [off|on|reset|MAX [HYST [RAMP [START [GROW]]]]]");
+     out.print("!status | !policy off/shadow/active/status | !stop | !arm | !neutral | !move FORWARD TURN (bytes,128 neutral) | !height BYTE | !roll BYTE | !action 0..6/255 | !loop 0/1 | !level 0/1 | !heading 0/1 | !heightwave BYTE | !rollwave BYTE | !maxforward BYTE | !maxturn BYTE | !rgb INDEX R G B | !cal begin | !cal save | !trim | !odom reset | !trace dump | !trace usb on/off | !liftguard on/off/status | !fallguard on/off/status/clear/ms N | !knock [G [MS]] | !dzcomp [off|on|reset|MAX [HYST [RAMP [START [GROW]]]]]");
 +    out.print(" | !standup | !restart");
      out.println();
  }

@@ -14,6 +14,7 @@ trap 'rm -rf "$OUT"' EXIT
 TESTS="
 01-ble|test_ble_tunnel|command_protocol.cpp
 02-pi-interface|test_imu_stream|command_protocol.cpp
+02-pi-interface|test_knock|command_protocol.cpp
 03-diagnostics|test_raw_diag|control/rider_leg_imu.cpp command_protocol.cpp
 03-diagnostics|test_lift_log|action_engine.cpp
 04-attitude|test_lagefusion_replay|control/rider_leg_imu.cpp
@@ -24,6 +25,7 @@ TESTS="
 05-actions|test_action_table|action_engine.cpp
 05-actions|test_battery_recover|board_support.cpp
 06-leds|test_led_calibrating|board_support.cpp
+06-leds|test_led_effect|board_support.cpp command_protocol.cpp
 07-balance|test_turn_hold|control/rider_motion.cpp control/pid.cpp
 07-balance|test_roll_trim|control/rider_leg_imu.cpp
 07-balance|test_drive_integral|control/rider_motion.cpp control/pid.cpp

@@ -312,10 +312,10 @@ index 9d17310..faadf8e 100644
 +
  }} // namespace rider::control
 diff --git a/firmware/src/main.cpp b/firmware/src/main.cpp
-index f7057a7..61fd8dd 100644
+index 356558b..f22c39c 100644
 --- a/firmware/src/main.cpp
 +++ b/firmware/src/main.cpp
-@@ -86,6 +86,10 @@ volatile uint32_t dz_reset_request=0;
+@@ -91,6 +91,10 @@ volatile uint32_t dz_reset_request=0;
  constexpr const char* kBuildId="rider2-rl-only | rider_balance_v6 | lift guard v4 | dead-zone preload v3 | free-fall guard 60 ms + low-g = fall (v3) + LED fault codes | servo-dropout auto re-arm | 2026-10-24";
  volatile uint32_t wheel_smooth_ms=0;
  volatile float yaw_slew_per_second=20000.0f;
@@ -326,7 +326,7 @@ index f7057a7..61fd8dd 100644
  float yaw_command_filtered=0;
  bool yaw_filter_init=false;
  uint32_t last_filter_us=0;
-@@ -173,6 +177,8 @@ public:
+@@ -178,6 +182,8 @@ public:
      rider2::lift::State lift_state;rider2::lift::Config lift_config;bool lift_acting=false;uint32_t control_dt_us=0;
      rider2::lift::Log lift_log;   // überlebt stop(), Register 0x19
      int16_t diag_ctrl11=0,diag_ctrl21=0;   // classic controller output before gain/smoothing/slew (0x0e)
@@ -334,8 +334,8 @@ index f7057a7..61fd8dd 100644
 +    float ctrlPitch() const {return s.imu.pitch_deg+kBalanceOffsetDeg;}   // Nick für Regler und Wächter
      rider2::imustream::Producer imu_stream_prod;
      rider2::fall::State fall_state,fall_deep_state;rider2::fall::Config fall_config,fall_deep_config=rider2::fall::deepConfig();uint32_t fall_last_us=0;
-     double trim_to_save=0;
-@@ -352,7 +358,7 @@ public:
+     rider2::knock::State knock_state;rider2::knock::Config knock_config;
+@@ -358,7 +364,7 @@ public:
      }
      GuardInput guard(uint32_t now,bool overrun=false) {
          GuardInput g;g.now_ms=now;g.imu_ms=s.imu_ms;g.imu_valid=imu_valid;
@@ -344,9 +344,9 @@ index f7057a7..61fd8dd 100644
          g.calibration_valid=s.calibration.flash_read_ok&&s.calibration.marker_valid&&s.calibration.zeros_valid&&s.calibration.pitch_trim_valid;
          g.manual_stop=manual_stop;g.calibrating=leg_calibrating||save_trim_pending||board.state().calibration_pressed;
          g.low_battery=board.state().stop_required;g.control_overrun=overrun;
-@@ -382,6 +388,10 @@ public:
-                 fall_state=rider2::fall::update(fall_state,fall_config,fin);
-                 fall_deep_state=rider2::fall::update(fall_deep_state,fall_deep_config,fin);
+@@ -396,6 +402,10 @@ public:
+                 rider2::knock::update(knock_state,knock_config,fin.accel_g,fin.dt_ms,knock_quiet);
+                 knock_seen_count=knock_state.count;knock_seen_strength=knock_state.strength;
              }
 +            {   // Radticks für die Fahrgeschwindigkeit der Lagefusion (Querbeschleunigung v * Gierrate)
 +                const auto& r11=bus.sample(11);const auto& r21=bus.sample(21);
@@ -355,7 +355,7 @@ index f7057a7..61fd8dd 100644
              const bool low_g_read=norm<=1000000&&imu_board.diagnostics().identical_samples<250;   // the chip answered, the acceleration is ~0: a fall, not a fault
              imu_valid=norm>1000000&&imu_board.diagnostics().identical_samples<250&&
                  rider::control::updateImu(s.imu,raw,12,sample_us,now,actions.state().mode)&&
-@@ -397,6 +407,16 @@ public:
+@@ -418,6 +428,16 @@ public:
                      imuStreamRing.push(x);
                  }
              }
@@ -372,7 +372,7 @@ index f7057a7..61fd8dd 100644
              if(imu_valid)s.imu_ms=now;else ++s.imu_rejected;
              // A tilt while already stopped is only the operator handling the
              // robot. Requesting mode 0 here would strand it (no arm button in
-@@ -471,7 +491,7 @@ public:
+@@ -492,7 +512,7 @@ public:
          state.fresh=(imu_valid||deep_low)&&(uint32_t(now-s.imu_ms)<=30||deep_low)&&
              bus.sample(11).fresh(now,100)&&bus.sample(21).fresh(now,100)&&
              bus.sample(12).fresh(now,250)&&bus.sample(22).fresh(now,250);
@@ -381,7 +381,7 @@ index f7057a7..61fd8dd 100644
          state.pitch_rate_rad_s=s.imu.pitch_rate_rad_s;
          state.roll_rate_deg_s=s.imu.gyro_roll_filtered;
          state.yaw_rate_deg_s=s.imu.gyro_deg_s[2]-s.imu.gyro_bias[2];
-@@ -583,7 +603,7 @@ public:
+@@ -604,7 +624,7 @@ public:
              else if(reason==StopReason::Actuators)actions.requestMode(251,true);
              else if(reason!=StopReason::Calibration&&reason!=StopReason::Manual)actions.requestMode(252,true);
          }
@@ -390,7 +390,7 @@ index f7057a7..61fd8dd 100644
          const auto ev=actions.takeEvents();
  #if !RIDER2_RL_ONLY
          if(ev.has(rider2::HoldReset))controller.resetHold(a.last_reset_ms);
-@@ -603,7 +623,7 @@ public:
+@@ -624,7 +644,7 @@ public:
              s.control_timing.end(micros());return;
          }
          MotionInput in;in.now_ms=now;in.mode=a.mode;in.calibrated=s.imu.calibrated;
@@ -399,7 +399,7 @@ index f7057a7..61fd8dd 100644
          in.speed11=bus.sample(11).filtered_speed_mm_s;in.speed21=bus.sample(21).filtered_speed_mm_s;
          in.encoder11=bus.sample(11).encoder_ticks;in.encoder21=bus.sample(21).encoder_ticks;in.leg12_position=bus.sample(12).position_ticks;
          in.zero_a=s.calibration.zero_a;in.zero_b=s.calibration.zero_b;in.pitch_trim=s.calibration.pitch_trim;
-@@ -637,7 +657,7 @@ public:
+@@ -658,7 +678,7 @@ public:
              {
                  rider2::lift::Input lift_in;
                  lift_in.speed11=bus.sample(11).filtered_speed_mm_s;lift_in.speed21=bus.sample(21).filtered_speed_mm_s;
@@ -408,7 +408,7 @@ index f7057a7..61fd8dd 100644
                  lift_in.pitch_rate_deg_s=s.imu.pitch_rate_rad_s*57.2957795f;lift_in.roll_rate_deg_s=s.imu.gyro_roll_filtered;
                  lift_state=rider2::lift::update(lift_state,lift_config,lift_in);
              }
-@@ -669,7 +689,7 @@ public:
+@@ -690,7 +710,7 @@ public:
                  rider2::lift::LogSample ls;ls.ms=now;
                  ls.speed11=bus.sample(11).filtered_speed_mm_s;ls.speed21=bus.sample(21).filtered_speed_mm_s;
                  ls.raw11=bus.sample(11).raw_speed;ls.raw21=bus.sample(21).raw_speed;

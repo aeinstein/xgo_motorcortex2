@@ -1,21 +1,22 @@
 diagnostics: Diagnose-Register 0x0e, 0x15 und Hebeschutz-Protokoll 0x19
 
 diff --git a/firmware/src/command_protocol.cpp b/firmware/src/command_protocol.cpp
-index d374451..8915b58 100644
+index d7d2d3a..ef10d26 100644
 --- a/firmware/src/command_protocol.cpp
 +++ b/firmware/src/command_protocol.cpp
-@@ -16,7 +16,10 @@ uint8_t readLength(uint8_t reg) {
+@@ -16,8 +16,11 @@ uint8_t readLength(uint8_t reg) {
      case 0x07:return 10;
      case 0x0b:return 16;
      case 0x0d:return 24;
 +    case 0x0e:return 32;
 +    case 0x15:return 32;
      case 0x18:return 4;
+     case 0x1d:return 6;
 +    case 0x19:return 32;
      case 0x62: case 0x63: case 0x64:return 4;
      case 0x65:return 24;
      case 0x66: case 0x67: case 0x68:return 2;
-@@ -141,7 +144,7 @@ size_t buildFrame(uint8_t type,uint8_t reg,const uint8_t *payload,size_t length,
+@@ -142,7 +145,7 @@ size_t buildFrame(uint8_t type,uint8_t reg,const uint8_t *payload,size_t length,
  }
  size_t buildReadResponse(const CommandEvent &r,const Telemetry &t,uint8_t *out,size_t cap) {
      if(!r.isRead() || !validCommand(r))return 0;
@@ -24,7 +25,7 @@ index d374451..8915b58 100644
      switch(r.reg) {
      case 0x01:data[0]=std::isfinite(t.battery_percent)?uint8_t(t.battery_percent<0?0:t.battery_percent>255?255:t.battery_percent):0;break;
      case 0x02:data[0]=t.mode;break;
-@@ -170,6 +173,9 @@ size_t buildReadResponse(const CommandEvent &r,const Telemetry &t,uint8_t *out,s
+@@ -175,6 +178,9 @@ size_t buildReadResponse(const CommandEvent &r,const Telemetry &t,uint8_t *out,s
          putFloat(data,t.roll_deg);putFloat(data+4,t.pitch_deg);putFloat(data+8,t.yaw_deg);
          putI32(data+12,t.wheel11_ticks);putI32(data+16,t.wheel21_ticks);
          putI32(data+20,int32_t(t.t_ms));break;
@@ -35,13 +36,13 @@ index d374451..8915b58 100644
      default:return 0;
      }
 diff --git a/firmware/src/command_protocol.h b/firmware/src/command_protocol.h
-index 663e6e4..22bcb78 100644
+index ba11727..6026680 100644
 --- a/firmware/src/command_protocol.h
 +++ b/firmware/src/command_protocol.h
-@@ -58,6 +58,10 @@ struct Telemetry {
-     // Custom reg 0x0d: wheel encoder ticks (continuous) and firmware millis of the combined IMU+wheel sample.
-     int32_t wheel11_ticks = 0, wheel21_ticks = 0;
-     uint32_t t_ms = 0;
+@@ -61,6 +61,10 @@ struct Telemetry {
+     // Custom reg 0x1d: Akkuspannung in mV (Blockmittel), ADC roh, gültig.
+     uint16_t battery_mv = 0, battery_adc = 0;
+     bool battery_valid = false;
 +    // Custom reg 0x0e / 0x15 / 0x19: controller diagnostics, raw IMU sums, lift-guard log (layouts in main.cpp fill*Diag).
 +    uint8_t diag[32] = {};
 +    uint8_t rawdiag[32] = {};
@@ -178,10 +179,10 @@ index 0000000..f01b48a
 +
 +}}  // namespace rider2::lift
 diff --git a/firmware/src/main.cpp b/firmware/src/main.cpp
-index bb66740..f7057a7 100644
+index 333463e..356558b 100644
 --- a/firmware/src/main.cpp
 +++ b/firmware/src/main.cpp
-@@ -27,6 +27,7 @@ extern "C" {extern const volatile uint32_t rider_rl_only_build=0x524c4f31;}
+@@ -28,6 +28,7 @@ extern "C" {extern const volatile uint32_t rider_rl_only_build=0x524c4f31;}
  #include "pi_tunnel.h"
  #include "trace.h"
  #include "lift_guard.h"
@@ -189,7 +190,7 @@ index bb66740..f7057a7 100644
  #include "fall_guard.h"
  #include "led_status.h"
  #include "policy/policy.h"
-@@ -170,6 +171,8 @@ public:
+@@ -175,6 +176,8 @@ public:
      uint32_t save_started=0,last_imu_us=0,last_control_us=0,last_publish_ms=0;
      uint8_t sensor_loops=0,trim_stage=0;
      rider2::lift::State lift_state;rider2::lift::Config lift_config;bool lift_acting=false;uint32_t control_dt_us=0;
@@ -197,8 +198,8 @@ index bb66740..f7057a7 100644
 +    int16_t diag_ctrl11=0,diag_ctrl21=0;   // classic controller output before gain/smoothing/slew (0x0e)
      rider2::imustream::Producer imu_stream_prod;
      rider2::fall::State fall_state,fall_deep_state;rider2::fall::Config fall_config,fall_deep_config=rider2::fall::deepConfig();uint32_t fall_last_us=0;
-     double trim_to_save=0;
-@@ -216,6 +219,7 @@ public:
+     rider2::knock::State knock_state;rider2::knock::Config knock_config;
+@@ -222,6 +225,7 @@ public:
      void stop(StopReason reason,bool latch) {
          if(!manual_stop||latch)s.last_stop_reason=reason;
          if(driving){policy.resetHistory();if(policy.status().mode==rl::Mode::Active)policy.setMode(rl::Mode::Off);}
@@ -206,7 +207,15 @@ index bb66740..f7057a7 100644
          tilt_fault_stop=false;lift_state=rider2::lift::State();lift_acting=false;
          if(driving||!stop_sent){bus.stop(true);stop_sent=true;}
          driving=false;s.driving=false;s.reason=reason;
-@@ -612,6 +616,7 @@ public:
+@@ -410,6 +414,7 @@ public:
+                     x.height=driving?rider2::imustream::heightX100(s.motion.legs.extension_a,s.motion.legs.extension_b):rider2::imustream::kHeightUnknown;
+                     x.knock_count=knock_state.count;x.knock_strength=knock_state.strength;x.accel_peak=accel_peak;
+                     x.flags=knock_state.armed?rider2::imustream::kFlagKnockArmed:0;
++                    x.lift=uint8_t((lift_acting?rider2::imustream::kLiftActive:0)|(lift_log.trips&0x7f));
+                     imuStreamRing.push(x);
+                 }
+             }
+@@ -632,6 +637,7 @@ public:
          request.roll_phase=a.roll_phase;request.height_phase=a.height_phase;
          request.leveling=a.leveling;request.heading_hold=a.heading_hold;request.hold_protection=a.hold_protection;request.heading_term_limit=heading_limit;
          s.motion=controller.step(in,request);a.roll_phase=request.roll_phase;a.height_phase=request.height_phase;
@@ -214,7 +223,7 @@ index bb66740..f7057a7 100644
          if(!s.motion.valid){actions.requestMode(252,true);stop(StopReason::InvalidControl,true);result("invalid control output; stop latched");}
          else {
              const auto decision=runPolicy(us,true);
-@@ -660,6 +665,13 @@ public:
+@@ -680,6 +686,13 @@ public:
              // Wheels free in the air: the speed feedback has no ground to push against and runs away (see lift_guard.h).
              // Hold the wheel command at zero and keep the policy's history clean so nothing winds up meanwhile.
              lift_acting=lift_guard_enabled&&lift_state.active;
@@ -228,7 +237,7 @@ index bb66740..f7057a7 100644
              if(lift_acting){s.motion.wheels.id11=0;s.motion.wheels.id21=0;policy.resetHistory();}
  #if RIDER2_RL_ONLY
              // Apply the actor's two leg-extension offsets to the position
-@@ -674,6 +686,67 @@ public:
+@@ -694,6 +707,67 @@ public:
          }
          s.control_timing.end(micros());
      }
@@ -296,7 +305,7 @@ index bb66740..f7057a7 100644
      void publish() {
          s.ms=millis();s.driving=driving;s.manual_stop=manual_stop;s.leg_calibrating=leg_calibrating;s.imu_valid=imu_valid;
          s.pitch_calibrating=trim_stage;s.mode=actions.state().mode;s.action=actions.state().action_id;
-@@ -686,6 +759,9 @@ public:
+@@ -708,6 +782,9 @@ public:
          t.leg12_position=bus.sample(12).position_ticks;t.leg22_position=bus.sample(22).position_ticks;
          t.wheel11_ticks=bus.sample(11).encoder_ticks;t.wheel21_ticks=bus.sample(21).encoder_ticks;
          t.t_ms=s.ms;
@@ -306,7 +315,7 @@ index bb66740..f7057a7 100644
          t.leg12_zero=s.calibration.zero_a;t.leg22_zero=s.calibration.zero_b;
          t.policy_mode=uint8_t(s.policy.mode);t.policy_model_id=policy.model().id;
          t.policy_trained=s.policy.trained;t.policy_valid=s.policy.model_valid;
-@@ -844,7 +920,16 @@ void console(const char* line,Print& out) {
+@@ -874,7 +951,16 @@ void console(const char* line,Print& out) {
      }
      if(!strcmp(line,"!liftguard on")){lift_guard_enabled=true;out.println("lift guard on: the wheel command is held at zero while the wheels have run away in the air");return;}
      if(!strcmp(line,"!liftguard off")){lift_guard_enabled=false;out.println("lift guard off (the detector keeps recording)");return;}
