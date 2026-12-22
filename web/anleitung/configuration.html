@@ -1119,6 +1119,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#wiedersehen-recognised-places-xgonavwiedersehenpy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        [wiedersehen] (recognised places, xgonav/wiedersehen.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#home-return-to-start" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1871,6 +1882,17 @@
     <span class="md-ellipsis">
       
         [startbild] (start image check, xgonav/startbild.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#wiedersehen-recognised-places-xgonavwiedersehenpy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        [wiedersehen] (recognised places, xgonav/wiedersehen.py)
       
     </span>
   </a>
@@ -3651,6 +3673,79 @@ Sounds: <code>sound</code> true, <code>sound_dir</code> <code>/opt/xgonav/sounds
 <td><code>anker_hell</code></td>
 <td>8.0</td>
 <td>minimum mean brightness (0..255) of the anchor image; a black frame (run 20261201-211756) gave 0 matches</td>
+</tr>
+</tbody>
+</table>
+<h3 id="wiedersehen-recognised-places-xgonavwiedersehenpy"><code>[wiedersehen]</code> (recognised places, <code>xgonav/wiedersehen.py</code>)<a class="headerlink" href="#wiedersehen-recognised-places-xgonavwiedersehenpy" title="Permanent link">&para;</a></h3>
+<p>Stage 1: measures the heading error of the room map, changes nothing. Deployed and switched on on the Rider 2026-12-23, <strong>not driven</strong>.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>enabled</code></td>
+<td><code>false</code></td>
+<td>start the measurement (own process on <code>cpu.freespace_cpus</code>); needs <code>[grid]</code></td>
+</tr>
+<tr>
+<td><code>takt_s</code></td>
+<td>2.0</td>
+<td>store or compare an image at most this often</td>
+</tr>
+<tr>
+<td><code>alter_s</code></td>
+<td>8.0</td>
+<td>compare only with places older than this</td>
+</tr>
+<tr>
+<td><code>dist_m</code> / <code>win_deg</code></td>
+<td>0.8 / 20</td>
+<td>compare only this close to the old place and looking this similar</td>
+</tr>
+<tr>
+<td><code>neu_m</code> / <code>neu_deg</code></td>
+<td>0.3 / 12</td>
+<td>store a new place if none is closer than both</td>
+</tr>
+<tr>
+<td><code>weg_m</code> / <code>weg_deg</code></td>
+<td>0.1 / 8</td>
+<td>next comparison only after this much movement (one per standstill)</td>
+</tr>
+<tr>
+<td><code>max_stellen</code></td>
+<td>150</td>
+<td>no further places after that (≤ ~46 MB in the process)</td>
+</tr>
+<tr>
+<td><code>max_rate_dps</code> / <code>hell</code></td>
+<td>12 / 8.0</td>
+<td>not while turning faster; minimum mean brightness of the image</td>
+</tr>
+<tr>
+<td><code>features</code></td>
+<td>1000</td>
+<td>SIFT features per image (full image; half size was up to 2.3° off)</td>
+</tr>
+<tr>
+<td><code>min_treffer</code> / <code>min_anteil</code> / <code>max_sigma_deg</code></td>
+<td>25 / 0.35 / 0.4</td>
+<td>consistent pairs (count, share) and computed uncertainty required</td>
+</tr>
+<tr>
+<td><code>max_deg</code></td>
+<td>8.0</td>
+<td>search range around the map heading</td>
+</tr>
+<tr>
+<td><code>sprung_m</code> / <code>sprung_deg</code></td>
+<td>0.15 / 20</td>
+<td>pose jumps further than it can have driven: forget all places</td>
 </tr>
 </tbody>
 </table>

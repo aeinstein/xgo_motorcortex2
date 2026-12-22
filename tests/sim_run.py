@@ -256,6 +256,7 @@ def run(mode="follow", secs=25.0, video=None, shake=1.0, quiet=True, imu=False, 
            "start_wahr_m": round(math.hypot(world.x - L[0]["x"], world.y - L[0]["y"]), 3) if L else None,
            "start_wahr_deg": round(math.degrees((world.th - L[0]["th"] + math.pi) % (2 * math.pi) - math.pi), 1) if L else None,
            "startbild": app.startbild.info() if getattr(app, "startbild", None) else None,
+           "wiedersehen": app.wiedersehen.info() if getattr(app, "wiedersehen", None) else None,
            "fahrweise": fahrweise(L)}
     if mode == "pet":
         out.update(ruhe=app.ruhe, akku_app=app.lade.akku.info(), lade_schlaf=app.lade.schlaf)

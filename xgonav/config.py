@@ -689,6 +689,32 @@ class StartbildCfg:
 
 
 @dataclass
+class WiedersehenCfg:
+    # Wiedererkannte Stellen (wiedersehen.py), Stufe 1: misst den Kursfehler der Raumkarte an Bildern derselben Stelle
+    # und meldet ihn im Log und in /status, ändert nichts. Aus, bis er am Rider damit gefahren ist. Eigener Prozess auf
+    # cpu.freespace_cpus, ~0,5–0,9 s Rechenzeit je Vergleich am CM4 (gemessen 2026-12-22 im Liegen).
+    enabled: bool = False
+    takt_s: float = 2.0                # höchstens so oft ein Bild merken oder vergleichen
+    alter_s: float = 8.0               # nur mit Stellen vergleichen, die älter sind
+    dist_m: float = 0.8                # so nah an der alten Stelle
+    win_deg: float = 20.0              # höchstens so anders schauend; darüber wird die Messung unbrauchbar
+    neu_m: float = 0.3                 # neue Stelle, wenn keine näher als neu_m und neu_deg liegt
+    neu_deg: float = 12.0
+    weg_m: float = 0.1                 # nächster Vergleich erst nach so viel Weg oder Drehung (im Stand nur einer)
+    weg_deg: float = 8.0
+    max_stellen: int = 150             # danach keine neuen (höchstens ~46 MB im Rechenprozess)
+    max_rate_dps: float = 12.0         # nicht beim Drehen: Bild verwischt, Zeilen verschoben
+    hell: float = 8.0                  # Mindesthelligkeit des Bilds (Mittel 0..255), wie startbild.anker_hell
+    features: int = 1000               # SIFT-Merkmale je Bild (volles Bild; das halbe lag bis 2,3° daneben)
+    min_treffer: int = 25              # weniger stimmige Paare: keine Messung
+    min_anteil: float = 0.35           # so viel aller Paare muss stimmen
+    max_sigma_deg: float = 0.4         # rechnerische Unsicherheit darüber: keine Messung
+    max_deg: float = 8.0               # Suchbereich um den Kurs der Karte
+    sprung_m: float = 0.15             # Pose springt weiter, als er fahren kann: Stellen vergessen
+    sprung_deg: float = 20.0
+
+
+@dataclass
 class HomeCfg:
     # Modus home: Pfad über die Raumkarte zum Startpunkt (planner.py), Pure Pursuit
     # Belegte Zellen um so viel aufblasen; über dem Radius der Bahnprüfung (localmap, 0,18 m),
@@ -1613,6 +1639,7 @@ class Config:
     home: HomeCfg = field(default_factory=HomeCfg)
     startbild: StartbildCfg = field(default_factory=StartbildCfg)
     explore: ExploreCfg = field(default_factory=ExploreCfg)
+    wiedersehen: WiedersehenCfg = field(default_factory=WiedersehenCfg)
     patrol: PatrolCfg = field(default_factory=PatrolCfg)
     pet: PetCfg = field(default_factory=PetCfg)
     ruhe: RuheCfg = field(default_factory=RuheCfg)

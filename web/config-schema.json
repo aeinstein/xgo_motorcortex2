@@ -1908,6 +1908,126 @@
        "hilfe": "Mindesthelligkeit des Ankerbilds (Mittel 0..255). Fahrt 20261201-211756: erstes Bild schwarz (0,0) als Anker, 0 Treffer; das dunkelste brauchbare Bild dieser Abendfahrt lag bei ~35"
       }
      ]
+    },
+    {
+     "name": "wiedersehen",
+     "doc": "",
+     "felder": [
+      {
+       "key": "enabled",
+       "typ": "bool",
+       "default": false,
+       "hilfe": "Wiedererkannte Stellen (wiedersehen.py), Stufe 1: misst den Kursfehler der Raumkarte an Bildern derselben Stelle und meldet ihn im Log und in /status, ändert nichts. Aus, bis er am Rider damit gefahren ist. Eigener Prozess auf cpu.freespace_cpus, ~0,5–0,9 s Rechenzeit je Vergleich am CM4 (gemessen 2026-12-22 im Liegen)."
+      },
+      {
+       "key": "takt_s",
+       "typ": "float",
+       "default": 2.0,
+       "hilfe": "höchstens so oft ein Bild merken oder vergleichen"
+      },
+      {
+       "key": "alter_s",
+       "typ": "float",
+       "default": 8.0,
+       "hilfe": "nur mit Stellen vergleichen, die älter sind"
+      },
+      {
+       "key": "dist_m",
+       "typ": "float",
+       "default": 0.8,
+       "hilfe": "so nah an der alten Stelle"
+      },
+      {
+       "key": "win_deg",
+       "typ": "float",
+       "default": 20.0,
+       "hilfe": "höchstens so anders schauend; darüber wird die Messung unbrauchbar"
+      },
+      {
+       "key": "neu_m",
+       "typ": "float",
+       "default": 0.3,
+       "hilfe": "neue Stelle, wenn keine näher als neu_m und neu_deg liegt"
+      },
+      {
+       "key": "neu_deg",
+       "typ": "float",
+       "default": 12.0,
+       "hilfe": ""
+      },
+      {
+       "key": "weg_m",
+       "typ": "float",
+       "default": 0.1,
+       "hilfe": "nächster Vergleich erst nach so viel Weg oder Drehung (im Stand nur einer)"
+      },
+      {
+       "key": "weg_deg",
+       "typ": "float",
+       "default": 8.0,
+       "hilfe": ""
+      },
+      {
+       "key": "max_stellen",
+       "typ": "int",
+       "default": 150,
+       "hilfe": "danach keine neuen (höchstens ~46 MB im Rechenprozess)"
+      },
+      {
+       "key": "max_rate_dps",
+       "typ": "float",
+       "default": 12.0,
+       "hilfe": "nicht beim Drehen: Bild verwischt, Zeilen verschoben"
+      },
+      {
+       "key": "hell",
+       "typ": "float",
+       "default": 8.0,
+       "hilfe": "Mindesthelligkeit des Bilds (Mittel 0..255), wie startbild.anker_hell"
+      },
+      {
+       "key": "features",
+       "typ": "int",
+       "default": 1000,
+       "hilfe": "SIFT-Merkmale je Bild (volles Bild; das halbe lag bis 2,3° daneben)"
+      },
+      {
+       "key": "min_treffer",
+       "typ": "int",
+       "default": 25,
+       "hilfe": "weniger stimmige Paare: keine Messung"
+      },
+      {
+       "key": "min_anteil",
+       "typ": "float",
+       "default": 0.35,
+       "hilfe": "so viel aller Paare muss stimmen"
+      },
+      {
+       "key": "max_sigma_deg",
+       "typ": "float",
+       "default": 0.4,
+       "hilfe": "rechnerische Unsicherheit darüber: keine Messung"
+      },
+      {
+       "key": "max_deg",
+       "typ": "float",
+       "default": 8.0,
+       "hilfe": "Suchbereich um den Kurs der Karte"
+      },
+      {
+       "key": "sprung_m",
+       "typ": "float",
+       "default": 0.15,
+       "hilfe": "Pose springt weiter, als er fahren kann: Stellen vergessen"
+      },
+      {
+       "key": "sprung_deg",
+       "typ": "float",
+       "default": 20.0,
+       "hilfe": ""
+      }
+     ]
     }
    ]
   },

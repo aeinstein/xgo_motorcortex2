@@ -122,6 +122,21 @@ Status JSON `grid`: `pose [x m, y m, yaw °]`, `start [x m, y m, yaw °]`, `zum_
 | Rider | run 2026-11-19 161006: measured 19 cm / −5.1°, 131 matches, 11.4 s on the CM4; end ~1 cm ahead of the start (user), but turned −9.5° (old 10° tolerance) → `end_deg` |
 | Cost on the Pi | nothing while driving; ~1 ms grey image for the anchor and every 4 cm of the straight run; measurement SIFT on 1 + 5 images while standing (0.25 s on the PC, CM4 not measured) |
 
+### Recognised places (`xgonav/wiedersehen.py`, `[wiedersehen]`)
+
+Stage 1: measures and reports only; map, pose and driving are untouched. Off by default, on on the Rider since 2026-12-23, **not driven**.
+
+| Item | Value |
+|---|---|
+| Purpose | the heading drifts while driving (~3.5° after 80 s in run 20261222-152221); seeing the same place again shows how much |
+| Place | grey image with pose, pitch and roll where none is stored yet; dropped on set-down, unknown or confirmed pose, new map, start image correction |
+| Measurement | SIFT on both images, rays levelled with IMU pitch/roll, planar motion: heading difference, direction of travel and a small pitch/roll residual (0.4°), robust Gauss-Newton. Error = heading difference of the map − of the images, + = map turned too far left |
+| Output | log line `Wiedersehen: …` per comparison, `/status` `wiedersehen` (`stellen`, `vergleiche`, `gut`, `letztes`) |
+| Limits | needs a similar viewing direction (≤ 20°): on the way back it recognises nothing until it looks the old way again. In run 152221 the first comparison came after 92 s |
+| Offline | `tools/wiedersehen_replay.py` (same class). Run 152221: +3.1…+3.8° (bundle adjustment of the same images 3.4–3.6°). Turn test 160705: −1.6° after two left turns (door/window bearings −1.5°) |
+| Simulator | `tests/sim_run.py home 80 --wheels --imu --yaw-scale 1.01 --set wiedersehen.enabled=True`. The rendered yaw jitter (±0.8°) is not in `SimImu` and shows up as measurement error |
+| Cost on the Pi | main loop: a few comparisons per control step, at most one grey image (~1 ms) per `takt_s`. Own process (one thread, nice 19): 0.5–0.9 s per comparison (SIFT 425 ms per image, matching 81 ms; measured lying, pipeline off). While driving: not measured |
+
 ### Route and patrol (`xgonav/route.py`, mode `patrol`)
 
 | Item | Value |

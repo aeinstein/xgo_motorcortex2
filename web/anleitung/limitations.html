@@ -1834,6 +1834,10 @@
 <td>since 2026-11-19, <strong>one run on the Rider</strong> (161006: end ~1 cm from the start, heading −9.5°; tighter final turn <code>end_deg</code> not driven). Measurement takes 11 s on the CM4. Offline on one return run with a tape measurement (~3 cm left of 12 cm), short pairs and the simulator only. Needs a straight final run and texture at the start; in the dark, with moved furniture or in a long featureless corridor it does not correct. Only <code>home</code>, not the way back of <code>patrol</code></td>
 </tr>
 <tr>
+<td>Recognised places (<code>wiedersehen.py</code>)</td>
+<td>since 2026-12-22, stage 1 (measures only), off by default, on on the Rider since 2026-12-23, <strong>not driven</strong>. Checked on three recordings of one floor and in the simulator; a wrong place that looks the same is not detected</td>
+</tr>
+<tr>
 <td>Dead reckoning (<code>odomfusion.py</code>)</td>
 <td>since 2026-11-19 one heading for behaviors and both maps (behaviors used wheel heading before). Not driven. Replayed offline on 66 raw runs 2026-11-10..19 (<code>tools/odom_replay.py</code>): wheels minus IMU per 1 s p95 ~2°, p99 ~3.5°; ~2 contradictions per run (mostly 4–6° at 0.6 m/s, slip rule then moves the pose by a few mm); 2 camera verdicts, one clearly right (IMU −143° while tipping over, wheels +12°, image +3°), one unclear (wheels spun 200°, IMU 140°, image without ego-motion). The slip rule (smaller wheel) is not checked against ground truth; calibration suggestion display only</td>
 </tr>

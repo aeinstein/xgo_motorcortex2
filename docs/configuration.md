@@ -411,6 +411,25 @@ All keys with comments: `PetCfg` in `xgonav/config.py`.
 | `anker_m` / `anker_deg` | 0.03 / 5.0 | anchor image is taken while the Rider stands this close to the start (once per start point); the anchor keeps its actual pose, so the limit only means "at the start" (1 cm / 1° was too strict after standing up) |
 | `anker_hell` | 8.0 | minimum mean brightness (0..255) of the anchor image; a black frame (run 20261201-211756) gave 0 matches |
 
+### `[wiedersehen]` (recognised places, `xgonav/wiedersehen.py`)
+
+Stage 1: measures the heading error of the room map, changes nothing. Deployed and switched on on the Rider 2026-12-23, **not driven**.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled` | `false` | start the measurement (own process on `cpu.freespace_cpus`); needs `[grid]` |
+| `takt_s` | 2.0 | store or compare an image at most this often |
+| `alter_s` | 8.0 | compare only with places older than this |
+| `dist_m` / `win_deg` | 0.8 / 20 | compare only this close to the old place and looking this similar |
+| `neu_m` / `neu_deg` | 0.3 / 12 | store a new place if none is closer than both |
+| `weg_m` / `weg_deg` | 0.1 / 8 | next comparison only after this much movement (one per standstill) |
+| `max_stellen` | 150 | no further places after that (≤ ~46 MB in the process) |
+| `max_rate_dps` / `hell` | 12 / 8.0 | not while turning faster; minimum mean brightness of the image |
+| `features` | 1000 | SIFT features per image (full image; half size was up to 2.3° off) |
+| `min_treffer` / `min_anteil` / `max_sigma_deg` | 25 / 0.35 / 0.4 | consistent pairs (count, share) and computed uncertainty required |
+| `max_deg` | 8.0 | search range around the map heading |
+| `sprung_m` / `sprung_deg` | 0.15 / 20 | pose jumps further than it can have driven: forget all places |
+
 ### `[home]` (return to start)
 | Key | Default | Meaning |
 |---|---|---|

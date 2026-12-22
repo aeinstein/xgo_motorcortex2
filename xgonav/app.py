@@ -32,6 +32,7 @@ from .geometry import CamGeometry
 from .wheels import WheelOdom, make_wheels
 from .odomfusion import OdomFusion
 from . import startbild as sbm
+from . import wiedersehen as wsm
 from .imu import ImuFrame, ImuSource, ImuSync, imu_frame, make_imu, max_age as imu_max_age
 from .localmap import LocalMap, mask_movable
 from .route import arc_hits_zone, check as route_check, load as route_load, save as route_save
@@ -249,6 +250,9 @@ class App:
         # Abgleich am Startbild: nur mit Raumkarte; rechnet in eigenem Faden (startbild.py)
         self.startbild = sbm.StartAbgleich(cfg.startbild, cfg.cpu.render_cpus) \
             if cfg.startbild.enabled and self.gridmap is not None else None
+        # Wiedererkannte Stellen: misst den Kursfehler der Karte, ändert nichts (wiedersehen.py)
+        self.wiedersehen = wsm.Wiedersehen(cfg.wiedersehen, wsm.Prozess(cfg.wiedersehen, cfg.cpu.freespace_cpus)) \
+            if cfg.wiedersehen.enabled and self.gridmap is not None else None
         self._sb_tiefen: list = []          # Graubilder der geraden Schlussfahrt (home)
         # Startpunkt = Pose beim Aufspringen (sobald er danach still steht) oder beim Absetzen (Nutzer 2026-11-22)
         self._start_bal: bool | None = None
@@ -408,6 +412,8 @@ class App:
             gm.relocate_to_start()
         else:
             gm.set_pose_ok(True)
+        if getattr(self, "wiedersehen", None) is not None:
+            self.wiedersehen.vergessen("Pose bestätigt")
         self.pose_grund = ""
         log.info("Pose in der Raumkarte bestätigt (%s)", "am Startpunkt" if aktion == "start" else "wie angezeigt")
 
@@ -1038,6 +1044,8 @@ class App:
         if name == "patrol":
             self.gridmap.lock()
             self.gridmap.relocate_to_start()
+            if getattr(self, "wiedersehen", None) is not None:
+                self.wiedersehen.vergessen("Pose bestätigt")
             self.pose_grund = ""
         if self.ruhe and name != "idle":
             raise ModeNotAllowed("Ruhemodus: erst wecken")
@@ -1211,6 +1219,8 @@ class App:
                 self.grid_worker.close()
             if self.planner is not None:
                 self.planner.close()
+            if self.wiedersehen is not None:
+                self.wiedersehen.close()
             if self.gridmap is not None and self.cfg.grid.file:
                 self.gridmap.save(self.cfg.grid.file)
             self.gedaechtnis.speichern()
@@ -1497,6 +1507,8 @@ class App:
                 w.pose_ok = self.gridmap.pose_ok
                 if self.startbild is not None:
                     w.pose = self._startbild_tick(f, w, pitch_dev, dyaw, dt)
+                if self.wiedersehen is not None:
+                    self._wiedersehen_tick(f, w, pitch_dev, dyaw, dt)
                 # feste Bahn im Modus manual (POST /bahn): derselbe Wegfolger, dieselben Bremsgründe wie mit Planer
                 if hasattr(self.behavior, "want_plan") or getattr(self.behavior, "_bahn", None) is not None:
                     if self.lmap is not None and self.cfg.home.free_slow:
@@ -1587,6 +1599,7 @@ class App:
                                         **self.odomf.info(),
                                         "imu_spruenge": self.imu.yaw_jumps if self.imu is not None else None},
                                "startbild": None if self.startbild is None else self.startbild.info(),
+                               "wiedersehen": None if self.wiedersehen is None else self.wiedersehen.info(),
                                "turn": getattr(self.behavior, "turn_info", None) if self.behavior.name == "manual" else None,
                                "bahn": getattr(self.behavior, "bahn_info", None) if self.behavior.name == "manual" else None,
                                "mode": self.behavior.name, "yaw_vis_deg": round(math.degrees(self.vis_yaw), 1),
@@ -1612,6 +1625,26 @@ class App:
         roll = fr.roll_deg if fr is not None and fr.frisch else 0.0
         return sbm.ansicht(f.bgr, pose, self.geo, roll, pitch_dev, f.t)
 
+    def _wiedersehen_tick(self, f, w: World, pitch_dev: float, dyaw: float, dt: float) -> None:
+        """Je Regelschritt (nur mit Raumkarte und [wiedersehen] enabled): Stellen merken und vergleichen lassen. Kosten:
+        ein paar Vergleiche, höchstens alle takt_s ein Graubild (~1 ms). Liegend oder ohne gültige Pose: alles
+        vergessen, er kann getragen worden sein."""
+        ws, gm, c = self.wiedersehen, self.gridmap, self.cfg.wiedersehen
+        if not w.balancing or not gm.pose_ok:
+            if ws.stellen:
+                ws.leer("liegt" if not w.balancing else "Pose unbekannt")
+            return
+
+        def bild():
+            if float(f.bgr[::8, ::8].mean()) < c.hell:
+                return None
+            fr, g = self._imu_frame, self.geo
+            roll = fr.roll_deg if fr is not None and fr.frisch else 0.0
+            return cv2.cvtColor(f.bgr, cv2.COLOR_BGR2GRAY), wsm.Blick(
+                f.t, tuple(float(v) for v in w.pose), float(pitch_dev), float(roll), g.f, g.cx, g.H / 2, g.tilt_deg,
+                self.cfg.freespace.rand_rechts_px)
+        ws.schritt(f.t, w.pose, abs(math.degrees(dyaw)) / dt if dt > 0 else 0.0, gm.map_id, bild)
+
     def _startbild_tick(self, f, w: World, pitch_dev: float, dyaw: float, dt: float):
         """Je Regelschritt (nur mit Raumkarte): Ergebnis einer Messung übernehmen, Anker setzen, solange der Rider
         am Startpunkt steht, und in der geraden Schlussfahrt von home Graubilder merken. Kosten: ein paar
@@ -1625,6 +1658,8 @@ class App:
                 gm.shift_pose(erg.k)
                 self.yaw += erg.k[2]
                 pose = gm.pose()
+                if self.wiedersehen is not None:
+                    self.wiedersehen.leer("Pose am Startbild korrigiert")
                 log.info("Startbild: Pose korrigiert um %.0f cm, %+.1f° (%s)", 100 * erg.info.get("schub_m", 0.0),
                          math.degrees(erg.k[2]), erg.grund)
             if hasattr(b, "messung"):

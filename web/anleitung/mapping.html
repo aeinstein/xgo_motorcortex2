@@ -1050,6 +1050,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#recognised-places-xgonavwiedersehenpy-wiedersehen" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Recognised places (xgonav/wiedersehen.py, [wiedersehen])
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#route-and-patrol-xgonavroutepy-mode-patrol" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1497,6 +1508,17 @@
     <span class="md-ellipsis">
       
         Start image check (xgonav/startbild.py, [startbild])
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#recognised-places-xgonavwiedersehenpy-wiedersehen" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Recognised places (xgonav/wiedersehen.py, [wiedersehen])
       
     </span>
   </a>
@@ -1979,6 +2001,50 @@ Status JSON <code>grid</code>: <code>pose [x m, y m, yaw °]</code>, <code>start
 <tr>
 <td>Cost on the Pi</td>
 <td>nothing while driving; ~1 ms grey image for the anchor and every 4 cm of the straight run; measurement SIFT on 1 + 5 images while standing (0.25 s on the PC, CM4 not measured)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="recognised-places-xgonavwiedersehenpy-wiedersehen">Recognised places (<code>xgonav/wiedersehen.py</code>, <code>[wiedersehen]</code>)<a class="headerlink" href="#recognised-places-xgonavwiedersehenpy-wiedersehen" title="Permanent link">&para;</a></h3>
+<p>Stage 1: measures and reports only; map, pose and driving are untouched. Off by default, on on the Rider since 2026-12-23, <strong>not driven</strong>.</p>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Purpose</td>
+<td>the heading drifts while driving (~3.5° after 80 s in run 20261222-152221); seeing the same place again shows how much</td>
+</tr>
+<tr>
+<td>Place</td>
+<td>grey image with pose, pitch and roll where none is stored yet; dropped on set-down, unknown or confirmed pose, new map, start image correction</td>
+</tr>
+<tr>
+<td>Measurement</td>
+<td>SIFT on both images, rays levelled with IMU pitch/roll, planar motion: heading difference, direction of travel and a small pitch/roll residual (0.4°), robust Gauss-Newton. Error = heading difference of the map − of the images, + = map turned too far left</td>
+</tr>
+<tr>
+<td>Output</td>
+<td>log line <code>Wiedersehen: …</code> per comparison, <code>/status</code> <code>wiedersehen</code> (<code>stellen</code>, <code>vergleiche</code>, <code>gut</code>, <code>letztes</code>)</td>
+</tr>
+<tr>
+<td>Limits</td>
+<td>needs a similar viewing direction (≤ 20°): on the way back it recognises nothing until it looks the old way again. In run 152221 the first comparison came after 92 s</td>
+</tr>
+<tr>
+<td>Offline</td>
+<td><code>tools/wiedersehen_replay.py</code> (same class). Run 152221: +3.1…+3.8° (bundle adjustment of the same images 3.4–3.6°). Turn test 160705: −1.6° after two left turns (door/window bearings −1.5°)</td>
+</tr>
+<tr>
+<td>Simulator</td>
+<td><code>tests/sim_run.py home 80 --wheels --imu --yaw-scale 1.01 --set wiedersehen.enabled=True</code>. The rendered yaw jitter (±0.8°) is not in <code>SimImu</code> and shows up as measurement error</td>
+</tr>
+<tr>
+<td>Cost on the Pi</td>
+<td>main loop: a few comparisons per control step, at most one grey image (~1 ms) per <code>takt_s</code>. Own process (one thread, nice 19): 0.5–0.9 s per comparison (SIFT 425 ms per image, matching 81 ms; measured lying, pipeline off). While driving: not measured</td>
 </tr>
 </tbody>
 </table>
