@@ -72,6 +72,7 @@ const MODES = ['idle', 'manual', 'follow', 'explore', 'approach', 'home', 'patro
 define('PROC', getenv('XGO_PROC') ?: '/proc/XGORider');
 define('SIM', getenv('XGO_SIM') === '1');
 const EMOTION = '/opt/xgonav/tools/emotion.sh';         // schickt "ausdruck NAME" an den Augengenerator des Display-Daemons
+const AUGEN = '/proc/xgonav/augen';                     // Befehle an den Augengenerator (Kernelmodul xgonav-proc)
 const AUGEN_NAMEN = '/tmp/lcd0.augen.namen';            // Ausdrücke, die der Daemon kennt (schreibt er beim Start)
 const AUGEN_FARBEN = ['rot', 'rosa', 'gelb', 'gruen', 'lila'];   // Farbnamen des Daemons (augen_leben.c, tools/eyes.py PALETTE)
 const STIMMEN = '/opt/xgonav/stimmen';                 // [stimme] dir: bestaetigt/NN(_roh).wav, kandidaten/<Zeit>.wav
@@ -187,7 +188,7 @@ function schlafaugen(): void
     }
     exec('pkill -u www-data -f "[e]motion.sh play" 2>/dev/null');
     // Lebende Augen aus, sonst blendet der Daemon "sleep" nur darüber und öffnet die Augen danach wieder
-    exec('timeout 0.5 sh -c \'echo aus > /tmp/lcd0.augen\' 2>/dev/null');
+    @file_put_contents(AUGEN, "aus\n");
     exec(sprintf('timeout 10 %s play sleep > /dev/null 2>&1', escapeshellarg(EMOTION)));
 }
 
@@ -770,8 +771,8 @@ switch ($a) {
         if (!in_array($name, emotionen(), true)) {
             antwort(400, json_encode(['error' => 'Emotion unbekannt (Display-Daemon mit Augengenerator läuft?)']));
         }
-        if (!is_writable('/tmp/lcd0.augen')) {    // FIFO des Augengenerators, Gruppe video
-            antwort(500, json_encode(['error' => 'Augengenerator nicht beschreibbar (www-data in Gruppe video?)']));
+        if (!is_writable(AUGEN)) {
+            antwort(500, json_encode(['error' => '/proc/xgonav/augen fehlt (Kernelmodul xgonav-proc geladen?)']));
         }
         exec('pkill -u www-data -f "[e]motion.sh play" 2>/dev/null');    // wartende Spieler; der Daemon nimmt den neuesten
         exec(sprintf('%s play %s > /dev/null 2>&1 &', escapeshellarg(EMOTION), escapeshellarg($name)));

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Emotionen fürs Display: der Augengenerator im Display-Daemon (st7789_server) zeichnet sie selbst
-# (docs/display-emotions.md). Hierher kommt nur der Name; an $FIFO.augen geht eine Zeile "ausdruck NAME"
+# (docs/display-emotions.md). Hierher kommt nur der Name; an /proc/xgonav/augen geht eine Zeile "ausdruck NAME"
 # (davor ggf. "farbe FARBE 0.2"). Die Namen, die der Daemon kennt, stehen in $FIFO.augen.namen.
 #
 #   emotion.sh play NAME [FARBE]     # z. B. play sleep, play like rot (ohne FARBE: die aktuelle bleibt)
@@ -13,22 +13,23 @@ set -euo pipefail
 
 FIFO=${LCD_FIFO:-/tmp/lcd0}
 OWNER=$FIFO.owner
-AUGEN=$FIFO.augen
+AUGEN=${XGONAV_AUGEN:-/proc/xgonav/augen}     # Kernelmodul xgonav-proc; Zeile 1: "# leser 0|1 ..." (1 = Daemon liest)
+NAMEN=$FIFO.augen.namen
 export LC_ALL=C     # Dezimalpunkt für read -t (deutsche Locale am Rider)
+
+leser() { local a b c rest; read -r a b c rest 2>/dev/null < "$AUGEN" && [ "$b $c" = "leser 1" ]; } 2>/dev/null
 
 play() {
     local name=$1 farbe=${2:-} zeilen i cur pid=
     [[ $name =~ ^[A-Za-z]+$ ]] || { echo "Name ungültig: $name" >&2; return 2; }
     [[ -z $farbe || $farbe =~ ^[a-z]{1,16}$ ]] || { echo "Farbe ungültig: $farbe" >&2; return 2; }
-    for i in $(seq 50); do [ -p "$AUGEN" ] && break; sleep 0.1; done     # früh beim Booten: Daemon abwarten
-    [ -p "$AUGEN" ] || { echo "$AUGEN fehlt (Display-Daemon mit Augengenerator läuft nicht?)" >&2; return 1; }
-    grep -qx -- "$name" "$AUGEN.namen" 2>/dev/null || { echo "Ausdruck unbekannt: $name" >&2; return 1; }
+    for i in $(seq 50); do leser && break; sleep 0.1; done     # früh beim Booten: Daemon abwarten
+    leser || { echo "$AUGEN: kein Leser (Modul xgonav-proc geladen? Display-Daemon läuft?)" >&2; return 1; }
+    grep -qx -- "$name" "$NAMEN" 2>/dev/null || { echo "Ausdruck unbekannt: $name" >&2; return 1; }
     zeilen="ausdruck $name"
     [ -n "$farbe" ] && zeilen="farbe $farbe 0.2
 $zeilen"
-    # Öffnen zum Schreiben wartet auf einen Leser: läuft der Daemon nicht, nach 0,5 s aufgeben
-    timeout 0.5 sh -c 'printf "%s\n" "$1" > "$2"' _ "$zeilen" "$AUGEN" 2>/dev/null \
-        || { echo "Display-Daemon liest $AUGEN nicht" >&2; return 1; }
+    printf '%s\n' "$zeilen" > "$AUGEN" || { echo "$AUGEN nicht beschreibbar" >&2; return 1; }
     exec 4<> <(:)               # read -t auf leerer Pipe = sleep ohne fork
     for i in $(seq 15); do      # bis 0,3 s: der Daemon trägt sich ein
         read -r cur < "$OWNER" 2>/dev/null || cur=

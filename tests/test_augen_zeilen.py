@@ -1,5 +1,5 @@
 """xgonav/augen.py: Zeilen an den Augengenerator im Display-Daemon (nur Geändertes) und Emotions über ihn.
-Statt des FIFO eine gewöhnliche Datei (läuft auch am Windows-PC)."""
+Statt /proc/xgonav/augen eine gewöhnliche Datei (läuft auch am Windows-PC)."""
 import os
 import sys
 
@@ -117,31 +117,27 @@ def test_groesse_und_ereignisse(tmp_path):
     e2.express("symbol", "frage 1.8")                          # ohne Generator: nichts
 
 
-def test_daemon_neustart_sendet_alles_neu(tmp_path):
-    """Der Daemon schreibt beim Start <fifo>.namen: ändert sich die Marke, kennt er nichts mehr (2026-12-03: nach
-    dem Tausch des Daemons blieben die Augen aus, xgonav schickte nur Änderungen)."""
+def test_modul_entladen_sendet_alles_neu(tmp_path, monkeypatch):
+    """Schreibfehler (Modul xgonav-proc entladen): neu öffnen und alles neu senden."""
     f = tmp_path / "augen"
     f.write_text("")
-    namen = tmp_path / "augen.namen"
-    namen.write_text("neutral\n")
     a = Augen(str(f))
-    assert a.ok
-    a.leben(0.0, 0.0, 0.0, 0.0, 15.0, None)
-    n = len(_zeilen(f))
-    a._next_marke = 0.0
-    a.leben(0.0, 0.0, 0.0, 0.0, 15.0, None)                  # Marke gleich: nichts
-    assert _zeilen(f, n) == []
-    st = os.stat(namen)
-    os.utime(namen, ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000_000))
-    a._next_marke = 0.0
-    a.leben(0.0, 0.0, 0.0, 0.0, 15.0, None)
-    assert _zeilen(f, n)[0] == "an" and len(_zeilen(f, n)) == 6
+    assert a.leben(0.0, 0.0, 0.0, 0.0, 15.0, None)
+
+    def eio(fd, daten):
+        raise OSError(5, "EIO")
+    with monkeypatch.context() as mp:
+        mp.setattr("xgonav.augen.os.write", eio)
+        assert not a.leben(0.5, 0.0, 0.0, 0.0, 15.0, None)
+    a._next_try = 0.0
+    f.write_text("")                                          # neu geöffnet schreibt er ab Dateianfang
+    assert a.leben(0.5, 0.0, 0.0, 0.0, 15.0, None)
+    assert _zeilen(f)[0] == "an" and len(_zeilen(f)) == 6
 
 
 def test_akku_symbol_nur_bei_aenderung(tmp_path):
     f = tmp_path / "augen"
     f.write_text("")
-    (tmp_path / "augen.namen").write_text("neutral" + chr(10))
     a = Augen(str(f))
     for z in ("aus", "an", "an", "puls", "puls", "aus"):
         a.akku(z)
@@ -151,8 +147,6 @@ def test_akku_symbol_nur_bei_aenderung(tmp_path):
 def test_brille_nur_bei_aenderung(tmp_path):
     f = tmp_path / "augen"
     f.write_text("")
-    namen = tmp_path / "augen.namen"
-    namen.write_text("neutral\n")
     a = Augen(str(f))
     assert a.ok
     a.brille(False)
@@ -160,8 +154,3 @@ def test_brille_nur_bei_aenderung(tmp_path):
     a.brille(True)
     a.brille(True)
     assert _zeilen(f) == ["brille aus", "brille an"]
-    st = os.stat(namen)                                       # Daemon neu gestartet: Brille wieder auf
-    os.utime(namen, ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000_000))
-    a._next_marke = 0.0
-    a.brille(True)
-    assert _zeilen(f, 2) == ["brille an"]

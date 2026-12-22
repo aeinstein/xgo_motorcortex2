@@ -1,13 +1,13 @@
 """Augengenerator im Display-Daemon (st7789/project/riderpi/src/augen*.c, docs/display-emotions.md).
 
-Gezeichnet wird im Daemon; xgonav schickt nur Textzeilen nach /tmp/lcd0.augen ([emotion] augen_fifo): Blick, Lid,
-Abstand, Lidschlagrate, Farbe, Ausdruck. Die Augen leben dort von selbst (Lidschlag, Sakkaden, Atmen). Ohne
-Daemon mit Generator (FIFO fehlt, kein Leser: ENXIO) ist `ok` False und das Display zeigt keine Augen (kein
+Gezeichnet wird im Daemon; xgonav schreibt nur Textzeilen nach /proc/xgonav/augen ([emotion] augen): Blick, Lid,
+Abstand, Lidschlagrate, Farbe, Ausdruck. Die Augen leben dort von selbst (Lidschlag, Sakkaden, Atmen). Das
+Kernelmodul xgonav-proc merkt sich den Zustand und reicht ihn an den Daemon weiter, auch an einen neu gestarteten:
+hier wird deshalb nur Geändertes geschrieben. Ohne Modul ist `ok` False und das Display zeigt keine Augen (kein
 Rückfallweg). Pi-Kosten hier: ein os.write von wenigen Byte bei Änderung.
 """
 from __future__ import annotations
 
-import errno
 import logging
 import os
 import threading
@@ -19,31 +19,13 @@ STANDARD_FARBE = "tuerkis"           # Farbnamen kennt der Daemon (augen_leben.c
 
 
 class Augen:
-    def __init__(self, fifo: str):
-        self.fifo = fifo
+    def __init__(self, pfad: str):
+        self.pfad = pfad
         self._fd: int | None = None
         self._next_try = 0.0
         self._sent: dict[str, object] = {}
         self._lock = threading.Lock()
         self._gemeldet = False
-        self._daemon = None              # Startmarke des Daemons (mtime von <fifo>.namen)
-        self._next_marke = 0.0
-
-    def _daemon_neu(self) -> None:
-        """Daemon neu gestartet (er schreibt <fifo>.namen beim Start)? Dann kennt er nichts mehr: alles neu senden.
-        Der Schreiber merkt es sonst nicht, das FIFO bleibt dasselbe. Kosten: ein stat alle 2 s."""
-        now = time.monotonic()
-        if now < self._next_marke:
-            return
-        self._next_marke = now + 2.0
-        try:
-            marke = os.stat(self.fifo + ".namen").st_mtime_ns
-        except OSError:
-            return
-        if self._daemon is not None and marke != self._daemon:
-            log.info("Augen: Display-Daemon neu gestartet, sende alles neu")
-            self._sent.clear()
-        self._daemon = marke
 
     @property
     def ok(self) -> bool:
@@ -58,18 +40,19 @@ class Augen:
             return False
         self._next_try = now + 2.0
         try:
-            self._fd = os.open(self.fifo, os.O_WRONLY | getattr(os, "O_NONBLOCK", 0))
+            self._fd = os.open(self.pfad, os.O_WRONLY)
         except OSError as e:
-            if e.errno not in (errno.ENOENT, errno.ENXIO) and not self._gemeldet:
-                log.warning("Augen: %s", e)
+            if not self._gemeldet:
+                log.warning("Augen: %s (Kernelmodul xgonav-proc geladen?)", e)
                 self._gemeldet = True
             return False
         self._sent.clear()
-        log.info("Augen: Generator im Display-Daemon (%s)", self.fifo)
+        self._gemeldet = False
+        log.info("Augen: Befehle nach %s", self.pfad)
         return True
 
     def send(self, *zeilen: str) -> bool:
-        """Zeilen in einem write (unter PIPE_BUF: atomar); volle Pipe: verworfen."""
+        """Zeilen in einem write (höchstens 1024 Byte, das Modul übernimmt ihn ganz oder gar nicht)."""
         if not zeilen:
             return True
         with self._lock:
@@ -78,9 +61,7 @@ class Augen:
             try:
                 os.write(self._fd, "".join(z + "\n" for z in zeilen).encode())
                 return True
-            except BlockingIOError:
-                return False
-            except OSError:                  # Daemon weg (EPIPE): später neu öffnen, alles neu senden
+            except OSError:                  # Modul entladen: später neu öffnen, alles neu senden
                 os.close(self._fd)
                 self._fd = None
                 self._sent.clear()
@@ -97,7 +78,6 @@ class Augen:
     def leben(self, x: float, y: float, lid: float, nah: float, rate: float, farbe: str | None,
               gross: float = 1.0) -> bool:
         """Lebende Augen (Modus pet): nur Geändertes senden. farbe: Name oder RRGGBB."""
-        self._daemon_neu()
         zeilen = []
         if self._neu("modus", "an"):
             zeilen.append("an")
@@ -135,18 +115,14 @@ class Augen:
                 self._sent["farbe"] = STANDARD_FARBE
 
     def brille(self, an: bool) -> None:
-        """Sonnenbrille über den Augen (Bildverarbeitung gestoppt: er sieht nichts); nur bei Änderung gesendet,
-        nach einem Neustart des Daemons erneut."""
-        self._daemon_neu()
+        """Sonnenbrille über den Augen (Bildverarbeitung gestoppt: er sieht nichts); nur bei Änderung gesendet."""
         if self._sent.get("brille") == an:
             return
         if self.send("brille an" if an else "brille aus"):
             self._sent["brille"] = an
 
     def akku(self, zustand: str) -> None:
-        """Dauerndes Akku-Symbol über den Augen: "an", "puls" oder "aus"; nur bei Änderung gesendet, nach einem
-        Neustart des Daemons erneut."""
-        self._daemon_neu()
+        """Dauerndes Akku-Symbol über den Augen: "an", "puls" oder "aus"; nur bei Änderung gesendet."""
         if self._sent.get("akku", "aus") == zustand:
             return
         if self.send("akku " + zustand):
@@ -157,7 +133,7 @@ class Augen:
         return self.send(f"{befehl} {wert}".strip())
 
     def ausdruck(self, name: str, farbe: str | None = None) -> bool:
-        """Einen der Ausdrücke abspielen (tools/eyes.py EMOTIONS); False: kein Generator."""
+        """Einen der Ausdrücke abspielen (tools/eyes.py EMOTIONS); False: Modul fehlt."""
         f = farbe or STANDARD_FARBE
         zeilen = [f"farbe {f} 0.2"] if self._neu("farbe", f) else []
         ok = self.send(*zeilen, f"ausdruck {name}")

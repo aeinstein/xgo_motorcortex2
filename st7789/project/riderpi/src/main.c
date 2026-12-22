@@ -18,7 +18,6 @@
 #include <ifaddrs.h>
 #include <netinet/in.h>
 #include <errno.h>
-#include <grp.h>
 #include <time.h>
 
 static int framesize = 320 * 240 * 2;
@@ -43,11 +42,13 @@ static char *out;                          // angezeigtes Bild (framebuffer + Sy
 static volatile int kein_netz = 0;
 static int bild_da = 0;
 
-// Augengenerator (augen.h, docs/display-emotions.md): Befehle als Textzeilen in /tmp/lcd0.augen, gezeichnet wird hier.
+// Augengenerator (augen.h, docs/display-emotions.md): Befehle als Textzeilen aus /proc/xgonav/augen_strom (Kernelmodul
+// xgonav-proc; geschrieben werden sie nach /proc/xgonav/augen), gezeichnet wird hier.
 // Rohbilder auf /tmp/lcd0 (Kamera-Overlay, WLAN-Einrichtung, Gegensprechen) haben Vorrang; während eines Ausdrucks
 // hält der Daemon /tmp/lcd0.owner, dann pausiert xgonav seine Ausgabe, und ein neuerer Besitzer (Gegensprechen) bricht
 // den Ausdruck ab.
-static const char *augen_fifo = "/tmp/lcd0.augen";
+static const char *augen_strom = "/proc/xgonav/augen_strom";
+static const char *augen_basis = "/tmp/lcd0.augen";       // .namen, .symbole, .stat
 static const char *owner_datei = "/tmp/lcd0.owner";
 static const char *stat_datei = "/tmp/lcd0.augen.stat";
 #define ROH_PAUSE_S 0.5                    // so lange nach dem letzten Rohbild zeichnet der Generator nicht
@@ -261,20 +262,26 @@ static void besitz_abgeben(void) {
 
 static void *augen_lesen(void *arg) {
     (void)arg;
-    // Lesen und selbst einen Schreiber halten (O_RDWR): kein EOF, wenn alle Schreiber schließen, und Schreiber
-    // finden immer einen Leser, solange der Daemon läuft (ohne ihn: ENXIO bzw. Zeitüberschreitung beim Öffnen).
-    int fd = open(augen_fifo, O_RDWR);
-    if (fd < 0) {
-        st7789_interface_debug_print("st7789: kein Augen-FIFO\n");
-        return NULL;
-    }
+    // Nach dem Öffnen kommt zuerst der im Modul gespeicherte Zustand, dann jeder neue Befehl; read() wartet so lange.
+    // Modul fehlt oder wird neu geladen (read: 0 oder Fehler): alle 2 s neu öffnen.
+    int fd = -1;
     char buf[1024];
     size_t n = 0;
     while (running) {
+        if (fd < 0) {
+            fd = open(augen_strom, O_RDONLY | O_CLOEXEC);
+            if (fd < 0) {
+                sleep(2);
+                continue;
+            }
+            n = 0;
+        }
         ssize_t r = read(fd, buf + n, sizeof(buf) - 1 - n);
         if (r <= 0) {
             if (r < 0 && errno == EINTR) continue;
-            usleep(100000);
+            close(fd);
+            fd = -1;
+            sleep(2);
             continue;
         }
         n += (size_t)r;
@@ -437,27 +444,16 @@ static void *augen_zeichnen(void *arg) {
 }
 
 static void augen_starten(void) {
-    struct stat sb;
-    if (stat(augen_fifo, &sb) != 0 || !S_ISFIFO(sb.st_mode)) {
-        unlink(augen_fifo);
-        if (mkfifo(augen_fifo, 0660) != 0) {
-            st7789_interface_debug_print("st7789: Augen-FIFO nicht angelegt\n");
-            return;
-        }
-    }
-    struct group *g = getgrnam("video");        // xgonav (aeinstein) und www-data sind in video
-    if (g) { if (chown(augen_fifo, 0, g->gr_gid) != 0) { /* egal */ } }
-    chmod(augen_fifo, 0660);
     // Namen der Ausdrücke für tools/emotion.sh und die Weboberfläche (Liste der Emotionen)
     char namen[64];
-    snprintf(namen, sizeof(namen), "%s.namen", augen_fifo);
+    snprintf(namen, sizeof(namen), "%s.namen", augen_basis);
     FILE *f = fopen(namen, "w");
     if (f) {
         for (int i = 0; i < augen_ausdruck_n(); i++) fprintf(f, "%s\n", augen_ausdruck_name(i));
         fclose(f);
         chmod(namen, 0644);
     }
-    snprintf(namen, sizeof(namen), "%s.symbole", augen_fifo);
+    snprintf(namen, sizeof(namen), "%s.symbole", augen_basis);
     f = fopen(namen, "w");
     if (f) {
         for (int i = 1; i <= augen_symbol_n(); i++) fprintf(f, "%s\n", augen_symbol_name(i));

@@ -981,6 +981,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#xgonav-proc-procxgonav" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        xgonav-proc: /proc/xgonav
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1464,6 +1475,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#xgonav-proc-procxgonav" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        xgonav-proc: /proc/xgonav
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1925,6 +1947,39 @@ Always checked (<code>PIOFFTEST</code>): 233 is the first action, 235 the last w
 Compiles the real <code>xgo-serial.c</code> and IMU code against <code>kshim.h</code>, runs it against <code>esp32_emu.py</code>. Without <code>--wheels --combo</code> the emulator has no 0x0d and the driver does not poll IMU/wheels (stream only).
 Result (polling 0x0d): 49 Hz at target 50, pitch error 0.06° median, parser recovers from drops, noise bytes, bad checksums.
 Stream (emulator with its own ESP clock, 40 ppm, 0–8 ms send delay): 100 Hz without gaps, timestamp error −0.25 ms median (polling 0x0d: −1.3 ms), 0 unsolicited; with <code>--faults</code> gaps counted, polling only for the other registers; <code>--stream-off</code> falls back to polling.</p>
+<h2 id="xgonav-proc-procxgonav"><code>xgonav-proc</code>: <code>/proc/xgonav</code><a class="headerlink" href="#xgonav-proc-procxgonav" title="Permanent link">&para;</a></h2>
+<p>Separate module (<code>kernel_module/xgonav-proc/</code>), independent of <code>xgo-drv</code>: no hardware, no computing, only passes data between xgonav, services and web UI. One source file per topic. Installed on the Rider 2026-12-22 (kernel 6.6.74), checked lying: expression from the web user, daemon restart keeps the state, reload while the daemon runs. Not yet seen after a reboot of the Pi.</p>
+<div class="highlight"><pre><span></span><code>make -C kernel_module/xgonav-proc &amp;&amp; sudo make -C kernel_module/xgonav-proc install &amp;&amp; sudo modprobe xgonav-proc
+cat /proc/xgonav/augen; echo "ausdruck like" &gt; /proc/xgonav/augen
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Mode</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>augen</code></td>
+<td>rw 0666</td>
+<td>write: eye commands (<a href="display-emotions.html#eye-generator-in-the-display-daemon">display-emotions.md</a>); a line ≥ 128 bytes, control or non-ASCII characters or &gt; 1024 bytes → <code>EINVAL</code>, nothing taken. Read: <code># leser 0\|1 verworfen N</code>, then the stored state as command lines</td>
+</tr>
+<tr>
+<td><code>augen_strom</code></td>
+<td>r 0400</td>
+<td>display daemon only, one reader (<code>EBUSY</code>): blocking byte stream, first the state, then every command</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>State (last line per command kept): <code>an</code>/<code>aus</code>, <code>farbe</code>, <code>rate</code>, <code>atmen</code>, <code>lid</code>, <code>nah</code>, <code>gross</code>, <code>blick</code>, <code>akku</code>, <code>brille</code>; <code>aus</code> drops <code>blick</code>, <code>nah</code>, <code>lid</code>, <code>gross</code>. A new state command belongs in <code>augen_halt_name</code> (<code>augen-zustand.h</code>), others need no module change.</li>
+<li>Everything else is an event: dropped and counted (<code>verworfen</code>) without a reader.</li>
+<li>Ring 4096 bytes; on overflow it restarts with the full state, only events get lost.</li>
+<li>Loaded by <code>rc.local</code> before the display daemon. Reload works live: the daemon reopens within 2 s, xgonav on its next change.</li>
+<li><code>augen-zustand.h</code> has no kernel calls; <code>tests/test_xgonav_proc.py</code> tests it in userspace (Linux, gcc).</li>
+</ul>
 
 
 

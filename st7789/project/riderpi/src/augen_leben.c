@@ -1,4 +1,4 @@
-/* Autonome Ebene des Augengenerators (augen.h) und Befehle aus /tmp/lcd0.augen.
+/* Autonome Ebene des Augengenerators (augen.h) und Befehle aus /proc/xgonav/augen_strom.
  *
  * Die Augen leben von selbst: Lidschlag nach Zufall (Rate je Minute, 10 % Doppelblinzler, Blinzeln bei großem
  * Blicksprung), Sakkaden (Blickwechsel springt in 30–110 ms, kleine Änderungen folgen weich), Mikrosakkaden alle

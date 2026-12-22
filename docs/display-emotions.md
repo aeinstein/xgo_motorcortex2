@@ -6,7 +6,7 @@
 |---|---|
 | Source | `st7789/` (libdriver/st7789), build in `st7789/project/riderpi` |
 | Panel | 2", ST7789, 320×240 |
-| Input | FIFO `/tmp/lcd0`, raw RGB565, 153 600 bytes per frame; FIFO `/tmp/lcd0.augen`, eye generator commands ([below](#eye-generator-in-the-display-daemon)) |
+| Input | FIFO `/tmp/lcd0`, raw RGB565, 153 600 bytes per frame; `/proc/xgonav/augen`, eye generator commands ([below](#eye-generator-in-the-display-daemon)) |
 | Start | `deploy/rc.local` (or `st7789_display.service` via `make install` — not both) |
 | Permissions | `/tmp/lcd0` group `video`, g+w |
 | Throughput | > 40 fps (measured) |
@@ -34,7 +34,7 @@ tools/emotion.sh play NAME [COLOUR]   # e.g. play sleep, play like rot (without 
 
 | Item | Value |
 |---|---|
-| Way | one line `ausdruck NAME` (before it `farbe COLOUR 0.2`) to `/tmp/lcd0.augen`; only names in `/tmp/lcd0.augen.namen`; waits until the daemon clears `/tmp/lcd0.owner` (≤ 10 s) |
+| Way | one line `ausdruck NAME` (before it `farbe COLOUR 0.2`) to `/proc/xgonav/augen` once the daemon reads (`# leser 1`, waits ≤ 5 s); only names in `/tmp/lcd0.augen.namen`; waits until the daemon clears `/tmp/lcd0.owner` (≤ 10 s) |
 | No generator | exit 1, nothing shown; no pre-rendered frames since 2026-11-28 (user: no fallback paths) |
 | Callers | `rc.local` (`aufwachen`), `api.php` and `mcp.php` (web/MCP, `sleep` before shutdown and sleep mode), `tools/sprech.php` (`cute` after the intercom image) |
 | Ownership | during an expression the daemon writes its PID to `/tmp/lcd0.owner`; a newer owner (intercom image, `tools/sprech.php`, [web-interface.md](web-interface.md#intercom-websocket)) aborts it |
@@ -89,7 +89,7 @@ send text lines, nothing is pre-rendered for it. On the Rider since 2026-11-28, 
 | Item | Value |
 |---|---|
 | Source | `st7789/project/riderpi/src/augen.c` (raster), `augen_ausdruck.c` (the 16 expressions, ported line by line), `augen_leben.c` (autonomous layer, commands), `augen.h` (ABI 2) |
-| Input | FIFO `/tmp/lcd0.augen` (created by the daemon, root:video 0660), one command per line (< 128 bytes, atomic) |
+| Input | `/proc/xgonav/augen` (kernel module `xgonav-proc`, [driver.md](driver.md#xgonav-proc-procxgonav)), one command per line (< 128 bytes, ≤ 1024 per write, all or nothing). Reading it shows the current state. The daemon reads `/proc/xgonav/augen_strom` and gets the stored state first, also after its own restart. FIFO `/tmp/lcd0.augen` until 2026-12-22 |
 | Names | `/tmp/lcd0.augen.namen`: expressions the daemon knows (`emotion.sh` uses the generator only for these); `/tmp/lcd0.augen.symbole`: symbols |
 | Raster | signed distance per pixel inside the eye rectangles, coverage `clamp(0.65 − d)` (cv2 LINE_AA draws ~0.15 px larger), strokes +0.1 px; sampled at (i + 0.375, j + 0.375) like INTER_AREA of the 4× mask |
 | Match with `tools/eyes.py` | mean ≤ 0.13 %, area ≤ 2 %, summed ≤ 2 % (kimmy 2026-11-28) |
@@ -97,7 +97,7 @@ send text lines, nothing is pre-rendered for it. On the Rider since 2026-11-28, 
 | SPI | only the union of old and new eye rectangle (window of `st7789_basic_draw_picture_16bits`) |
 | Cost | raster per frame: kimmy 0.16–0.4 ms; CM4 at 1.5 GHz 1.2–3.4 ms (mean 2.1 ms, living eyes 1.4 ms), at the idle clock (600–700 MHz, ondemand) ~5 ms. Daemon CPU on the Rider 2026-11-28 (idle clock): off 0 %, living eyes without breathing 1.7 %, with breathing 5.6 % (10 fps), expressions back to back 16 % of a core; pet lying with image processing (1.5 GHz) 4.1 %. `/tmp/lcd0.augen.stat` every 10 s: frames/s, µs raster, µs SPI, pixels |
 | Priority | raw frames on `/tmp/lcd0` win: generator pauses 0.5 s after the last one and while another PID owns `/tmp/lcd0.owner` (< 10 s old). During an expression the daemon writes its own PID there (xgonav pauses its output, a newer player aborts the expression) and discards raw frames |
-| Off | `[emotion] augen_fifo = ""`: no eyes, no emotions. Without a daemon with generator the display shows no eyes (no fallback since 2026-11-28) |
+| Off | `[emotion] augen = ""`: no eyes, no emotions. Without the module or the daemon the display shows no eyes (no fallback since 2026-11-28) |
 
 | Command | Effect |
 |---|---|

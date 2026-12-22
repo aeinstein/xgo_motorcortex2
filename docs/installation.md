@@ -10,7 +10,7 @@ sudo ./deploy/install-all.sh [--no-driver] [--no-display] [--no-web]
 
 | Step | Action |
 |---|---|
-| Driver | builds `kernel_module/` as the calling user, installs `xgo-drv`; needs `/lib/modules/$(uname -r)/build` (`linux-headers-$(uname -r)`) |
+| Driver | builds `kernel_module/` as the calling user, installs `xgo-drv` and `xgonav-proc`; needs `/lib/modules/$(uname -r)/build` (`linux-headers-$(uname -r)`) |
 | Display | builds `st7789/project/riderpi`, installs `/usr/bin/st7789_server`; warns if `st7789_display.service` is enabled |
 | rc.local | installs `/etc/rc.local` and `rc-local.service` |
 | xgonav | runs `deploy/install.sh` |

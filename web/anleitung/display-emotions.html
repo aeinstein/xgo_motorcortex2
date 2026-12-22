@@ -1611,7 +1611,7 @@
 </tr>
 <tr>
 <td>Input</td>
-<td>FIFO <code>/tmp/lcd0</code>, raw RGB565, 153 600 bytes per frame; FIFO <code>/tmp/lcd0.augen</code>, eye generator commands (<a href="#eye-generator-in-the-display-daemon">below</a>)</td>
+<td>FIFO <code>/tmp/lcd0</code>, raw RGB565, 153 600 bytes per frame; <code>/proc/xgonav/augen</code>, eye generator commands (<a href="#eye-generator-in-the-display-daemon">below</a>)</td>
 </tr>
 <tr>
 <td>Start</td>
@@ -1677,7 +1677,7 @@
 <tbody>
 <tr>
 <td>Way</td>
-<td>one line <code>ausdruck NAME</code> (before it <code>farbe COLOUR 0.2</code>) to <code>/tmp/lcd0.augen</code>; only names in <code>/tmp/lcd0.augen.namen</code>; waits until the daemon clears <code>/tmp/lcd0.owner</code> (≤ 10 s)</td>
+<td>one line <code>ausdruck NAME</code> (before it <code>farbe COLOUR 0.2</code>) to <code>/proc/xgonav/augen</code> once the daemon reads (<code># leser 1</code>, waits ≤ 5 s); only names in <code>/tmp/lcd0.augen.namen</code>; waits until the daemon clears <code>/tmp/lcd0.owner</code> (≤ 10 s)</td>
 </tr>
 <tr>
 <td>No generator</td>
@@ -1827,7 +1827,7 @@ send text lines, nothing is pre-rendered for it. On the Rider since 2026-11-28, 
 </tr>
 <tr>
 <td>Input</td>
-<td>FIFO <code>/tmp/lcd0.augen</code> (created by the daemon, root:video 0660), one command per line (&lt; 128 bytes, atomic)</td>
+<td><code>/proc/xgonav/augen</code> (kernel module <code>xgonav-proc</code>, <a href="driver.html#xgonav-proc-procxgonav">driver.md</a>), one command per line (&lt; 128 bytes, ≤ 1024 per write, all or nothing). Reading it shows the current state. The daemon reads <code>/proc/xgonav/augen_strom</code> and gets the stored state first, also after its own restart. FIFO <code>/tmp/lcd0.augen</code> until 2026-12-22</td>
 </tr>
 <tr>
 <td>Names</td>
@@ -1859,7 +1859,7 @@ send text lines, nothing is pre-rendered for it. On the Rider since 2026-11-28, 
 </tr>
 <tr>
 <td>Off</td>
-<td><code>[emotion] augen_fifo = ""</code>: no eyes, no emotions. Without a daemon with generator the display shows no eyes (no fallback since 2026-11-28)</td>
+<td><code>[emotion] augen = ""</code>: no eyes, no emotions. Without the module or the daemon the display shows no eyes (no fallback since 2026-11-28)</td>
 </tr>
 </tbody>
 </table>

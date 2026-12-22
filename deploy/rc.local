@@ -4,6 +4,8 @@
 
 stty -F /dev/ttyAMA0 115200 cs8 -cstopb -parenb -brkint -imaxbel -opost -onlcr -isig -icanon -iexten -echo -echoe -echok -echoctl -echoke -ixon -ixoff -icrnl -inlcr -igncr -istrip min 0 time 1
 modprobe xgo-drv
+# /proc/xgonav (Augen); ohne das Modul fährt er auch, nur das Display zeigt keine Augen
+modprobe xgonav-proc || true
 # LED-Helligkeit aus dem Web (Firmware-Patch 06-leds vergisst sie beim ESP-Neustart), sonst 51 = 20 %.
 # xgonav setzt sie beim Start noch einmal (nach dem kurzen Blitz).
 LED=$(cat /var/lib/xgonav/led_brightness 2>/dev/null || echo 51)
@@ -16,8 +18,8 @@ chgrp video /tmp/lcd0
 chmod g+w /tmp/lcd0
 # Besitzer-Datei der Emotions-Player (tools/emotion.sh): root-eigen wegen fs.protected_regular
 install -m 0664 -g video /dev/null /tmp/lcd0.owner
-# Hochgefahren: Emotion "aufwachen" (Augen gehen auf) über den Augengenerator des Daemons (FIFO /tmp/lcd0.augen,
-# legt er selbst an; emotion.sh wartet bis 5 s darauf)
+# Hochgefahren: Emotion "aufwachen" (Augen gehen auf) über den Augengenerator des Daemons (/proc/xgonav/augen;
+# emotion.sh wartet bis 5 s, bis der Daemon liest)
 [ -x /opt/xgonav/tools/emotion.sh ] && /opt/xgonav/tools/emotion.sh play aufwachen >/dev/null 2>&1 &
 
 exit 0

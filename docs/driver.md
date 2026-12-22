@@ -140,3 +140,23 @@ Always checked (`PIOFFTEST`): 233 is the first action, 235 the last write while 
 Compiles the real `xgo-serial.c` and IMU code against `kshim.h`, runs it against `esp32_emu.py`. Without `--wheels --combo` the emulator has no 0x0d and the driver does not poll IMU/wheels (stream only).
 Result (polling 0x0d): 49 Hz at target 50, pitch error 0.06° median, parser recovers from drops, noise bytes, bad checksums.
 Stream (emulator with its own ESP clock, 40 ppm, 0–8 ms send delay): 100 Hz without gaps, timestamp error −0.25 ms median (polling 0x0d: −1.3 ms), 0 unsolicited; with `--faults` gaps counted, polling only for the other registers; `--stream-off` falls back to polling.
+
+## `xgonav-proc`: `/proc/xgonav`
+
+Separate module (`kernel_module/xgonav-proc/`), independent of `xgo-drv`: no hardware, no computing, only passes data between xgonav, services and web UI. One source file per topic. Installed on the Rider 2026-12-22 (kernel 6.6.74), checked lying: expression from the web user, daemon restart keeps the state, reload while the daemon runs. Not yet seen after a reboot of the Pi.
+
+```
+make -C kernel_module/xgonav-proc && sudo make -C kernel_module/xgonav-proc install && sudo modprobe xgonav-proc
+cat /proc/xgonav/augen; echo "ausdruck like" > /proc/xgonav/augen
+```
+
+| File | Mode | Content |
+|---|---|---|
+| `augen` | rw 0666 | write: eye commands ([display-emotions.md](display-emotions.md#eye-generator-in-the-display-daemon)); a line ≥ 128 bytes, control or non-ASCII characters or > 1024 bytes → `EINVAL`, nothing taken. Read: `# leser 0\|1 verworfen N`, then the stored state as command lines |
+| `augen_strom` | r 0400 | display daemon only, one reader (`EBUSY`): blocking byte stream, first the state, then every command |
+
+- State (last line per command kept): `an`/`aus`, `farbe`, `rate`, `atmen`, `lid`, `nah`, `gross`, `blick`, `akku`, `brille`; `aus` drops `blick`, `nah`, `lid`, `gross`. A new state command belongs in `augen_halt_name` (`augen-zustand.h`), others need no module change.
+- Everything else is an event: dropped and counted (`verworfen`) without a reader.
+- Ring 4096 bytes; on overflow it restarts with the full state, only events get lost.
+- Loaded by `rc.local` before the display daemon. Reload works live: the daemon reopens within 2 s, xgonav on its next change.
+- `augen-zustand.h` has no kernel calls; `tests/test_xgonav_proc.py` tests it in userspace (Linux, gcc).

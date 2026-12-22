@@ -486,9 +486,9 @@ class EmotionCfg:
     """Automatische Emotionen (xgonav/emotion.py); nur mit --robot proc."""
     enabled: bool = True
     fifo: str = "/tmp/lcd0"         # nur $FIFO.owner: läuft gerade ein Ausdruck (Daemon, tools/emotion.sh)?
-    # Augengenerator im Display-Daemon (xgonav/augen.py): Emotionen und Augen des Modus pet als Befehle; "" = keine
-    # Augen. Ohne Daemon mit Generator bleibt das Display leer (keine vorgerenderten Bilder mehr seit 2026-11-28).
-    augen_fifo: str = "/tmp/lcd0.augen"
+    # Augengenerator im Display-Daemon (xgonav/augen.py): Emotionen und Augen des Modus pet als Befehle über das
+    # Kernelmodul xgonav-proc; "" = keine Augen. Ohne Modul oder Daemon zeigt das Display keine Augen.
+    augen: str = "/proc/xgonav/augen"
     gap_s: float = 5.0              # surprised erst, wenn so lange keine Person zu sehen war
     lost_s: float = 2.0             # so lange keine Person: doubt (follow), sonst embarrassed
     battery_low: int = 20           # % (Treiber schaltet bei 8 % ab); darunter shy
@@ -1592,7 +1592,8 @@ ENTFERNT.update({f"robot.{k}": "seit 2026-11-25: Tempo regelt und rampt die Firm
 ENTFERNT.update({"pet.greet_repeat_s": "seit 2026-11-28 drei Stufen nach der Abwesenheit: [pet] greet_kurz_s, "
                                        "greet_voll_s, greet_ausbruch_s (Gedächtnis)"})
 ENTFERNT.update({"emotion.dir": "seit 2026-11-28 nur noch der Augengenerator im Display-Daemon, keine Bilder",
-                 "pet.gaze_dir": "seit 2026-11-28 zeichnet der Augengenerator im Display-Daemon die Augen, kein Atlas"})
+                 "pet.gaze_dir": "seit 2026-11-28 zeichnet der Augengenerator im Display-Daemon die Augen, kein Atlas",
+                 "emotion.augen_fifo": "seit 2026-12-22 [emotion] augen = /proc/xgonav/augen (Kernelmodul xgonav-proc)"})
 ENTFERNT.update({k: "seit 2026-12-01: Kurs = entfaltete Gier ohne Faktoren (Nutzer: Gier ist genau)"
                  for k in ("imu.yaw_scale_left", "imu.yaw_scale_right")})
 UMBENANNT = {"freespace.shadow_net": "freespace.net"}

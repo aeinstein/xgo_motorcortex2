@@ -53,7 +53,7 @@ als_nutzer() { sudo -u "$USER_NAME" "$@"; }
 
 # ---------------------------------------------------------------- Treiber
 if [ "$DO_DRIVER" = 1 ]; then
-    schritt "Treiber xgo-drv bauen und installieren"
+    schritt "Treiber xgo-drv und xgonav-proc bauen und installieren"
     if [ ! -d "/lib/modules/$(uname -r)/build" ]; then
         echo "Kernel-Header für $(uname -r) fehlen (/lib/modules/$(uname -r)/build)." >&2
         echo "Auf Bookworm z. B.: sudo apt-get install linux-headers-$(uname -r) – oder mit --no-driver überspringen." >&2
@@ -61,7 +61,7 @@ if [ "$DO_DRIVER" = 1 ]; then
     fi
     als_nutzer make -C kernel_module
     make -C kernel_module install
-    echo "  Hinweis: läuft bereits ein xgo-drv, gilt der neue Treiber erst nach dem Neustart."
+    echo "  Hinweis: laufen die Module schon, gelten die neuen erst nach dem Neustart."
 fi
 
 # ---------------------------------------------------------------- Display

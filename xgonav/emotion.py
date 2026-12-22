@@ -174,7 +174,7 @@ class Emotions:
                                       self.sound if self.sound_enabled else None)
         self.dudler = Dudler(cfg.dudeln_start_s, cfg.dudeln_s)
         if cfg.enabled and not self.enabled:
-            log.info("Emotionen aus (kein Augengenerator, [emotion] augen_fifo)")
+            log.info("Emotionen aus (kein Augengenerator, [emotion] augen)")
         if cfg.sound and not self.sound_enabled:
             log.info("Geräusche aus (aplay oder %s fehlt)", " / ".join(self.sounds.values()))
 

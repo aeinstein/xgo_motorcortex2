@@ -30,6 +30,7 @@ define('PROC', getenv('XGO_PROC') ?: '/proc/XGORider');
 define('CONF', getenv('XGO_MCP_CONF') ?: '/etc/xgonav/mcp.json');
 define('SCHNELL', (float)(getenv('XGO_MCP_SCHNELL') ?: 1.0));   // Tests: Wartezeiten teilen
 const EMOTION = '/opt/xgonav/tools/emotion.sh';         // schickt "ausdruck NAME" an den Augengenerator
+const AUGEN = '/proc/xgonav/augen';                     // Befehle an den Augengenerator (Kernelmodul xgonav-proc)
 const AUGEN_NAMEN = '/tmp/lcd0.augen.namen';            // Ausdrücke, die der Display-Daemon kennt
 const SPERRE = '/tmp/xgonav-mcp.lock';                  // eine Bewegung zur Zeit
 const PROTOKOLLE = ['2025-06-18', '2025-03-26', '2024-11-05'];
@@ -621,8 +622,8 @@ function w_emotion(array $a): array
     if (!preg_match('/^[A-Za-z]+$/', $name) || !in_array($name, $namen, true)) {
         throw new Fehler('Emotion unbekannt. Vorhanden: ' . implode(', ', $namen));
     }
-    if (!is_writable('/tmp/lcd0.augen')) {
-        throw new Fehler('Augengenerator nicht beschreibbar.');
+    if (!is_writable(AUGEN)) {
+        throw new Fehler('/proc/xgonav/augen fehlt (Kernelmodul xgonav-proc geladen?).');
     }
     exec('pkill -u www-data -f "[e]motion.sh play" 2>/dev/null');
     exec(sprintf('%s play %s > /dev/null 2>&1 &', escapeshellarg(EMOTION), escapeshellarg($name)));

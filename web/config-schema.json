@@ -4214,10 +4214,10 @@
        "hilfe": "nur $FIFO.owner: läuft gerade ein Ausdruck (Daemon, tools/emotion.sh)?"
       },
       {
-       "key": "augen_fifo",
+       "key": "augen",
        "typ": "str",
-       "default": "/tmp/lcd0.augen",
-       "hilfe": "Augengenerator im Display-Daemon (xgonav/augen.py): Emotionen und Augen des Modus pet als Befehle; \"\" = keine Augen. Ohne Daemon mit Generator bleibt das Display leer (keine vorgerenderten Bilder mehr seit 2026-11-28)."
+       "default": "/proc/xgonav/augen",
+       "hilfe": "Augengenerator im Display-Daemon (xgonav/augen.py): Emotionen und Augen des Modus pet als Befehle über das Kernelmodul xgonav-proc; \"\" = keine Augen. Ohne Modul oder Daemon zeigt das Display keine Augen."
       },
       {
        "key": "gap_s",

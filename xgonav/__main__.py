@@ -89,10 +89,10 @@ def main(argv=None) -> int:
         app.uhr = lambda: (lambda lt: lt.tm_hour + lt.tm_min / 60.0)(time.localtime())
         app.wanduhr = time.time          # Gedächtnis von pet: Abwesenheit auch über Neustarts
     augen = None
-    if kind == "proc" and cfg.emotion.augen_fifo:
+    if kind == "proc" and cfg.emotion.augen:
         # Augengenerator im Display-Daemon: pet-Augen und Emotionen als Befehle statt Bilder
         from .augen import Augen
-        augen = Augen(cfg.emotion.augen_fifo)
+        augen = Augen(cfg.emotion.augen)
     if kind == "proc" and (cfg.output.lcd_fifo or cfg.emotion.fifo):
         # immer: WLAN-Einrichtung und pet-Augen gehen aufs Display; das Kamera-Overlay nur mit lcd_fifo
         from .lcd import LcdOut

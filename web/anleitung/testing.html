@@ -1592,6 +1592,11 @@
 <td>~6 s</td>
 </tr>
 <tr>
+<td><code>python -m pytest -q tests/test_xgonav_proc.py</code></td>
+<td>state and command stream of module <code>xgonav-proc</code> in userspace (<code>augen-zustand.h</code>); needs Linux with gcc (kimmy)</td>
+<td>~1 s</td>
+</tr>
+<tr>
 <td><code>driver-test/run.sh kernel_module 6 50 --wheels --combo --vel</code></td>
 <td>drive frame (firmware patch 08-velocity): <code>VELPARSE</code> = text ↔ bytes of <code>xgo-vel.h</code> (valid/invalid inputs, state text), <code>VELTEST</code> = limits + 3 frames reach the emulator byte for byte with checksum, state read back; needs Linux (kimmy)</td>
 <td>~6 s</td>
