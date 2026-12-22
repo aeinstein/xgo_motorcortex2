@@ -117,11 +117,21 @@ class FreeSpaceEstimator:
         self.H = int(round(full_size[1] * cfg.width / full_size[0]))
         self.scale = full_size[0] / cfg.width
         self._edges_x: dict[int, np.ndarray] = {}
+        self.rand_px = max(0, int(cfg.rand_rechts_px))   # rechter Bildrand ohne echten Inhalt (Vollbild-Pixel)
 
     def horizon(self, pitch_dev: float = 0.0) -> float:
         """Horizontzeile in Arbeitsauflösung, auf 20..80 % der Bildhöhe begrenzt."""
         hz_full = self.geo.horizon_row(pitch_dev) if self.geo else self.H * self.scale / 2
         return min(max(float(hz_full / self.scale), self.H * 0.2), self.H * 0.8)
+
+    def ohne_rand(self, rows: np.ndarray) -> np.ndarray:
+        """Netzzeilen, im rechten Rand NaN (unbekannt: weder Wand noch frei, keine Linie im Overlay). Ganze
+        Netzspalten: auch die angeschnittene stützt sich auf den Rand."""
+        rows = np.asarray(rows, np.float32)
+        if self.rand_px:
+            rows = rows.copy()
+            rows[max(0, int(len(rows) * (1.0 - self.rand_px / (self.W * self.scale)))):] = np.nan
+        return rows
 
     def from_net(self, rows: np.ndarray, pitch_dev: float = 0.0, roll_deg: float = 0.0) -> FreeSpace:
         """FreeSpace aus den Grenzzeilen des Netzes. roll_deg: Roll der Kamera zur Bildzeit."""
@@ -132,6 +142,7 @@ class FreeSpaceEstimator:
     def adopt_net(self, fs: FreeSpace, rows: np.ndarray, roll_deg: float = 0.0) -> None:
         """columns und sectors aus den Zeilen des Netzes (auch für Auswertungen auf Aufnahmen). roll_deg: Roll der
         Kamera zur Bildzeit (imu.imu_frame().roll_deg), die Grenze wird damit geradegedreht."""
+        rows = self.ohne_rand(rows)
         fs.columns = net_to_columns(rows, fs.horizon_row, self.H, self.W, self.scale)
         if roll_deg and self.geo is not None:
             fs.columns = roll_columns(fs.columns, fs.horizon_row, self.H, self.W, self.geo.cx / self.scale, roll_deg)
@@ -141,7 +152,7 @@ class FreeSpaceEstimator:
             ex = self._edges_x[n] = np.linspace(0, self.W, n + 1).astype(int)
         fs.sectors = [_p20(fs.columns[ex[i]:ex[i + 1]]) for i in range(n)]
         fs.known_from = None
-        fs.net_rows = np.asarray(rows, np.float32)
+        fs.net_rows = rows
         fs.src = "net"
 
 
@@ -247,8 +258,9 @@ class FreeSpaceWorker:
                 if not np.isfinite(rows).all():
                     raise ValueError("FloorNet liefert ungültige Zeilen")
                 roh = rows
+                rows = self.est.ohne_rand(rows)     # vor dem Glätten: sonst wandert der Rand beim Drehen ins Bild
                 if self.smooth is not None:
-                    rows = self.smooth.glaetten(roh, pose, pitch_dev, t, self.est.geo)
+                    rows = self.smooth.glaetten(rows, pose, pitch_dev, t, self.est.geo)
                 fs = self.est.from_net(rows, pitch_dev, roll_deg)
                 if self.smooth is not None:
                     fs.net_rows_raw = roh

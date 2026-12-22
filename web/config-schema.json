@@ -1153,6 +1153,12 @@
        "typ": "int",
        "default": 3,
        "hilfe": "Kante über die Zeit beruhigen (floornet.ZeilenGlaetter): die letzten net_smooth_n Ausgaben werden über Pose und Nicken auf das aktuelle Bild umgerechnet, je Spalte gilt der Median. 3: ein Ausreißer in einem einzelnen Bild verschwindet, ein neues Hindernis erscheint ein Netzbild (83 ms) später. 0 oder 1 = aus. Braucht die Kartenpose; ohne sie gilt die Ausgabe unverändert."
+      },
+      {
+       "key": "rand_rechts_px",
+       "typ": "int",
+       "default": 26,
+       "hilfe": "So viele Vollbildspalten am rechten Rand gelten als unbekannt (weder frei noch Wand): Der Einbau-Gier der Kamera ist aus dem Bild gedreht (camera.lens_yaw_deg), rechts fehlt dadurch echter Bildinhalt. 0 = aus."
       }
      ]
     },

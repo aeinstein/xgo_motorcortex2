@@ -233,3 +233,54 @@ def test_glaetter_setzt_bei_posensprung_luecke_und_fehlender_pose_zurueck():
     g = ZeilenGlaetter(1)                                                        # n = 1: aus
     g.glaetten(a, (0.0, 0.0, 0.0), 0.0, 0.0, geo)
     assert np.array_equal(g.glaetten(b, (0.0, 0.0, 0.0), 0.0, 0.083, geo), b)
+
+
+def test_rechter_bildrand_gilt_als_unbekannt():
+    """Die rechten 26 px haben keinen echten Bildinhalt (Einbau-Gier): NaN in Spalten und Netzlinie, Karten
+    bekommen dort weder Wand noch Freiraum; der äußere Sektor rechnet mit dem Rest."""
+    from xgonav.app import net_rows_jetzt
+    from xgonav.config import FreespaceCfg
+    from xgonav.geometry import CamGeometry
+    from xgonav.gridmap import GridMap
+    from xgonav.localmap import LocalMap
+    assert FreespaceCfg().rand_rechts_px == 26 and Config.neutral().freespace.rand_rechts_px == 0
+    cfg = Config.neutral()
+    geo = CamGeometry.from_cfg(cfg)
+    rows = np.full(NCOLS, 330.0, np.float32)
+    rows[76:] = 470.0                                   # Rand täuscht eine Wand direkt vor ihm vor
+    ohne = FreeSpaceEstimator(cfg.freespace, (640, 480), geo).from_net(rows)
+    cfg.freespace.rand_rechts_px = 26
+    mit = FreeSpaceEstimator(cfg.freespace, (640, 480), geo).from_net(rows, 0.0, 1.0)
+    assert np.isnan(mit.columns[152:]).all() and np.isfinite(mit.columns[:152]).all()      # ab 608 px: Netzspalte 76
+    assert np.isnan(mit.net_rows[76:]).all() and (mit.net_rows[:76] == 330.0).all() and rows[79] == 470.0
+    assert np.isfinite(mit.sectors).all() and np.isfinite(ohne.columns).all()
+    for fs, nah in ((ohne, True), (mit, False)):
+        gm, lm = GridMap(cfg.grid, geo, 160, 120), LocalMap(geo, 160, 120)
+        *_, dist, _, _, ok, hit = gm._rays(fs, 0.0)
+        assert bool((hit & (dist < 0.3)).any()) == nah
+        lm.add_freespace(fs, 0.0, 0.0)
+        assert bool(len(lm.pts) and (np.hypot(lm.pts[:, 0], lm.pts[:, 1]) < 0.3).any()) == nah
+    mit.odo = (0.0, 0.0, 0.0)                           # Overlay nach Nicken: Rand bleibt ohne Linie
+    neu = net_rows_jetzt(Snapshot(free=mit, pitch_dev=0.02, odo=(0.0, 0.0, 0.0), geo=geo))
+    assert np.isnan(neu[77:]).all() and np.isfinite(neu[:75]).all()
+
+
+def test_rand_wandert_beim_rechtsdrehen_nicht_durch_die_glaettung_ins_bild():
+    """Beim langsamen Rechtsdrehen wandert der Inhalt nach links: Randwerte früherer Bilder dürfen nicht über den Median der
+    letzten drei Bilder in gute Spalten kommen."""
+    class _Rand:
+        def run(self, bgr):
+            r = np.full(NCOLS, 330.0, np.float32)
+            r[76:] = 470.0
+            return r
+
+    def schlimmste(px):
+        est = _est(_geo())
+        est.rand_px = px
+        w = FreeSpaceWorker(est, _Rand(), net_smooth_n=3)
+        for k in range(4):
+            fs = w.compute((np.zeros((480, 640, 3), np.uint8), 0.0, (0.0, 0.0, -0.02 * k), 0.083 * k, 0.0, None))
+        assert not w.blind
+        return float(np.nanmax(fs.net_rows[:76]))
+
+    assert schlimmste(0) > 400.0 and schlimmste(26) < 350.0

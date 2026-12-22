@@ -351,6 +351,9 @@ class FreespaceCfg:
     # Bild verschwindet, ein neues Hindernis erscheint ein Netzbild (83 ms) später. 0 oder 1 = aus. Braucht die
     # Kartenpose; ohne sie gilt die Ausgabe unverändert.
     net_smooth_n: int = 3
+    # So viele Vollbildspalten am rechten Rand gelten als unbekannt (weder frei noch Wand): Der Einbau-Gier der Kamera
+    # ist aus dem Bild gedreht (camera.lens_yaw_deg), rechts fehlt dadurch echter Bildinhalt. 0 = aus.
+    rand_rechts_px: int = 26
 
 
 @dataclass
@@ -1584,6 +1587,7 @@ NEUTRAL = {"behavior.mode": "idle",
            "imu.time_offset_ms": None, "imu.pitch_ref_deg": 0.0, "imu.use_roll": False,
            "odom.scale_left": 1.0, "odom.scale_right": 1.0,
            "detector.max_hz": 0.0, "detector.classes": [], "gesicht.enabled": False, "freespace.threaded": False, "freespace.net": "",
+           "freespace.rand_rechts_px": 0,
            "output.lcd_fifo": "/tmp/lcd0", "pet.gedaechtnis": "",
            "cpu.main_cpus": [], "cpu.detector_cpus": [], "cpu.render_cpus": [], "cpu.freespace_cpus": []}
 

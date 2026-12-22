@@ -2633,6 +2633,12 @@
 <td></td>
 <td>boundary smoothed over time: the last n outputs are mapped onto the current frame (map pose, pitch) and the median per column counts; never averaged. <code>3</code> removes a spike seen in one frame, a new obstacle appears one network frame (83 ms) later. <code>0</code>/<code>1</code> = off; without a map pose the output passes unchanged</td>
 </tr>
+<tr>
+<td><code>rand_rechts_px</code></td>
+<td>26 (sim: 0)</td>
+<td></td>
+<td>full-frame columns at the right edge treated as unknown (neither free nor wall) in both maps, sectors, wall lines and overlay: the camera mounting yaw is rotated out of the image, no real content there. <code>0</code> = off</td>
+</tr>
 </tbody>
 </table>
 <h3 id="map-short-term-local-map"><code>[map]</code> (short-term local map)<a class="headerlink" href="#map-short-term-local-map" title="Permanent link">&para;</a></h3>
