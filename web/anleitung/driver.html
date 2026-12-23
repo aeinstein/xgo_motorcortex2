@@ -993,6 +993,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#xgo-leds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        xgo-leds
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#interface-for-the-modules-xgo-apih" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Interface for the modules (xgo-api.h)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#xgonav-proc-procxgonav" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1498,6 +1520,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#xgo-leds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        xgo-leds
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#interface-for-the-modules-xgo-apih" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Interface for the modules (xgo-api.h)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#xgonav-proc-procxgonav" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1553,7 +1597,7 @@
 </tbody>
 </table>
 <div class="highlight"><pre><span></span><code>make -C kernel_module &amp;&amp; sudo make -C kernel_module install
-sudo modprobe -r xgo-buttons xgo-drv; sudo modprobe xgo-buttons   # loads xgo-drv too
+sudo modprobe -r xgo-buttons xgo-leds xgo-drv; sudo modprobe -a xgo-buttons xgo-leds   # loads xgo-drv too
 cat /proc/XGORider/serial_stats; cat /proc/XGORider/imu
 </code></pre></div>
 <h2 id="patches">Patches<a class="headerlink" href="#patches" title="Permanent link">&para;</a></h2>
@@ -1739,7 +1783,7 @@ cat /proc/XGORider/serial_stats; cat /proc/XGORider/imu
 <tr>
 <td><code>leds/0</code>..<code>leds/3</code></td>
 <td>w</td>
-<td><code>#RRGGBB</code></td>
+<td><code>#RRGGBB</code>; own module <a href="#xgo-leds"><code>xgo-leds</code></a></td>
 <td>0x69..0x6c</td>
 </tr>
 <tr>
@@ -1817,7 +1861,7 @@ cat /proc/XGORider/serial_stats; cat /proc/XGORider/imu
 <tr>
 <td><code>led_effekt</code></td>
 <td>w</td>
-<td><code>effect r g b period repeats mask</code> (7 numbers 0..255; effect 0 off, 1 pulse, 2 glow, 3 chase, 4 flash; period in 10 ms; repeats 0 = until effect 0; mask bit0–3, 0 = all); contract in <code>ARBEITSPLAN.md</code></td>
+<td>module <code>xgo-leds</code>: <code>effect r g b period repeats mask</code> (7 numbers 0..255; effect 0 off, 1 pulse, 2 glow, 3 chase, 4 flash; period in 10 ms; repeats 0 = until effect 0; mask bit0–3, 0 = all); contract in <code>ARBEITSPLAN.md</code></td>
 <td>0x13</td>
 </tr>
 <tr>
@@ -1874,7 +1918,7 @@ cat /proc/XGORider/serial_stats; cat /proc/XGORider/imu
 <tr>
 <td><code>led_brightness</code></td>
 <td>−1 (never written)</td>
-<td>0..255: global LED multiplier n/256 of firmware patch 06-leds (reg 0x12; firmware default 32). Sent once on write; the firmware forgets it on an ESP restart, the file then still shows the last written value. Older firmware ignores it</td>
+<td>module <code>xgo-leds</code>; 0..255: global LED multiplier n/256 of firmware patch 06-leds (reg 0x12; firmware default 32). Sent once on write; the firmware forgets it on an ESP restart, the file then still shows the last written value. Older firmware ignores it</td>
 </tr>
 <tr>
 <td><code>ip_dev</code></td>
@@ -1998,6 +2042,62 @@ Stream (emulator with its own ESP clock, 40 ppm, 0–8 ms send delay): 100 Hz wi
 <tr>
 <td>Power off</td>
 <td>exactly A+B for <code>aus_ms</code> (module parameter, default 200, <code>/sys/module/xgo_buttons/parameters/aus_ms</code>)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="xgo-leds"><code>xgo-leds</code><a class="headerlink" href="#xgo-leds" title="Permanent link">&para;</a></h2>
+<p>Separate module (<code>kernel_module/xgo-leds/</code>) since 2026-12-23, before that part of <code>xgo-drv</code>. Installed on the Rider since 2026-12-23; checked lying: effect start, stop and repeats via the stream flag, brightness and colours accepted, invalid input rejected. LEDs not seen (after 254 amber hides the user colours), not yet loaded by a cold start.</p>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Entries</td>
+<td><code>/proc/XGORider/leds/0..3</code>, <code>led_effekt</code>, <code>settings/led_brightness</code>; same paths and formats as before</td>
+</tr>
+<tr>
+<td>Depends on</td>
+<td><code>xgo-drv</code>: directories and <code>xgo_write()</code></td>
+</tr>
+<tr>
+<td>Errors</td>
+<td>a write after the Pi started to power off returns <code>ESHUTDOWN</code> (before: silently dropped)</td>
+</tr>
+<tr>
+<td>Reload</td>
+<td><code>led_brightness</code> reads −1 again until the next write; the LEDs keep their state</td>
+</tr>
+<tr>
+<td>Without it</td>
+<td>xgonav drives as before, no LED effects or brightness</td>
+</tr>
+<tr>
+<td>Test</td>
+<td><code>tests/test_xgo_leds.py</code>: text → bytes (<code>leds-text.h</code>) in userspace (Linux, gcc)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="interface-for-the-modules-xgo-apih">Interface for the modules (<code>xgo-api.h</code>)<a class="headerlink" href="#interface-for-the-modules-xgo-apih" title="Permanent link">&para;</a></h2>
+<p><code>xgo-drv</code> is the core: serial link to the ESP32 and the directories. Topics move out one by one (buttons, LEDs so far); IMU/wheels, drive, power and the BLE tunnel are still inside.</p>
+<table>
+<thead>
+<tr>
+<th>Symbol</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>xgo_proc_dir</code>, <code>xgo_proc_settings</code></td>
+<td><code>/proc/XGORider</code>, <code>/proc/XGORider/settings</code></td>
+</tr>
+<tr>
+<td><code>xgo_write(reg, data, len)</code></td>
+<td>write an ESP32 register; may sleep, not acknowledged; 0 or negative error</td>
 </tr>
 </tbody>
 </table>

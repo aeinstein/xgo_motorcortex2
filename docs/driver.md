@@ -9,7 +9,7 @@
 
 ```
 make -C kernel_module && sudo make -C kernel_module install
-sudo modprobe -r xgo-buttons xgo-drv; sudo modprobe xgo-buttons   # loads xgo-drv too
+sudo modprobe -r xgo-buttons xgo-leds xgo-drv; sudo modprobe -a xgo-buttons xgo-leds   # loads xgo-drv too
 cat /proc/XGORider/serial_stats; cat /proc/XGORider/imu
 ```
 
@@ -64,7 +64,7 @@ cat /proc/XGORider/serial_stats; cat /proc/XGORider/imu
 | `roll` | rw | int −20..20 °, mapped linearly to 0..255; read: last written value, empty until first write | 0x36 |
 | `roll_balance` | w | 0/1 | 0x61 |
 | `action` | w | u8; R-1.1.6+patch: 1..6 actions, 233/234 Pi up / shutting down, 235 Pi off (sent by the driver, see below), 237 restart the ESP32 (firmware patch 05-actions, refused while balancing), 253 stand up from lying, 254 disarm/emergency stop, 255 arm, 0 = no action | 0x3e |
-| `leds/0`..`leds/3` | w | `#RRGGBB` | 0x69..0x6c |
+| `leds/0`..`leds/3` | w | `#RRGGBB`; own module [`xgo-leds`](#xgo-leds) | 0x69..0x6c |
 | `battery` | r | % | 0x01 |
 | `state` | r | firmware state: 1 = balancing, 254 = lying (set down by action 254, LEDs orange), 0 = fallen (tilt, LEDs red; with firmware patch 05-actions stays until a command, also upright), 253 = ready (disarmed, starts when upright), 250 = low battery, 251 = actuator fault, 252 = other fault; names in `robot.FW_ZUSTAND` | |
 | `yaw` | r | integer degrees, only updated while balancing; from the stream, without stream from register 0x68 every `sleep_ms_on_loop` | |
@@ -77,7 +77,7 @@ cat /proc/XGORider/serial_stats; cat /proc/XGORider/imu
 | `koerper` | r | `seq t_ns knock_n knock_strength lift flags peak` of the newest stream sample (33 B frames, caps bit6; since 2026-12-03, driver deployed, firmware 9b15400a flashed): knock counter, strength of the last knock (0.01 g), lift guard (bit7 active, bit0–6 trips mod 128), flags (bit0 knock detector armed, bit1 LED effect running), peak of \| \|a\| − rest mean \| since the previous frame (0.01 g). Empty with older firmware or a stopped stream | 0x11 |
 | `koerper_log` | r | last 256 such samples, oldest first (2.5 s at 100 Hz; recording for the knock thresholds) | 0x11 |
 | `akku` | r | `mV adc_raw percent valid`, read from the ESP32 on every read (caps bit7); empty with older firmware | 0x1d |
-| `led_effekt` | w | `effect r g b period repeats mask` (7 numbers 0..255; effect 0 off, 1 pulse, 2 glow, 3 chase, 4 flash; period in 10 ms; repeats 0 = until effect 0; mask bit0–3, 0 = all); contract in `ARBEITSPLAN.md` | 0x13 |
+| `led_effekt` | w | module `xgo-leds`: `effect r g b period repeats mask` (7 numbers 0..255; effect 0 off, 1 pulse, 2 glow, 3 chase, 4 flash; period in 10 ms; repeats 0 = until effect 0; mask bit0–3, 0 = all); contract in `ARBEITSPLAN.md` | 0x13 |
 | `serial_stats` | r | `frames bad timeouts unsolicited imu_seq imu_hz imu_block wheels wheel_seq stream stream_gaps stream_hz stream_active stream_offset_us tunnel_rx tunnel_drop tunnel_tx pi_ip` (one per line) | |
 | `raw_reg` | rw, root | write `"0x0b 16"` (addr, len), read `"0x0b 16: 00 11 .."`; read-only diagnostics | any |
 | `lift` | r | lift-guard log of firmware patch 03-diagnostics, read from the ESP32 on every open, format as `raw_reg` (`"0x19 32: .."`, layout `firmware/README.md`); old firmware: `Fehler <n>`. xgonav reads it once after a fall (`robot.lift_text`) | 0x19 |
@@ -90,7 +90,7 @@ cat /proc/XGORider/serial_stats; cat /proc/XGORider/imu
 | `motion_timeout_ms` | 0 (off) | 0..60000; no `speed_x`/`speed_z` write for this long → stop |
 | `imu_hz` | 50 | 0..200, 0 = off; polling rate of 0x0d, used only without stream |
 | `imu_stream_hz` | 0 | 0..250; > 0 = firmware stream (02-pi-interface), polling only as fallback |
-| `led_brightness` | −1 (never written) | 0..255: global LED multiplier n/256 of firmware patch 06-leds (reg 0x12; firmware default 32). Sent once on write; the firmware forgets it on an ESP restart, the file then still shows the last written value. Older firmware ignores it |
+| `led_brightness` | −1 (never written) | module `xgo-leds`; 0..255: global LED multiplier n/256 of firmware patch 06-leds (reg 0x12; firmware default 32). Sent once on write; the firmware forgets it on an ESP restart, the file then still shows the last written value. Older firmware ignores it |
 | `ip_dev` | `wlan0` | network interface (name ≤ 8 characters) whose first IPv4 the driver reports to the ESP32 for BLE (firmware patch 01-ble, reg 0x18): on change and every 3 s from the main loop; `0.0.0.0` without address. Older firmware ignores it |
 | `low_batt_level` | 8 | 0..100 % |
 | `shutdown_on_low_batt` | 1 | battery < level → `orderly_poweroff` |
@@ -152,6 +152,28 @@ Separate module (`kernel_module/xgo-buttons/`) since 2026-12-23, before that par
 | GPIO | chip `pinctrl-bcm2711`, lines 17, 22, 23, 24, active low, claimed by the module |
 | Read | interrupt on both edges, 20 ms debounce; nothing runs without a press, also fast in sleep mode (before: 1 s) |
 | Power off | exactly A+B for `aus_ms` (module parameter, default 200, `/sys/module/xgo_buttons/parameters/aus_ms`) |
+
+## `xgo-leds`
+
+Separate module (`kernel_module/xgo-leds/`) since 2026-12-23, before that part of `xgo-drv`. Installed on the Rider since 2026-12-23; checked lying: effect start, stop and repeats via the stream flag, brightness and colours accepted, invalid input rejected. LEDs not seen (after 254 amber hides the user colours), not yet loaded by a cold start.
+
+| Item | Value |
+|---|---|
+| Entries | `/proc/XGORider/leds/0..3`, `led_effekt`, `settings/led_brightness`; same paths and formats as before |
+| Depends on | `xgo-drv`: directories and `xgo_write()` |
+| Errors | a write after the Pi started to power off returns `ESHUTDOWN` (before: silently dropped) |
+| Reload | `led_brightness` reads −1 again until the next write; the LEDs keep their state |
+| Without it | xgonav drives as before, no LED effects or brightness |
+| Test | `tests/test_xgo_leds.py`: text → bytes (`leds-text.h`) in userspace (Linux, gcc) |
+
+## Interface for the modules (`xgo-api.h`)
+
+`xgo-drv` is the core: serial link to the ESP32 and the directories. Topics move out one by one (buttons, LEDs so far); IMU/wheels, drive, power and the BLE tunnel are still inside.
+
+| Symbol | Meaning |
+|---|---|
+| `xgo_proc_dir`, `xgo_proc_settings` | `/proc/XGORider`, `/proc/XGORider/settings` |
+| `xgo_write(reg, data, len)` | write an ESP32 register; may sleep, not acknowledged; 0 or negative error |
 
 ## `xgonav-proc`: `/proc/xgonav`
 

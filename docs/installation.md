@@ -10,7 +10,7 @@ sudo ./deploy/install-all.sh [--no-driver] [--no-display] [--no-web]
 
 | Step | Action |
 |---|---|
-| Driver | builds `kernel_module/` as the calling user, installs `xgo-drv`, `xgo-buttons` and `xgonav-proc`; needs `/lib/modules/$(uname -r)/build` (`linux-headers-$(uname -r)`) |
+| Driver | builds `kernel_module/` as the calling user, installs `xgo-drv`, `xgo-buttons`, `xgo-leds` and `xgonav-proc`; needs `/lib/modules/$(uname -r)/build` (`linux-headers-$(uname -r)`) |
 | Display | builds `st7789/project/riderpi`, installs `/usr/bin/st7789_server`; warns if `st7789_display.service` is enabled |
 | rc.local | installs `/etc/rc.local` and `rc-local.service` |
 | xgonav | runs `deploy/install.sh` |
@@ -76,7 +76,7 @@ sudo cp deploy/xgonav-sprech.service /etc/systemd/system/ && sudo systemctl daem
 
 Reload driver without reboot (set UART flags first, see [driver.md](driver.md)):
 ```
-sudo modprobe -r xgo-buttons xgo-drv; sudo modprobe xgo-buttons
+sudo modprobe -r xgo-buttons xgo-leds xgo-drv; sudo modprobe -a xgo-buttons xgo-leds
 cat /proc/XGORider/serial_stats
 ```
 

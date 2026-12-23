@@ -10,6 +10,12 @@ static void arm_motion_watchdog(void);
 
 union B2I16 conv;
 
+// für die eigenen Module (xgo-api.h)
+int xgo_write(u8 reg, const void *daten, size_t len) {
+	return write_frame(reg, daten, len, Q_WRITE);
+}
+EXPORT_SYMBOL_GPL(xgo_write);
+
 // Erste IPv4 der Schnittstelle XGO_IP_DEV, 0 wenn sie fehlt, nicht läuft oder keine Adresse hat.
 static u32 pi_ip_read(void) {
 	struct net_device *dev;

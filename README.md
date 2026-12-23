@@ -101,7 +101,7 @@ Only the newest frame counts (no queues); the control step runs at `control_hz`.
 | Path | Content |
 |---|---|
 | `xgonav/` | Navigation pipeline (Python 3.11+, OpenCV, numpy, ncnn/onnxruntime); `native/` = C++ core |
-| `kernel_module/`, `constants.h` | Kernel module `xgo-drv`, `/proc/XGORider/*`; `kernel_module/xgo-buttons/`: buttons; `kernel_module/xgonav-proc/`: separate module, `/proc/xgonav/*` |
+| `kernel_module/`, `constants.h` | Kernel module `xgo-drv`, `/proc/XGORider/*`; `kernel_module/xgo-buttons/`: buttons; `kernel_module/xgo-leds/`: LEDs; `kernel_module/xgonav-proc/`: separate module, `/proc/xgonav/*` |
 | `firmware/` | ESP32 firmware: reference (xgorider2_rl) + patches, built by `firmware/build.sh` |
 | `st7789/` | Display daemon `st7789_server` (FIFO `/tmp/lcd0`, RGB565 320×240), based on libdriver/st7789 |
 | `web/` | Web UI (PHP behind nginx), MCP server, HTML manual (`web/anleitung/`) |

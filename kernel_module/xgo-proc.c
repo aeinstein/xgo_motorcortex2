@@ -197,28 +197,6 @@ static int akku_show(struct seq_file *m, void *v) {
 }
 static int akku_open(struct inode *inode, struct file *file) { return single_open(file, akku_show, NULL); }
 
-// /proc/XGORider/led_effekt schreiben: "effekt r g b periode wdh maske" (7 Zahlen 0..255, Register 0x13, caps bit7;
-// Bedeutung in ARBEITSPLAN.md). Weniger oder mehr Felder: -EINVAL. Alte Firmware ignoriert das Register.
-static ssize_t led_effekt_write(struct file *file, const char __user *user_buf, size_t count, loff_t *ppos) {
-	char buf[48], *p, *t;
-	char d[XGO_LED_EFFEKT_LEN];
-	int n = 0;
-	u8 v;
-
-	if (count == 0 || count >= sizeof(buf)) return -EINVAL;
-	if (copy_from_user(buf, user_buf, count)) return -EFAULT;
-	buf[count] = '\0';
-	p = strim(buf);
-	while ((t = strsep(&p, " \t")) != NULL) {
-		if (!*t) continue;
-		if (n >= XGO_LED_EFFEKT_LEN || kstrtou8(t, 0, &v)) return -EINVAL;
-		d[n++] = (char)v;
-	}
-	if (n != XGO_LED_EFFEKT_LEN) return -EINVAL;
-	write_serial_data(XGO_LED_EFFEKT, d, XGO_LED_EFFEKT_LEN);
-	return count;
-}
-
 static int body_height_open(struct inode *inode, struct file *file) { return single_open(file, body_height_show, NULL); }
 
 /*
@@ -367,9 +345,6 @@ static const struct proc_ops koerper_log_ops = {
 static const struct proc_ops akku_ops = {
 	.proc_open = akku_open, .proc_read = seq_read, .proc_lseek = seq_lseek, .proc_release = single_release,
 };
-static const struct proc_ops led_effekt_ops = {
-	.proc_write = led_effekt_write,
-};
 static const struct proc_ops wheels_log_ops = {
 	.proc_open = wheels_log_open, .proc_read = seq_read, .proc_lseek = seq_lseek, .proc_release = single_release,
 };
@@ -481,9 +456,6 @@ static ssize_t settings_read(struct file *file, char __user *user_buf, size_t co
 
     } else if (strcmp(setting_name, "imu_stream_hz") == 0) {
     	len = snprintf(buffer, sizeof(buffer), "%u\n", XGO_IMU_STREAM_HZ);
-
-    } else if (strcmp(setting_name, "led_brightness") == 0) {
-    	len = snprintf(buffer, sizeof(buffer), "%d\n", XGO_LED_BRIGHTNESS_SET);
 
     } else if (strcmp(setting_name, "ip_dev") == 0) {
     	len = scnprintf(buffer, sizeof(buffer), "%s\n", XGO_IP_DEV);
@@ -645,16 +617,6 @@ static ssize_t settings_write(struct file *file, const char __user *user_buf, si
     	WRITE_ONCE(XGO_IMU_STREAM_HZ, v);
     	pr_info("XGORider: IMU-Strom %u Hz\n", v);
 
-    } else if (strcmp(setting_name, "led_brightness") == 0) {
-    	// Firmware-Patch 06-leds: Multiplikator n/256 für alle LEDs; die Firmware merkt ihn sich nicht über einen Neustart
-    	unsigned int v;
-    	unsigned char b;
-    	if (kstrtouint(strim(buffer), 10, &v) || v > 255) return -EINVAL;
-    	b = v;
-    	write_serial_data(XGO_LED_BRIGHTNESS, &b, 1);
-    	XGO_LED_BRIGHTNESS_SET = v;
-    	pr_info("XGORider: LED-Helligkeit %u/256\n", v);
-
     } else if (strcmp(setting_name, "ip_dev") == 0) {
     	// Schnittstelle, deren IPv4 der ESP32 über BLE zeigt (Firmware-Patch 01-ble); Name höchstens 8 Zeichen
     	char *name = strim(buffer);
@@ -668,75 +630,6 @@ static ssize_t settings_write(struct file *file, const char __user *user_buf, si
 
     if(verbose & VERBOSE_PROC) pr_info("Setting '%s' wurde auf '%s' aktualisiert\n", setting_name, buffer);
 
-    return count;
-}
-
-static ssize_t leds_write(struct file *file, const char __user *user_buf, size_t count, loff_t *ppos) {
-  	if(verbose & VERBOSE_PROC) pr_info("led write %s", user_buf);
-    char buffer[9];  // "#RRGGBB\n" + Null-Terminierung (vorher 8 -> buffer[8] out of bounds)
-    uint8_t red, green, blue;
-
-    // Prüfen, ob die Eingabegröße korrekt ist
-    if (count < 7 || count > 8) {  // Erwartet "#RRGGBB" oder "#RRGGBB\n"
-        return -EINVAL;           // Ungültige Eingabe
-    }
-
-    // Kopiere Daten aus dem Userspace in den Kernel-Puffer
-    if (copy_from_user(buffer, user_buf, count)) {
-        return -EFAULT;           // Fehler beim Kopieren der Daten
-    }
-
-    // Null-terminiere den String für Sicherheit
-    buffer[count] = '\0';
-
-    // Überprüfen, ob der String das erwartete Format enthält (beginnend mit '#' und gültigen hexadezimalen Zeichen)
-    if (buffer[0] != '#' ||
-        !isxdigit(buffer[1]) || !isxdigit(buffer[2]) ||
-        !isxdigit(buffer[3]) || !isxdigit(buffer[4]) ||
-        !isxdigit(buffer[5]) || !isxdigit(buffer[6])) {
-        return -EINVAL;           // Ungültiges Format
-    }
-
-    // Konvertiere den Hex-String in RGB-Werte
-    if (sscanf(buffer + 1, "%2hhx%2hhx%2hhx", &red, &green, &blue) != 3) {
-        return -EINVAL;           // Fehler bei der Konvertierung
-    }
-
-    // Debug-Log zur Überprüfung der extrahierten RGB-Daten
-    if(verbose & VERBOSE_PROC) pr_info("LED %s - RGB Werte: R=%u, G=%u, B=%u\n", file->f_path.dentry->d_name.name, red, green, blue);
-
-    // Hier können Sie die RGB-Werte auf die spezifische LED-Ansteuerung anwenden.
-    // Beispiel: LEDs aktualisieren (in Abhängigkeit vom Dateinamen)
-    if (strcmp(file->f_path.dentry->d_name.name, "0") == 0) {
-        leds[0][0] = red;   // Setze den LED 1 Rotwert
-        leds[0][1] = green;
-        leds[0][2] = blue;
-        write_serial_data(XGO_LED1, leds[0], 3);
-
-    } else if (strcmp(file->f_path.dentry->d_name.name, "1") == 0) {
-        leds[1][0] = red;
-        leds[1][1] = green;
-        leds[1][2] = blue;
-        write_serial_data(XGO_LED2, leds[1], 3);
-
-    } else if (strcmp(file->f_path.dentry->d_name.name, "2") == 0) {
-        leds[2][0] = red;
-        leds[2][1] = green;
-        leds[2][2] = blue;
-        write_serial_data(XGO_LED3, leds[2], 3);
-
-    } else if (strcmp(file->f_path.dentry->d_name.name, "3") == 0) {
-        leds[3][0] = red;
-        leds[3][1] = green;
-        leds[3][2] = blue;
-        write_serial_data(XGO_LED4, leds[3], 3);
-
-    } else {
-        return -EINVAL;  // Dateiname entspricht keiner bekannten LED
-    }
-
-
-    // Gib die Anzahl der verarbeiteten Bytes zurück
     return count;
 }
 
@@ -766,17 +659,14 @@ static ssize_t action_write(struct file *file, const char __user *user_buf, size
 }
 
 
-static const struct proc_ops led_ops = {
-	.proc_write = leds_write,
-};
-
 static const struct proc_ops action_ops = {
 	.proc_write = action_write,
 };
 
 // für die eigenen Module (xgo-api.h)
-struct proc_dir_entry *xgo_proc_dir;
+struct proc_dir_entry *xgo_proc_dir, *xgo_proc_settings;
 EXPORT_SYMBOL_GPL(xgo_proc_dir);
+EXPORT_SYMBOL_GPL(xgo_proc_settings);
 
 static int createFilesystem(){
 	proc_imu = proc_mkdir(PROC_DIR, NULL);
@@ -797,7 +687,6 @@ static int createFilesystem(){
 	proc_create("motion_timeout_ms", 0666, proc_settings, &settings_ops);
 	proc_create("imu_hz", 0666, proc_settings, &settings_ops);
 	proc_create("imu_stream_hz", 0666, proc_settings, &settings_ops);
-	proc_create("led_brightness", 0666, proc_settings, &settings_ops);
 	proc_create("ip_dev", 0666, proc_settings, &settings_ops);
 
 
@@ -824,19 +713,11 @@ static int createFilesystem(){
 	proc_create("koerper", 0444, proc_imu, &koerper_ops);
 	proc_create("koerper_log", 0444, proc_imu, &koerper_log_ops);
 	proc_create("akku", 0444, proc_imu, &akku_ops);
-	proc_create("led_effekt", 0222, proc_imu, &led_effekt_ops);
 
 	if (!proc_yaw || !proc_state || !proc_battery) return -ENOMEM;
 
-
-    // /leds
-    proc_leds = proc_mkdir("leds", proc_imu);
-	proc_led1 = proc_create("0", 0666, proc_leds, &led_ops);
-	proc_led2 = proc_create("1", 0666, proc_leds, &led_ops);
-	proc_led3 = proc_create("2", 0666, proc_leds, &led_ops);
-	proc_led4 = proc_create("3", 0666, proc_leds, &led_ops);
-
 	xgo_proc_dir = proc_imu;
+	xgo_proc_settings = proc_settings;
 	pr_info("XGORider: proc bindings created\n");
 	return 0;
 }
@@ -865,13 +746,6 @@ static void destroyFilesystem(){
 	remove_proc_entry("koerper", proc_imu);
 	remove_proc_entry("koerper_log", proc_imu);
 	remove_proc_entry("akku", proc_imu);
-	remove_proc_entry("led_effekt", proc_imu);
-
-	remove_proc_entry("0", proc_leds);
-	remove_proc_entry("1", proc_leds);
-	remove_proc_entry("2", proc_leds);
-	remove_proc_entry("3", proc_leds);
-	remove_proc_entry("leds", proc_imu);
 
     remove_proc_entry("verbose", proc_settings);
     remove_proc_entry("low_batt_level", proc_settings);
@@ -882,7 +756,6 @@ static void destroyFilesystem(){
     remove_proc_entry("motion_timeout_ms", proc_settings);
     remove_proc_entry("imu_hz", proc_settings);
     remove_proc_entry("imu_stream_hz", proc_settings);
-    remove_proc_entry("led_brightness", proc_settings);
     remove_proc_entry("ip_dev", proc_settings);
     remove_proc_entry("settings", proc_imu);
 
