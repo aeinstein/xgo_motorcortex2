@@ -155,7 +155,7 @@ Separate module (`kernel_module/xgo-buttons/`) since 2026-12-23, before that par
 
 ## `xgo-leds`
 
-Separate module (`kernel_module/xgo-leds/`) since 2026-12-23, before that part of `xgo-drv`. Installed on the Rider since 2026-12-23; checked lying: effect start, stop and repeats via the stream flag, brightness and colours accepted, invalid input rejected. LEDs not seen (after 254 amber hides the user colours), not yet loaded by a cold start.
+Separate module (`kernel_module/xgo-leds/`) since 2026-12-23, before that part of `xgo-drv`. Installed on the Rider since 2026-12-23; checked lying: effect start, stop and repeats via the stream flag, brightness and colours accepted, invalid input rejected. Colours and LED positions confirmed by the user while balancing, loaded by a cold start (lying after 254, amber hides the user colours).
 
 | Item | Value |
 |---|---|
