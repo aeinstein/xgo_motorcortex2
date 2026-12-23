@@ -9,7 +9,7 @@
 
 ```
 make -C kernel_module && sudo make -C kernel_module install
-sudo rmmod xgo-drv; sudo modprobe xgo-drv
+sudo modprobe -r xgo-buttons xgo-drv; sudo modprobe xgo-buttons   # loads xgo-drv too
 cat /proc/XGORider/serial_stats; cat /proc/XGORider/imu
 ```
 
@@ -68,7 +68,7 @@ cat /proc/XGORider/serial_stats; cat /proc/XGORider/imu
 | `battery` | r | % | 0x01 |
 | `state` | r | firmware state: 1 = balancing, 254 = lying (set down by action 254, LEDs orange), 0 = fallen (tilt, LEDs red; with firmware patch 05-actions stays until a command, also upright), 253 = ready (disarmed, starts when upright), 250 = low battery, 251 = actuator fault, 252 = other fault; names in `robot.FW_ZUSTAND` | |
 | `yaw` | r | integer degrees, only updated while balancing; from the stream, without stream from register 0x68 every `sleep_ms_on_loop` | |
-| `buttons` | r | bit mask, 1 = pressed: A = 1 (GPIO 17), B = 2 (22), C = 4 (23), D = 8 (24); polled every `sleep_ms_on_loop`. **A+B together = `orderly_poweroff`** (driver). C+D held 3 s = Wi-Fi setup ([wifi-setup.md](wifi-setup.md)). D short and alone = petting in mode `pet` (`[pet] kraul_taste`) | |
+| `buttons` | r | bit mask, 1 = pressed: A = 1 (GPIO 17), B = 2 (22), C = 4 (23), D = 8 (24); own module [`xgo-buttons`](#xgo-buttons), interrupt instead of polling. **A+B held 200 ms = `orderly_poweroff`**. C+D held 3 s = Wi-Fi setup ([wifi-setup.md](wifi-setup.md)). D short and alone = petting in mode `pet` (`[pet] kraul_taste`) | |
 | `imu` | r | `seq t_ns roll pitch yaw` (millidegrees), newest sample | |
 | `imu_log` | r | last 128 samples, oldest first | |
 | `wheels` | r | `seq t_ns ticks_left ticks_right fw_ms` (fw_ms only with 0x0d) | |
@@ -95,7 +95,7 @@ cat /proc/XGORider/serial_stats; cat /proc/XGORider/imu
 | `low_batt_level` | 8 | 0..100 % |
 | `shutdown_on_low_batt` | 1 | battery < level → `orderly_poweroff` |
 | `sleep_ms_on_loop` | 200 | main loop sleep (battery, state; yaw polling only without stream) |
-| `verbose` | 0 | bitmask: 1 serial, 2 gpio, 4 proc, 8 main |
+| `verbose` | 0 | bitmask: 1 serial, 4 proc, 8 main |
 | `calibration` | — | write 1 = start leg calibration (motors limp), 0 = **save** zero points to flash |
 | `pitch_calibration` | — | write 1: firmware balances in place, stores pitch trim (reg 0x09); Rider must balance |
 
@@ -141,9 +141,21 @@ Compiles the real `xgo-serial.c` and IMU code against `kshim.h`, runs it against
 Result (polling 0x0d): 49 Hz at target 50, pitch error 0.06° median, parser recovers from drops, noise bytes, bad checksums.
 Stream (emulator with its own ESP clock, 40 ppm, 0–8 ms send delay): 100 Hz without gaps, timestamp error −0.25 ms median (polling 0x0d: −1.3 ms), 0 unsolicited; with `--faults` gaps counted, polling only for the other registers; `--stream-off` falls back to polling.
 
+## `xgo-buttons`
+
+Separate module (`kernel_module/xgo-buttons/`) since 2026-12-23, before that part of `xgo-drv` (polled every `sleep_ms_on_loop`). Installed on the Rider 2026-12-23 (kernel 6.6.74), A, B, C, D pressed one by one: right bits, two interrupts per press; A+B shut the Pi down cleanly; loaded by `rc.local` after the restart.
+
+| Item | Value |
+|---|---|
+| Entry | `/proc/XGORider/buttons`, same path and format as before |
+| Depends on | `xgo-drv`, only for the directory (`kernel_module/xgo-api.h`); `modprobe xgo-buttons` loads both, `xgo-drv` alone cannot be unloaded while it is in use |
+| GPIO | chip `pinctrl-bcm2711`, lines 17, 22, 23, 24, active low, claimed by the module |
+| Read | interrupt on both edges, 20 ms debounce; nothing runs without a press, also fast in sleep mode (before: 1 s) |
+| Power off | exactly A+B for `aus_ms` (module parameter, default 200, `/sys/module/xgo_buttons/parameters/aus_ms`) |
+
 ## `xgonav-proc`: `/proc/xgonav`
 
-Separate module (`kernel_module/xgonav-proc/`), independent of `xgo-drv`: no hardware, no computing, only passes data between xgonav, services and web UI. One source file per topic. Installed on the Rider 2026-12-22 (kernel 6.6.74), checked lying: expression from the web user, daemon restart keeps the state, reload while the daemon runs. Not yet seen after a reboot of the Pi.
+Separate module (`kernel_module/xgonav-proc/`), independent of `xgo-drv`: no hardware, no computing, only passes data between xgonav, services and web UI. One source file per topic. Installed on the Rider 2026-12-22 (kernel 6.6.74), checked lying: expression from the web user, daemon restart keeps the state, reload while the daemon runs. Loaded by `rc.local` after a power cycle of the Pi 2026-12-23, daemon reading.
 
 ```
 make -C kernel_module/xgonav-proc && sudo make -C kernel_module/xgonav-proc install && sudo modprobe xgonav-proc

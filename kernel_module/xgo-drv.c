@@ -2,7 +2,6 @@
 // Created by aeinstein on 23.01.2025.
 //
 #include "xgo-drv.h"
-#include "xgo-gpio.h"
 
 static void arm_motion_watchdog(void);
 
@@ -48,7 +47,6 @@ static int loop(void *data) {
 	pr_info("XGORider: loop start");
 
 	while (!kthread_should_stop()) {
-	    gpioCheck();
 	    // Batterie ändert sich langsam: ~alle 2 s statt jede Runde
 	    if (n++ % 10 == 0) batteryCheck();
         checkState();
@@ -315,9 +313,6 @@ static int __init imu_proc_init(void) {
         goto err_serial;
     }
     pr_info("XGORider: firmware version: %.10s\n", fw);
-
-    ret = initGPIO();
-    if(ret) { ret = -EIO; goto err_serial; }
 
     imu_detect_combo();
 

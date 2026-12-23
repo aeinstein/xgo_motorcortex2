@@ -17,10 +17,6 @@ static const struct proc_ops battery_ops = {
 	.proc_read = battery_read,
 };
 
-static const struct proc_ops buttons_ops = {
-	.proc_read = buttons_read,
-};
-
 static const struct proc_ops settings_ops = {
 	.proc_read = settings_read,
     .proc_write = settings_write,
@@ -438,12 +434,6 @@ static const struct proc_ops ble_ops = {
 	.proc_read = ble_read, .proc_write = ble_write, .proc_poll = ble_poll,
 };
 
-static ssize_t buttons_read(struct file *file, char __user *user_buf, size_t count, loff_t *ppos) {
-	char decimal_buffer[3];
-	snprintf(decimal_buffer, sizeof(decimal_buffer), "%d", XGO_Buttons);
-	return simple_read_from_buffer(user_buf, count, ppos, decimal_buffer, strlen(decimal_buffer));
-}
-
 static ssize_t yaw_read(struct file *file, char __user *user_buf, size_t count, loff_t *ppos) {
 	char decimal_buffer[7];
 	snprintf(decimal_buffer, sizeof(decimal_buffer), "%d", current_yaw);
@@ -602,7 +592,7 @@ static ssize_t settings_write(struct file *file, const char __user *user_buf, si
     if (strcmp(setting_name, "verbose") == 0) {
         int v;
         if (kstrtoint(strim(buffer), 0, &v)) return -EINVAL;
-        verbose = v;  // Bitmaske, siehe README (1 serial, 2 gpio, 4 proc, 8 main)
+        verbose = v;  // Bitmaske, siehe README (1 serial, 4 proc, 8 main)
         pr_info("XGORider: verbose = 0x%x", verbose);
 
     } else if (strcmp(setting_name, "shutdown_on_low_batt") == 0) {
@@ -784,6 +774,10 @@ static const struct proc_ops action_ops = {
 	.proc_write = action_write,
 };
 
+// für die eigenen Module (xgo-api.h)
+struct proc_dir_entry *xgo_proc_dir;
+EXPORT_SYMBOL_GPL(xgo_proc_dir);
+
 static int createFilesystem(){
 	proc_imu = proc_mkdir(PROC_DIR, NULL);
 
@@ -809,7 +803,6 @@ static int createFilesystem(){
 
 	proc_yaw = proc_create("yaw", 0444, proc_imu, &yaw_ops);
 	proc_state = proc_create("state", 0444, proc_imu, &state_ops);
-	proc_buttons = proc_create("buttons", 0444, proc_imu, &buttons_ops);
 	proc_battery = proc_create("battery", 0444, proc_imu, &battery_ops);
 	proc_action = proc_create("action", 0666, proc_imu, &action_ops);
     proc_speed_x = proc_create("speed_x", 0666, proc_imu, &translation_ops);
@@ -833,7 +826,7 @@ static int createFilesystem(){
 	proc_create("akku", 0444, proc_imu, &akku_ops);
 	proc_create("led_effekt", 0222, proc_imu, &led_effekt_ops);
 
-	if (!proc_yaw || !proc_state || !proc_battery || !proc_buttons) return -ENOMEM;
+	if (!proc_yaw || !proc_state || !proc_battery) return -ENOMEM;
 
 
     // /leds
@@ -843,6 +836,7 @@ static int createFilesystem(){
 	proc_led3 = proc_create("2", 0666, proc_leds, &led_ops);
 	proc_led4 = proc_create("3", 0666, proc_leds, &led_ops);
 
+	xgo_proc_dir = proc_imu;
 	pr_info("XGORider: proc bindings created\n");
 	return 0;
 }
@@ -850,7 +844,6 @@ static int createFilesystem(){
 static void destroyFilesystem(){
 	remove_proc_entry("yaw", proc_imu);
 	remove_proc_entry("state", proc_imu);
-	remove_proc_entry("buttons", proc_imu);
 	remove_proc_entry("battery", proc_imu);
 	remove_proc_entry("action", proc_imu);
     remove_proc_entry("speed_x", proc_imu);

@@ -42,7 +42,7 @@ Also reachable from the web: `api.php?a=wlan&on=1`; `wlan.php` works in normal o
 
 | Item | Value |
 |---|---|
-| Trigger | `/proc/XGORider/buttons` (read by the robot thread anyway), `[wlan] buttons = 12` held `hold_s = 3`; cancel `cancel_buttons = 2` (B). A+B is shutdown in the driver |
+| Trigger | `/proc/XGORider/buttons` (read by the robot thread anyway), `[wlan] buttons = 12` held `hold_s = 3`; cancel `cancel_buttons = 2` (B). A+B is shutdown in the module `xgo-buttons` |
 | During setup | sleep mode ended, mode `idle`, `robot.stop()` (a balancing Rider stays standing), camera on, `_step` does not run |
 | After | camera returns to its previous state, mode `idle` |
 | QR | WeChat QR (opencv-contrib) if `qr_model_dir` exists, else `cv2.QRCodeDetector` on full frame, else 2× centre crop; ≤ `qr_hz = 5`; format `WIFI:T:..;S:..;P:..;H:..;;` with escapes, any order; WPA or open (WEP rejected) |

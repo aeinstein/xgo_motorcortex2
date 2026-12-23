@@ -31,8 +31,6 @@ static int verbose = 0x00;
 
 uint8_t leds[4][3] = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}};
 
-static uint8_t XGO_Buttons = 0;
-
 // Settings
 static uint8_t XGO_LOW_BATT = 8;
 static bool XGO_SHUTDOWN_ON_LOW_BATT = true;

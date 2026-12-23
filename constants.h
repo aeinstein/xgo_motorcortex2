@@ -65,22 +65,14 @@
 #define XGO_LED3 0x6b
 #define XGO_LED4 0x6c
 
-#define GPIO_BUTTON_A 17
-#define GPIO_BUTTON_B 22
-#define GPIO_BUTTON_C 23
-#define GPIO_BUTTON_D 24
-
 #define GPIO_LCD_RST 27
 #define GPIO_LCD_DC 25
 #define GPIO_LCD_BL 0
-
-#define GPIO_OFFSET 512
 
 #define SPI_FREQ_MHZ 100
 
 
 #define VERBOSE_SERIAL 0x01
-#define VERBOSE_GPIO 0x02
 #define VERBOSE_PROC 0x04
 #define VERBOSE_MAIN 0x08
 
