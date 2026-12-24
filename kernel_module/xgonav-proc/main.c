@@ -4,19 +4,21 @@
 #include <linux/init.h>
 #include <linux/module.h>
 
+#include "../xgonav-api.h"
 #include "xgonav-proc.h"
 
-static struct proc_dir_entry *dir;
+struct proc_dir_entry *xgonav_proc_dir;
+EXPORT_SYMBOL_GPL(xgonav_proc_dir);
 
 static int __init xgonav_proc_init(void)
 {
 	int ret;
 
-	dir = proc_mkdir("xgonav", NULL);
-	if (!dir) return -ENOMEM;
-	ret = augen_init(dir);
+	xgonav_proc_dir = proc_mkdir("xgonav", NULL);
+	if (!xgonav_proc_dir) return -ENOMEM;
+	ret = augen_init(xgonav_proc_dir);
 	if (ret) {
-		proc_remove(dir);
+		proc_remove(xgonav_proc_dir);
 		return ret;
 	}
 	pr_info("xgonav-proc: /proc/xgonav angelegt\n");
@@ -26,7 +28,7 @@ static int __init xgonav_proc_init(void)
 static void __exit xgonav_proc_exit(void)
 {
 	augen_schliessen();
-	proc_remove(dir);           /* mit allen Einträgen darunter */
+	proc_remove(xgonav_proc_dir);           /* mit allen Einträgen darunter */
 }
 
 module_init(xgonav_proc_init);

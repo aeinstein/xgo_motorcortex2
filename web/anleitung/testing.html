@@ -1443,7 +1443,7 @@
 </tr>
 <tr>
 <td><code>XGONAV_FASTLIB=navfast.so python -m pytest -q tests/</code></td>
-<td>all tests through <code>navfast.cpp</code>, <code>gridfast.cpp</code>, <code>ortfast.cpp</code> and <code>stimmfast.cpp</code> (add it to either command; <code>test_native_gleich_numpy</code> in <code>tests/test_ortung.py</code> and <code>tests/test_stimme.py</code>, MSVC 2026-11-13/-19: equal to rounding; add the two .cpp files to the build line) on the PC. They need no OpenCV: <code>g++ -O2 -std=c++17 -fPIC -ffp-contract=off -shared -o navfast.so xgonav/native/navfast.cpp xgonav/native/gridfast.cpp</code>, or MSVC (x64 tools prompt) <code>cl /O2 /std:c++17 /EHsc /fp:precise /utf-8 /LD xgonav/native/navfast.cpp xgonav/native/gridfast.cpp /Fe:navfast.dll</code>. The other function groups then report a missing ABI and run in Python</td>
+<td>all tests through <code>navfast.cpp</code>, <code>gridfast.cpp</code> and <code>stimmfast.cpp</code> (add it to either command; <code>test_native_gleich_numpy</code> in <code>tests/test_stimme.py</code>, MSVC 2026-11-13/-19: equal to rounding; add the two .cpp files to the build line) on the PC. They need no OpenCV: <code>g++ -O2 -std=c++17 -fPIC -ffp-contract=off -shared -o navfast.so xgonav/native/navfast.cpp xgonav/native/gridfast.cpp</code>, or MSVC (x64 tools prompt) <code>cl /O2 /std:c++17 /EHsc /fp:precise /utf-8 /LD xgonav/native/navfast.cpp xgonav/native/gridfast.cpp /Fe:navfast.dll</code>. The other function groups then report a missing ABI and run in Python</td>
 <td></td>
 </tr>
 <tr>
@@ -1604,6 +1604,11 @@
 <tr>
 <td><code>python -m pytest -q tests/test_xgo_akku.py</code></td>
 <td>reply → text, level, power-off decision of module <code>xgo-akku</code> in userspace (<code>akku-text.h</code>); needs Linux with gcc (kimmy)</td>
+<td>~1 s</td>
+</tr>
+<tr>
+<td><code>python -m pytest -q tests/test_xgo_ortung.py</code></td>
+<td>integer sound direction of module <code>xgo-ortung</code> in userspace against numpy (<code>ortung-kern.h</code>); needs Linux with gcc (kimmy)</td>
 <td>~1 s</td>
 </tr>
 <tr>

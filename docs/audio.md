@@ -18,17 +18,19 @@ Measured 2026-11-13 on the RiderPi, quiet room.
 
 ## Sound direction (`xgonav/ortung.py`)
 
+Recorded and computed in the kernel by module [`xgo-ortung`](driver.md#xgo-ortung) (on the Rider since 2026-12-24, checked lying down; before: `arecord`, Python thread, C++); `xgonav/ortung.py` switches it, passes `[ortung]` and reads the results. The numpy version there is the reference for the tests and evaluates recordings on the PC.
+
 Time difference left/right from the phase of the cross spectrum (GCC-PHAT, 300–2000 Hz), angle from `asin(c·(τ − tau_offset) / mic_dist_m)`. The microphones are acoustically only ≈ 4 mm apart (τ ≤ ±11 µs, one sample = 21 µs): usable only averaged over ≈ 1 s, i.e. for speech and steady sounds, not for a single clap.
 
 | Item | Value |
 |---|---|
 | Output | `GET /status` → `ortung.letzter`: `winkel_deg` (0 = centre, > 0 left), `tau_us`, `guete` 0..1, `pegel_db`, `alter_s`; `ortung.verlauf` (last sounds, for the radar card in the web page, [web-interface.md](web-interface.md)); in code `app.ortung.last` (`Schall`) |
 | Limits | two microphones: left/right only, front and back are the same (a source at 150° reads as 30°) |
-| Active | `[ortung] modes` (`idle`, `pet`), never in sleep mode or during Wi-Fi setup; `arecord` on `hw:CARD=wm8960soundcard,DEV=0` runs only then (device opens once: `arecord` by hand fails meanwhile; mode `manual` frees it) |
+| Active | `[ortung] modes` (`idle`, `pet`), never in sleep mode or during Wi-Fi setup; the microphones are open only then (device opens once: `arecord` by hand fails meanwhile; mode `manual` frees it) |
 | Gate | per 1024-sample block (21 ms) one level value (band ≈ 0.7–3.5 kHz) against a tracked noise floor: opens at `on_db = 9`, stays open down to `off_db = 3`, pauses ≤ `hang_blocks` (0.25 s) do not end a sound. A steady sound is followed for ≈ 15 s, then counts as silence (`noise_up`) |
 | Estimate | open gate: one FFT per block (both channels as one complex signal), cross spectrum summed over ≤ 47 blocks (1 s), weighted `|S|^-0.8`, tested against 41 delays within ±17 µs, parabola at the peak; sounds < 0.5 s dropped |
-| Own sounds | ignored while `aplay` from xgonav runs and `nachhall_s = 0.3` after; sounds started elsewhere (web, `rc.local`) are not |
-| Cost | separate `arecord` process (0.1 % of a core) plus one thread; C++ core `native/ortfast.cpp` (status `kern`). CM4 at 600 MHz (`powersave`, 2026-11-13): 39 µs per quiet block (≈ 0.2 % of a core in silence), 146 µs per FFT block (≈ 0.7 % while a sound lasts), 211 µs per estimate; numpy fallback 317 / 284 / 722 µs. C++ equal to numpy there (max. difference 3e-19 s). Nothing in the frame loop |
+| Own sounds | ignored while `aplay` from xgonav runs and `nachhall_s = 0.3` after; xgonav tells the module (`taub 1`) within 50 ms; sounds started elsewhere (web, `rc.local`) are not |
+| Cost | one kernel thread, one wake-up per 21 ms block; Python only looks 20×/s (`pet` while listening for voice: also once per block, reads `/proc/xgonav/ton`). CM4 2026-12-24, whole kernel thread including capture: 0.25 % of a core without results (53 µs per block), 0.46 % in `pet` with a steady sound. Before (C++ core, 600 MHz, 2026-11-13): 39 µs per quiet block, 146 µs per FFT block, 211 µs per estimate, plus `arecord` and the pipe. Nothing in the frame loop |
 | Tools | `python tools/ortung.py live` on the Rider (xgonav in sleep mode or a mode outside `[ortung] modes`), `tools/ortung.py wav file.wav` for a stereo recording; test tone for a phone: band noise 300–2000 Hz, 1.5 s on / 0.5 s off |
 
 ### Calibration 2026-11-13 (balancing, test tone 1 m ahead, turned on the spot in 8 steps)

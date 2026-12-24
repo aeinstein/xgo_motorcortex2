@@ -52,7 +52,7 @@ def mitschnitt(st, *teile, stumm_ab=None):
     """Strom durch die Ortung (numpy), fertige Segmente statt an den Thread in eine Liste."""
     segs = []
     st._submit = segs.append
-    o = Ortung(Config.neutral().ortung, stumm=(lambda: stumm_ab is not None and o_t[0] >= stumm_ab), native=False)
+    o = Ortung(Config.neutral().ortung, stumm=(lambda: stumm_ab is not None and o_t[0] >= stumm_ab))
     o.horcher = st
     st.aufnahme = True
     pcm = np.concatenate(teile)
@@ -92,7 +92,7 @@ def test_aus_ohne_aufnahme(tmp_path):
     st = stimmen(tmp_path)
     segs = []
     st._submit = segs.append
-    o = Ortung(Config.neutral().ortung, native=False)
+    o = Ortung(Config.neutral().ortung)
     o.horcher = st                                     # aufnahme bleibt aus
     pcm = np.concatenate([stille(2.0), aeusserung(WORT_A, 1.5), stille(1.0)])
     o.feed(pcm[:len(pcm) // 1024 * 1024], len(pcm) / R)
@@ -493,7 +493,7 @@ def test_befehle_mitschnitt_ohne_nachplappern(tmp_path):
     slots = []
     st._submit = lambda pcm: slots.append((pcm, st.aufnahme, st.befehle_an))
     st.befehle_an = True
-    o = Ortung(Config.neutral().ortung, native=False)
+    o = Ortung(Config.neutral().ortung)
     o.horcher = st
     pcm = np.concatenate([stille(2.0), aeusserung(WORT_A, 1.5), stille(1.0)])
     blk = o.cfg.block

@@ -1026,6 +1026,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#xgo-ortung" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        xgo-ortung
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#interface-for-the-modules-xgo-apih" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1568,6 +1579,17 @@
     <span class="md-ellipsis">
       
         xgo-bluetooth
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#xgo-ortung" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        xgo-ortung
       
     </span>
   </a>
@@ -2208,6 +2230,58 @@ Stream (emulator with its own ESP clock, 40 ppm, 0–8 ms send delay): 100 Hz wi
 <tr>
 <td>Test</td>
 <td><code>tests/test_xgo_bluetooth.py</code>: record ring, chunking (<code>tunnel.h</code>) in userspace (Linux, gcc); <code>driver-test/run.sh … --tunnel</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="xgo-ortung"><code>xgo-ortung</code><a class="headerlink" href="#xgo-ortung" title="Permanent link">&para;</a></h2>
+<p>Sound direction in the kernel (<code>kernel_module/xgo-ortung/</code>, on the Rider since 2026-12-24; checked lying down: recording, second <code>an</code> refused, off after <code>kill -9</code>, unload while <code>ton</code> is being read, no lost blocks; <strong>not checked</strong>: direction while balancing, own sounds (<code>taub</code>), voice commands, cold start). Method, limits, calibration: <a href="audio.html#sound-direction-xgonavortungpy">audio.md</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/proc/xgonav/ortung</code> read</td>
+<td>line 1: state as <code>name value</code> pairs (<code>an fehler bloecke meldungen schwach pegel ruhe taub ton verloren ueberlauf</code>); then the last 12 results, oldest first: <code>nr t_ns angle_mdeg delay_ns quality_permille level_cdB blocks duration_ms</code> (<code>t_ns</code> CLOCK_MONOTONIC, angle &gt; 0 left)</td>
+</tr>
+<tr>
+<td><code>/proc/xgonav/ortung</code> write</td>
+<td>one command per line: <code>an [CARD]</code> (default <code>wm8960soundcard</code>), <code>aus</code>, <code>taub 0\|1</code> (own sound playing), <code>NAME NUMBER</code> (settings, <code>ort_wert</code> in <code>ortung-kern.h</code>)</td>
+</tr>
+<tr>
+<td>Microphone off</td>
+<td>when the file that wrote <code>an</code> is closed, so also after a crash of xgonav; <code>echo an &gt; …</code> therefore switches it off again at once</td>
+</tr>
+<tr>
+<td><code>/proc/xgonav/ton</code></td>
+<td>audio for voice commands and parroting: one record per read (32 bytes <code>t_ns level floor deaf</code> as u64, then 1024 stereo samples s16), one reader, 32 records buffered; returns 0 when recording is off</td>
+</tr>
+<tr>
+<td>Access</td>
+<td>root and group <code>audio</code> (module parameter <code>gid</code>, default 29): this is the microphone</td>
+</tr>
+<tr>
+<td>Unload</td>
+<td><code>rmmod xgo-ortung</code>; <code>modprobe -r</code> also removes <code>xgonav-proc</code> if nothing else uses it</td>
+</tr>
+<tr>
+<td>Depends on</td>
+<td><code>xgonav-proc</code> (directory, <code>xgonav-api.h</code>), <code>snd-pcm</code>; not on <code>xgo-drv</code></td>
+</tr>
+<tr>
+<td>Arithmetic</td>
+<td>integers only (<code>ortung-kern.h</code>): FFT 32 bit, sums 64 bit. Tables from <code>tools/ortung_tabellen.py</code> (block, rate, band, search range, beta fixed at build time)</td>
+</tr>
+<tr>
+<td>Test</td>
+<td><code>tests/test_xgo_ortung.py</code>: same code in userspace against numpy, same sounds: delay ±0.01 µs, angle ±0.3°, same number of results; full scale and digital silence without overflow (UBSan)</td>
+</tr>
+<tr>
+<td>Without it</td>
+<td>no hearing in <code>pet</code>, no voice commands, no sound radar (<code>ortung.fehler</code> in <code>/status</code>); driving unaffected</td>
 </tr>
 </tbody>
 </table>

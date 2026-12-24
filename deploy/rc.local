@@ -14,6 +14,8 @@ modprobe xgo-akku || true
 modprobe xgo-bluetooth || true
 # /proc/xgonav (Augen); ohne das Modul fährt er auch, nur das Display zeigt keine Augen
 modprobe xgonav-proc || true
+# Schallrichtung (/proc/xgonav/ortung, ton); das Mikrofon schaltet erst xgonav ein
+modprobe xgo-ortung || true
 # LED-Helligkeit aus dem Web (Firmware-Patch 06-leds vergisst sie beim ESP-Neustart), sonst 51 = 20 %.
 # xgonav setzt sie beim Start noch einmal (nach dem kurzen Blitz).
 LED=$(cat /var/lib/xgonav/led_brightness 2>/dev/null || echo 51)

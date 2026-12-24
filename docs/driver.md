@@ -195,6 +195,23 @@ Separate module (`kernel_module/xgo-bluetooth/`) since 2026-12-24, before that p
 | Without it | no Wi-Fi setup or xgonav commands over BLE, BLE shows IP `0.0.0.0`; `CMD` and `CON` work (firmware only); tunnel frames count as `unsolicited` |
 | Test | `tests/test_xgo_bluetooth.py`: record ring, chunking (`tunnel.h`) in userspace (Linux, gcc); `driver-test/run.sh … --tunnel` |
 
+## `xgo-ortung`
+
+Sound direction in the kernel (`kernel_module/xgo-ortung/`, on the Rider since 2026-12-24; checked lying down: recording, second `an` refused, off after `kill -9`, unload while `ton` is being read, no lost blocks; **not checked**: direction while balancing, own sounds (`taub`), voice commands, cold start). Method, limits, calibration: [audio.md](audio.md#sound-direction-xgonavortungpy).
+
+| Item | Value |
+|---|---|
+| `/proc/xgonav/ortung` read | line 1: state as `name value` pairs (`an fehler bloecke meldungen schwach pegel ruhe taub ton verloren ueberlauf`); then the last 12 results, oldest first: `nr t_ns angle_mdeg delay_ns quality_permille level_cdB blocks duration_ms` (`t_ns` CLOCK_MONOTONIC, angle > 0 left) |
+| `/proc/xgonav/ortung` write | one command per line: `an [CARD]` (default `wm8960soundcard`), `aus`, `taub 0\|1` (own sound playing), `NAME NUMBER` (settings, `ort_wert` in `ortung-kern.h`) |
+| Microphone off | when the file that wrote `an` is closed, so also after a crash of xgonav; `echo an > …` therefore switches it off again at once |
+| `/proc/xgonav/ton` | audio for voice commands and parroting: one record per read (32 bytes `t_ns level floor deaf` as u64, then 1024 stereo samples s16), one reader, 32 records buffered; returns 0 when recording is off |
+| Access | root and group `audio` (module parameter `gid`, default 29): this is the microphone |
+| Unload | `rmmod xgo-ortung`; `modprobe -r` also removes `xgonav-proc` if nothing else uses it |
+| Depends on | `xgonav-proc` (directory, `xgonav-api.h`), `snd-pcm`; not on `xgo-drv` |
+| Arithmetic | integers only (`ortung-kern.h`): FFT 32 bit, sums 64 bit. Tables from `tools/ortung_tabellen.py` (block, rate, band, search range, beta fixed at build time) |
+| Test | `tests/test_xgo_ortung.py`: same code in userspace against numpy, same sounds: delay ±0.01 µs, angle ±0.3°, same number of results; full scale and digital silence without overflow (UBSan) |
+| Without it | no hearing in `pet`, no voice commands, no sound radar (`ortung.fehler` in `/status`); driving unaffected |
+
 ## Interface for the modules (`xgo-api.h`)
 
 `xgo-drv` is the core: serial link to the ESP32 and the directories. Topics move out one by one (buttons, LEDs, battery, Bluetooth so far); IMU/wheels and drive are still inside.

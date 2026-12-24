@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Schallrichtung ansehen und den Mikrofonabstand messen (xgonav/ortung.py).
 
-  python tools/ortung.py live [--config /etc/xgonav.toml]   am Rider: eigenes arecord, je Geräusch eine Zeile
+  python tools/ortung.py live [--config /etc/xgonav.toml]   am Rider über das Kernelmodul, je Geräusch eine Zeile
   python tools/ortung.py wav aufnahme.wav                   Stereo-Aufnahme (arecord ... -c 2) auswerten
 
-hw:CARD=wm8960soundcard,DEV=0 lässt sich nur einmal öffnen: läuft die Ortung in xgonav (Modus idle/pet), vorher den Modus wechseln
+Die Mikrofone lassen sich nur einmal öffnen: läuft die Ortung in xgonav (Modus idle/pet), vorher den Modus wechseln
 oder dort GET /status lesen ("ortung"). Mikrofonabstand: Geräusch genau von der Seite (90°) machen, die größte
 Laufzeit |tau| ablesen -> mic_dist_m = |tau| x 343 m/s; hat links das falsche Vorzeichen: sign = -1.
 """
@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import argparse
 import os
-import subprocess
 import sys
 import time
 import wave
@@ -57,23 +56,22 @@ def main() -> int:
         print(f"{len(ev)} Geräusche, {o.n_schwach} ohne klare Richtung verworfen, Kern {o.kern.name}")
         return 0
     o = Ortung(cfg)
-    cmd = ["arecord", "-q", "-D", cfg.device, "-f", "S16_LE", "-r", str(cfg.rate), "-c", "2", "-t", "raw"]
-    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, bufsize=cfg.block * 4)
-    print(f"Kern {o.kern.name}, mic_dist_m {cfg.mic_dist_m} (Suche bis ±{o.tau_lim * cfg.tau_margin * 1e6:.0f} us); "
-          f"Strg+C beendet", flush=True)
-    t0 = time.monotonic()
+    print(f"mic_dist_m {cfg.mic_dist_m} (Suche bis ±{o.tau_lim * cfg.tau_margin * 1e6:.0f} us); Strg+C beendet", flush=True)
+    t0, letzte = time.monotonic(), None
+    o.set_active(True)
     try:
         while True:
-            data = p.stdout.read(cfg.block * 4)
-            if len(data) < cfg.block * 4:
-                sys.exit(f"arecord liefert nichts ({cfg.device} belegt?)")
-            s = o._block(np.frombuffer(data, dtype="<i2").reshape(-1, 2), time.monotonic() - t0)
-            if s is not None:
-                print(zeile(s), flush=True)
+            time.sleep(0.1)
+            if o.fehler:
+                sys.exit(f"Ortung: {o.fehler}")
+            if o.last is not None and o.last is not letzte:
+                letzte = o.last
+                if letzte.t > t0:
+                    print(zeile(letzte), flush=True)
     except KeyboardInterrupt:
         return 0
     finally:
-        p.terminate()
+        o.close()
 
 
 if __name__ == "__main__":

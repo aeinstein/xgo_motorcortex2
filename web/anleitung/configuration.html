@@ -3195,7 +3195,7 @@ Sounds: <code>sound</code> true, <code>sound_dir</code> <code>/opt/xgonav/sounds
 <tr>
 <td><code>device</code>, <code>rate</code>, <code>block</code></td>
 <td><code>hw:CARD=wm8960soundcard,DEV=0</code>, 48000, 1024</td>
-<td><code>arecord</code> capture; block = power of two</td>
+<td>sound card (name after <code>CARD=</code>); <code>rate</code>, <code>block</code>, <code>f_lo</code>, <code>f_hi</code>, <code>steer_steps</code>, <code>phat_beta</code> and the search range are fixed in module <code>xgo-ortung</code> (<code>tools/ortung_tabellen.py</code>), other values here only give a warning</td>
 </tr>
 <tr>
 <td><code>mic_dist_m</code>, <code>tau_offset_us</code>, <code>sign</code></td>
@@ -3230,7 +3230,7 @@ Sounds: <code>sound</code> true, <code>sound_dir</code> <code>/opt/xgonav/sounds
 <tr>
 <td><code>min_quality</code>, <code>nachhall_s</code>, <code>retry_s</code></td>
 <td>0.4, 0.3, 10</td>
-<td>drop below; deaf after own sounds; retry when <code>arecord</code> ends</td>
+<td>drop below; deaf after own sounds; retry when the module is missing or the microphone is busy</td>
 </tr>
 </tbody>
 </table>

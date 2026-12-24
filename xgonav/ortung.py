@@ -10,22 +10,23 @@ Die Mikrofone liegen akustisch nur ~4 mm auseinander (Laufzeit höchstens +-11 u
 brauchbar wird die Richtung erst über ~1 s gemittelt, also für Sprache und Dauergeräusche, nicht für ein Klatschen.
 Gleichbleibender Lärm hebt den Ruhepegel (noise_up) und schließt das Tor nach einigen Sekunden wieder.
 Eigene Töne (aplay) werden über `stumm` ausgeblendet, dazu nachhall_s danach.
-Stimmproben (stimme.Stimmen, Modus pet) hängen als `horcher` am selben Strom: arecord hält hw:CARD=wm8960soundcard,DEV=0 allein.
+
+Am Rider nimmt das Kernelmodul xgo-ortung auf und rechnet (kernel_module/xgo-ortung, ganzzahlig, /proc/xgonav/ortung);
+hier wird es nur ein- und ausgeschaltet, eingestellt und gelesen. Das Rechnen in dieser Datei (feed, numpy) ist die
+Vorlage, gegen die tests/test_xgo_ortung.py das Modul prüft, und wertet Aufnahmen am PC aus (tools/ortung.py wav).
+Stimmproben (stimme.Stimmen, Modus pet) hängen als `horcher` am Tonstrom des Moduls (/proc/xgonav/ton).
 
 Zwei Mikrofone trennen nur links/rechts: vorn und hinten sind nicht zu unterscheiden, der Winkel gilt gegen
 die Querachse (0 = Mitte, > 0 links wie w > 0). mic_dist_m und tau_offset_us stammen aus einer Messreihe im
 Stehen (docs/audio.md); liegend und mit Wänden in der Nähe weicht die linke Seite ab.
 
-Kosten am Pi: arecord als eigener Prozess; hier ein Thread, der je Block einmal aufwacht. Gerechnet wird im
-C++-Kern (native/ortfast.cpp, GIL frei), ohne ihn in numpy (gleich bis auf Rundung). Nichts in der Bildschleife.
+Kosten am Pi: ein Kernel-Faden je Tonblock; hier ein Thread, der 20-mal je Sekunde nachsieht, mit horcher je Block einmal.
 """
 from __future__ import annotations
 
-import ctypes
 import logging
 import math
-import shutil
-import subprocess
+import os
 import threading
 import time
 from collections import deque
@@ -34,41 +35,19 @@ from typing import Callable
 
 import numpy as np
 
-from . import fastlib
+from .config import OrtungCfg
 
 log = logging.getLogger(__name__)
 
-_ORT_ABI = 1
+PROC = "/proc/xgonav/ortung"
+TON = "/proc/xgonav/ton"
+TON_KOPF = 32                        # t_ns, Pegel, Ruhepegel, taub (je u64), dann der Block
 SCHALL_MPS = 343.0
 VERLAUF_N, VERLAUF_S = 12, 15.0      # so viele Meldungen, höchstens so alt, stehen im Status
-_lib_cache: list = []
-
-
-def _lib():
-    if not _lib_cache:
-        L = fastlib.load()
-        if not fastlib.check_abi(L, "ort_abi", _ORT_ABI):
-            L = None
-        else:
-            p, i, d = ctypes.c_void_p, ctypes.c_int, ctypes.c_double
-            L.ort_new.restype = p
-            L.ort_new.argtypes = [i, d, d, d, d, i, d]
-            L.ort_free.restype = None
-            L.ort_free.argtypes = [p]
-            L.ort_reset.restype = None
-            L.ort_reset.argtypes = [p]
-            L.ort_level.restype = d
-            L.ort_level.argtypes = [p, i, i]
-            L.ort_add.restype = None
-            L.ort_add.argtypes = [p, p]
-            L.ort_solve.restype = i
-            L.ort_solve.argtypes = [p, p]
-        _lib_cache.append(L)
-    return _lib_cache[0]
 
 
 class _PyKern:
-    """Dasselbe wie native/ortfast.cpp in numpy. pcm: int16, Form (n, 2)."""
+    """Pegel, Kreuzspektrum, Laufzeitsuche. pcm: int16, Form (n, 2). Im Kernel dasselbe in ortung-kern.h."""
     name = "numpy"
 
     def __init__(self, n: int, rate: float, f_lo: float, f_hi: float, tau_max: float, ns: int, beta: float):
@@ -125,46 +104,6 @@ class _PyKern:
         return blocks, float(self.tau_max * (best - self.ns + off) / self.ns), peak / norm
 
 
-class _NativeKern:
-    name = "native"
-
-    def __init__(self, L, n: int, rate: float, f_lo: float, f_hi: float, tau_max: float, ns: int, beta: float):
-        self._L, self.n = L, n
-        self._h = L.ort_new(n, rate, f_lo, f_hi, tau_max, ns, beta)
-        if not self._h:
-            raise ValueError("ortung: Blocklänge (Zweierpotenz) oder Band ungültig")
-        self._out = (ctypes.c_double * 2)()
-
-    def __del__(self):
-        if getattr(self, "_h", None):
-            self._L.ort_free(self._h)
-            self._h = None
-
-    def reset(self) -> None:
-        self._L.ort_reset(self._h)
-
-    def level(self, pcm: np.ndarray, dec: int) -> float:
-        return self._L.ort_level(pcm.ctypes.data, len(pcm), dec)
-
-    def add(self, pcm: np.ndarray) -> None:
-        self._L.ort_add(self._h, pcm.ctypes.data)
-
-    def solve(self) -> tuple[int, float, float]:
-        blocks = self._L.ort_solve(self._h, self._out)
-        return blocks, self._out[0], self._out[1]
-
-
-def make_kern(n: int, rate: float, f_lo: float, f_hi: float, tau_max: float, ns: int, beta: float,
-              native: bool | None = None):
-    """native=None: C++-Kern, wenn vorhanden; True/False erzwingt einen Weg (Tests)."""
-    L = _lib() if native is not False else None
-    if L is not None:
-        return _NativeKern(L, n, rate, f_lo, f_hi, tau_max, ns, beta)
-    if native:
-        raise RuntimeError("ortung: C++-Kern fehlt")
-    return _PyKern(n, rate, f_lo, f_hi, tau_max, ns, beta)
-
-
 @dataclass(frozen=True)
 class Schall:
     t: float                 # monoton, s (Ende des ausgewerteten Fensters)
@@ -177,14 +116,14 @@ class Schall:
 
 
 class Ortung:
-    """Tor, Sammeln und Auswerten. feed() nimmt beliebig lange Stücke (Tests, tools/ortung.py); am Rider
-    liest ein Thread von arecord, solange set_active(True) gilt."""
+    """Tor, Sammeln und Auswerten. feed() rechnet hier (Tests, Aufnahmen); am Rider rechnet das
+    Kernelmodul, solange set_active(True) gilt, ein Thread liest mit."""
 
-    def __init__(self, cfg, stumm: Callable[[], bool] | None = None, native: bool | None = None):
+    def __init__(self, cfg, stumm: Callable[[], bool] | None = None):
         self.cfg, self._stumm = cfg, stumm
         self.tau_lim = cfg.mic_dist_m / SCHALL_MPS
-        self.kern = make_kern(cfg.block, cfg.rate, cfg.f_lo, cfg.f_hi, self.tau_lim * cfg.tau_margin,
-                              cfg.steer_steps, cfg.phat_beta, native)
+        self.kern = _PyKern(cfg.block, cfg.rate, cfg.f_lo, cfg.f_hi, self.tau_lim * cfg.tau_margin,
+                            cfg.steer_steps, cfg.phat_beta)
         self.dec = max(1, round(cfg.rate / 8000.0))          # Tor-Band etwa 0,7..3,5 kHz
         self._on = 10.0 ** (cfg.on_db / 10.0)
         self._off = 10.0 ** (min(cfg.off_db, cfg.on_db) / 10.0)
@@ -202,8 +141,7 @@ class Ortung:
         self.fehler: str | None = None
         self._want = threading.Event()
         self._ende = False
-        self._proc: subprocess.Popen | None = None
-        self._killed = False
+        self._nr = 0                                         # letzte übernommene Meldung des Moduls
         self._thread: threading.Thread | None = None
         self.horcher = None                                  # stimme.Stimmen: bekommt Blöcke, solange es aufnimmt
 
@@ -276,7 +214,7 @@ class Ortung:
     def status(self, now: float | None = None) -> dict:
         s = self.last
         now = time.monotonic() if now is None else now
-        return {"aktiv": self._want.is_set(), "kern": self.kern.name, "fehler": self.fehler, "n": self.n_events,
+        return {"aktiv": self._want.is_set(), "kern": "kernel" if self._thread is not None else self.kern.name, "fehler": self.fehler, "n": self.n_events,
                 "schwach": self.n_schwach,
                 # [Alter s, Winkel °, Güte, Pegel dB], älteste zuerst
                 "verlauf": [[round(now - v.t, 2), round(v.winkel_deg, 1), round(v.guete, 2), round(v.pegel_db, 1)]
@@ -286,9 +224,9 @@ class Ortung:
                                                    "pegel_db": round(s.pegel_db, 1)},
                 "stimme": self.horcher.status() if self.horcher is not None else None}
 
-    # ------------------------------------------------------------------ Aufnahme (nur am Rider)
+    # ------------------------------------------------------------------ Kernelmodul (nur am Rider)
     def set_active(self, on: bool) -> None:
-        """An: arecord läuft und der Thread rechnet. Aus: arecord beendet, der Thread schläft (kein Aufwachen)."""
+        """An: das Modul nimmt auf und rechnet. Aus: Mikrofon zu, der Thread schläft (kein Aufwachen)."""
         if on == self._want.is_set():
             return
         if on:
@@ -298,63 +236,98 @@ class Ortung:
                 self._thread.start()
         else:
             self._want.clear()
-            self._kill()
 
     def close(self) -> None:
         self._ende = True
         self._want.set()
-        self._kill()
 
-    def _kill(self) -> None:
-        p = self._proc
-        self._killed = True
-        if p is not None and p.poll() is None:
-            p.terminate()
+    def einstellungen(self) -> str:
+        """[ortung] als Anweisungen für das Modul (Namen: ort_wert in ortung-kern.h)."""
+        c = self.cfg
+        werte = {"on_db10": c.on_db * 10, "off_db10": c.off_db * 10, "min_pegel": c.min_level,
+                 "fenster": c.window_blocks, "min_bloecke": c.min_blocks, "pause": c.hang_blocks,
+                 "warm": c.warm_blocks, "guete": c.min_quality * 1e3, "nachhall_ms": c.nachhall_s * 1e3,
+                 "abstand_ms": c.min_interval_s * 1e3, "hoch": c.noise_up * 1e6, "runter": c.noise_down * 1e6,
+                 "laufzeit_max_ns": self.tau_lim * 1e9, "versatz_ns": c.tau_offset_us * 1e3, "seite": c.sign}
+        return "".join(f"{k} {round(v)}\n" for k, v in werte.items())
 
     def _run(self) -> None:
-        c = self.cfg
-        nbytes = c.block * 4
-        exe = shutil.which("arecord")
-        if exe is None:
-            self.fehler = "arecord fehlt"
-            log.warning("Ortung aus: arecord fehlt")
-            return
-        cmd = [exe, "-q", "-D", c.device, "-f", "S16_LE", "-r", str(c.rate), "-c", "2", "-t", "raw"]
+        c, d = self.cfg, OrtungCfg()
+        fest = [k for k in ("rate", "block", "f_lo", "f_hi", "steer_steps", "phat_beta") if getattr(c, k) != getattr(d, k)]
+        if fest or abs(c.mic_dist_m * c.tau_margin - d.mic_dist_m * d.tau_margin) > 1e-9:
+            log.warning("Ortung: %s wirkt nicht, steht fest im Kernelmodul (tools/ortung_tabellen.py)",
+                        ", ".join(fest) or "Suchbereich mic_dist_m x tau_margin")
+        karte = c.device.partition("CARD=")[2].partition(",")[0]
         while not self._ende:
             self._want.wait()
             if self._ende:
                 break
-            self._killed = False
             try:
-                self._proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                              stderr=subprocess.DEVNULL, bufsize=nbytes)
-            except OSError as e:
-                self.fehler = str(e)
-                log.warning("Ortung: arecord startet nicht: %s", e)
-                time.sleep(c.retry_s)
-                continue
-            log.info("Ortung an (%s, %d Hz, Kern %s)", c.device, c.rate, self.kern.name)
-            self.noise, self._warm, self._n, self._gap = None, c.warm_blocks, 0, 0
-            self.kern.reset()
-            gelesen = False
-            while self._want.is_set() and not self._ende:
-                data = self._proc.stdout.read(nbytes)        # blockiert, GIL frei
-                if len(data) < nbytes:
-                    break
-                gelesen = True
+                # Das Mikrofon ist an, solange diese Datei offen ist (auch nach einem Absturz ist es also aus)
+                fd = os.open(PROC, os.O_WRONLY)
                 try:
-                    self._block(np.frombuffer(data, dtype="<i2").reshape(-1, 2), time.monotonic())
-                except Exception as e:                       # darf nie etwas anderes stören
-                    log.warning("Ortung: %s", e)
-            selbst = not self._killed and not self._ende     # arecord von selbst beendet (Gerät belegt?)
-            self._kill()
-            self._proc.stdout.close()
-            self._proc.wait()
-            self._proc = None
-            if selbst:
-                self.fehler = "arecord beendet" if gelesen else f"arecord liefert nichts ({c.device})"
+                    os.write(fd, self.einstellungen().encode())
+                    os.write(fd, f"an {karte}\n".encode())
+                    log.info("Ortung an (Kernelmodul, %s)", karte or "Vorgabe")
+                    self.fehler = None
+                    self._mitlesen(fd)
+                finally:
+                    os.close(fd)
+                log.info("Ortung aus")
+            except Exception as e:                           # darf nie etwas anderes stören
+                self.fehler = "Kernelmodul xgo-ortung fehlt" if isinstance(e, FileNotFoundError) else str(e)
                 log.warning("Ortung: %s, neuer Versuch in %.0f s", self.fehler, c.retry_s)
                 time.sleep(c.retry_s)
-            else:
-                self.fehler = None
-                log.info("Ortung aus")
+
+    def _mitlesen(self, fd: int) -> None:
+        taub, ton, naechste = False, None, 0.0
+        n = TON_KOPF + self.cfg.block * 4
+        try:
+            while self._want.is_set() and not self._ende:
+                now = time.monotonic()
+                s = self._ist_stumm(now)
+                if s != taub:
+                    os.write(fd, b"taub 1\n" if s else b"taub 0\n")
+                    taub = s
+                if now >= naechste:
+                    naechste = now + 0.1
+                    with open(PROC) as f:
+                        self._uebernehmen(f.read())
+                h = self.horcher
+                if h is None or not h.horcht:
+                    if ton is not None:
+                        os.close(ton)
+                        ton = None
+                    time.sleep(0.05)
+                    continue
+                if ton is None:
+                    ton = os.open(TON, os.O_RDONLY)
+                satz = os.read(ton, n)                       # wartet auf den nächsten Block, GIL frei
+                if len(satz) == n:
+                    t_ns, lvl, ruhe, still = (int(v) for v in np.frombuffer(satz, "<u8", 4))
+                    h.block(np.frombuffer(satz, "<i2", offset=TON_KOPF).reshape(-1, 2), float(lvl), float(ruhe),
+                            t_ns * 1e-9, bool(still) or s)
+                else:
+                    naechste = 0.0                           # Aufnahme aus: Grund lesen
+                    time.sleep(0.05)
+        finally:
+            if ton is not None:
+                os.close(ton)
+
+    def _uebernehmen(self, text: str) -> None:
+        """Ausgabe von /proc/xgonav/ortung: neue Meldungen übernehmen. OSError, wenn die Aufnahme abgebrochen ist."""
+        kopf, *zeilen = text.splitlines()
+        w = kopf.split()
+        k = dict(zip(w[::2], w[1::2]))
+        if k["an"] == "0":
+            raise OSError(-int(k["fehler"]), "Aufnahme abgebrochen (%s)" % os.strerror(-int(k["fehler"])))
+        self.n_schwach = int(k["schwach"])
+        for z in zeilen:
+            nr, t_ns, winkel, lauf, guete, pegel, bloecke, dauer = (int(v) for v in z.split())
+            if self._nr < nr <= int(k["meldungen"]):
+                self._nr = nr
+                s = Schall(t=t_ns * 1e-9, winkel_deg=winkel / 1e3, tau_us=lauf / 1e3, guete=guete / 1e3,
+                           pegel_db=pegel / 1e2, blocks=bloecke, dauer_s=dauer / 1e3)
+                self.last = s
+                self.verlauf.append(s)
+                self.n_events += 1

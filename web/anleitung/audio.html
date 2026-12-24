@@ -1499,6 +1499,7 @@ Intercom with the browser (mode manual, 8 kHz mono both ways, <code>plughw:CARD=
 </tbody>
 </table>
 <h2 id="sound-direction-xgonavortungpy">Sound direction (<code>xgonav/ortung.py</code>)<a class="headerlink" href="#sound-direction-xgonavortungpy" title="Permanent link">&para;</a></h2>
+<p>Recorded and computed in the kernel by module <a href="driver.html#xgo-ortung"><code>xgo-ortung</code></a> (on the Rider since 2026-12-24, checked lying down; before: <code>arecord</code>, Python thread, C++); <code>xgonav/ortung.py</code> switches it, passes <code>[ortung]</code> and reads the results. The numpy version there is the reference for the tests and evaluates recordings on the PC.</p>
 <p>Time difference left/right from the phase of the cross spectrum (GCC-PHAT, 300–2000 Hz), angle from <code>asin(c·(τ − tau_offset) / mic_dist_m)</code>. The microphones are acoustically only ≈ 4 mm apart (τ ≤ ±11 µs, one sample = 21 µs): usable only averaged over ≈ 1 s, i.e. for speech and steady sounds, not for a single clap.</p>
 <table>
 <thead>
@@ -1518,7 +1519,7 @@ Intercom with the browser (mode manual, 8 kHz mono both ways, <code>plughw:CARD=
 </tr>
 <tr>
 <td>Active</td>
-<td><code>[ortung] modes</code> (<code>idle</code>, <code>pet</code>), never in sleep mode or during Wi-Fi setup; <code>arecord</code> on <code>hw:CARD=wm8960soundcard,DEV=0</code> runs only then (device opens once: <code>arecord</code> by hand fails meanwhile; mode <code>manual</code> frees it)</td>
+<td><code>[ortung] modes</code> (<code>idle</code>, <code>pet</code>), never in sleep mode or during Wi-Fi setup; the microphones are open only then (device opens once: <code>arecord</code> by hand fails meanwhile; mode <code>manual</code> frees it)</td>
 </tr>
 <tr>
 <td>Gate</td>
@@ -1530,11 +1531,11 @@ Intercom with the browser (mode manual, 8 kHz mono both ways, <code>plughw:CARD=
 </tr>
 <tr>
 <td>Own sounds</td>
-<td>ignored while <code>aplay</code> from xgonav runs and <code>nachhall_s = 0.3</code> after; sounds started elsewhere (web, <code>rc.local</code>) are not</td>
+<td>ignored while <code>aplay</code> from xgonav runs and <code>nachhall_s = 0.3</code> after; xgonav tells the module (<code>taub 1</code>) within 50 ms; sounds started elsewhere (web, <code>rc.local</code>) are not</td>
 </tr>
 <tr>
 <td>Cost</td>
-<td>separate <code>arecord</code> process (0.1 % of a core) plus one thread; C++ core <code>native/ortfast.cpp</code> (status <code>kern</code>). CM4 at 600 MHz (<code>powersave</code>, 2026-11-13): 39 µs per quiet block (≈ 0.2 % of a core in silence), 146 µs per FFT block (≈ 0.7 % while a sound lasts), 211 µs per estimate; numpy fallback 317 / 284 / 722 µs. C++ equal to numpy there (max. difference 3e-19 s). Nothing in the frame loop</td>
+<td>one kernel thread, one wake-up per 21 ms block; Python only looks 20×/s (<code>pet</code> while listening for voice: also once per block, reads <code>/proc/xgonav/ton</code>). CM4 2026-12-24, whole kernel thread including capture: 0.25 % of a core without results (53 µs per block), 0.46 % in <code>pet</code> with a steady sound. Before (C++ core, 600 MHz, 2026-11-13): 39 µs per quiet block, 146 µs per FFT block, 211 µs per estimate, plus <code>arecord</code> and the pipe. Nothing in the frame loop</td>
 </tr>
 <tr>
 <td>Tools</td>

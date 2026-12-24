@@ -9,6 +9,7 @@ all:
 	$(MAKE) -C xgo-akku
 	$(MAKE) -C xgo-bluetooth
 	$(MAKE) -C xgonav-proc
+	$(MAKE) -C xgo-ortung
 
 clean:
 	make -C /lib/modules/$(shell uname -r)/build M=$(CURDIR) clean
@@ -17,6 +18,7 @@ clean:
 	$(MAKE) -C xgo-akku clean
 	$(MAKE) -C xgo-bluetooth clean
 	$(MAKE) -C xgonav-proc clean
+	$(MAKE) -C xgo-ortung clean
 
 install:
 		mkdir -p $(KERNEL_DRIVERS)/xgo
@@ -27,6 +29,7 @@ install:
 		$(MAKE) -C xgo-akku install
 		$(MAKE) -C xgo-bluetooth install
 		$(MAKE) -C xgonav-proc install
+		$(MAKE) -C xgo-ortung install
 
 uninstall:
 		rm $(KERNEL_DRIVERS)/xgo/xgo-drv.ko
@@ -35,4 +38,5 @@ uninstall:
 		$(MAKE) -C xgo-akku uninstall
 		$(MAKE) -C xgo-bluetooth uninstall
 		$(MAKE) -C xgonav-proc uninstall
+		$(MAKE) -C xgo-ortung uninstall
 		rmdir $(KERNEL_DRIVERS)/xgo
