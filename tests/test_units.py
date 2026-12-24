@@ -2925,6 +2925,7 @@ def test_home_startbild_phases():
     from xgonav.startbild import Ergebnis
     cfg = Config.neutral()
     cfg.startbild.enabled = True
+    cfg.startbild.rueckwaerts, cfg.startbild.vor_m = False, 0.40
     b = Home(cfg.behavior, cfg.robot, cfg.home, cfg.startbild)
 
     def w(t, pose, anker=True):
@@ -2939,7 +2940,7 @@ def test_home_startbild_phases():
     pl = Plan()
     assert b.want_plan(0.0)
     b.request_plan(pl, None, w(0.0, (2.0, 1.0, 0.0)), None)
-    assert pl.ziel == pytest.approx((-cfg.startbild.vor_m, 0.0))          # Vorpunkt vor dem Start
+    assert pl.ziel == pytest.approx((-cfg.startbild.vor_m, 0.0))          # Vorpunkt hinter dem Start
     b2 = Home(cfg.behavior, cfg.robot, cfg.home, cfg.startbild)           # ohne Anker: wie bisher zum Start
     b2.want_plan(0.0)
     b2.request_plan(pl, None, w(0.0, (2.0, 1.0, 0.0), anker=False), None)
@@ -2973,6 +2974,29 @@ def test_home_startbild_phases():
     assert b.done and "8 cm" in c.status
 
 
+def test_home_schlussfahrt_rueckwaerts():
+    """[startbild] rueckwaerts: Vorpunkt in Blickrichtung vor dem Start, auf den Startkurs drehen, rückwärts auf den Start;
+    liegt er seitlich daneben, zeigt das Heck auf den Start."""
+    from xgonav.behaviors import Home
+    cfg = Config.neutral()
+    assert cfg.startbild.rueckwaerts
+    cfg.startbild.enabled = True
+    b = Home(cfg.behavior, cfg.robot, cfg.home, cfg.startbild)
+    assert b._vorpunkt((1.0, 2.0, math.pi / 2)) == pytest.approx((1.0, 2.0 + cfg.startbild.vor_m))
+
+    def w(t, pose, v_rad=None):
+        x = _world_at(t, pose)
+        x.anker, x.v_rad = True, v_rad
+        return x
+    c = b.step(w(1.0, (0.28, 0.0, math.pi - 0.1)))                        # kommt von vorn an, schaut zum Start
+    assert b.phase == "dreh" and c.v == 0 and c.w != 0
+    c = b.step(w(2.0, (0.28, 0.03, 0.0)))
+    assert b.phase == "gerade" and c.strecke == pytest.approx(0.28)
+    assert c.v == pytest.approx(-cfg.robot.v_of(cfg.startbild.gerade_v)) and c.w > 0    # Heck nach rechts
+    c = b.step(w(3.5, (0.03, 0.0, 0.0), v_rad=0.0))
+    assert b.phase == "messen" and c.v == 0
+
+
 def test_home_startbild_strecke_und_rueckwaerts():
     """Schlussfahrt trägt die Reststrecke (Strecke mit Halt); steht er nah am Start still, misst er; liegt der Start
     nach dem Abgleich nah hinter ihm, fährt er rückwärts nach statt umzudrehen (Rider 2026-11-25)."""
@@ -2980,6 +3004,7 @@ def test_home_startbild_strecke_und_rueckwaerts():
     from xgonav.startbild import Ergebnis
     cfg = Config.neutral()
     cfg.startbild.enabled = True
+    cfg.startbild.rueckwaerts = False
     b = Home(cfg.behavior, cfg.robot, cfg.home, cfg.startbild)
 
     def w(t, pose, v_rad=None):
@@ -3056,7 +3081,7 @@ def test_home_startbild_rejected_and_stuck():
     assert b.done and "zu wenig Treffer" in c.status
     b = Home(cfg.behavior, cfg.robot, cfg.home, cfg.startbild)
     b.phase, b.t_phase = "gerade", 0.0
-    x = _world_at(100.0, (-0.3, 0.0, 0.0))
+    x = _world_at(100.0, (0.3, 0.0, 0.0))
     x.anker = True
     b.step(x)
     assert b.ohne_sb and b.phase == "weg" and b.want_plan(100.1)

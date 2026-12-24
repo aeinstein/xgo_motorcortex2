@@ -1790,13 +1790,19 @@
        "key": "enabled",
        "typ": "bool",
        "default": true,
-       "hilfe": "Abgleich am Startbild (startbild.py): Bild am Startpunkt (Anker) gegen die Bilder der Heimkehr. home fährt dazu erst einen Vorpunkt vor_m vor dem Start an, dreht auf den Startkurs und fährt gerade auf den Start (die Tiefenbilder); dann misst es die Lage gegen den Anker und korrigiert die Kartenpose. Liegt der Rest über nach_m, fährt es einmal nach. Offline 2026-11-19 (tools/start_abgleich.py): Fahrt 144940 Restfehler von ~12 cm auf ~3 cm, kurze Paare Median 1,1 cm / 0,3°. Seit 2026-11-19, am Rider nicht gefahren."
+       "hilfe": "Abgleich am Startbild (startbild.py): Bild am Startpunkt (Anker) gegen die Bilder der Heimkehr. home fährt dazu erst einen Vorpunkt an, dreht auf den Startkurs und fährt gerade auf den Start (die Tiefenbilder); dann misst es die Lage gegen den Anker und korrigiert die Kartenpose. Liegt der Rest über nach_m, fährt es einmal nach. Offline 2026-11-19 (tools/start_abgleich.py): Fahrt 144940 Restfehler von ~12 cm auf ~3 cm, kurze Paare Median 1,1 cm / 0,3°. Seit 2026-11-19, am Rider nicht gefahren."
       },
       {
        "key": "vor_m",
        "typ": "float",
-       "default": 0.4,
-       "hilfe": "Vorpunkt so weit vor dem Start (gerade Schlussfahrt); Tiefenbilder bis basen[-1]"
+       "default": 0.3,
+       "hilfe": "Vorpunkt so weit vom Start (gerade Schlussfahrt; Tiefenbilder bis basen[-1]). rueckwaerts: Er liegt in Blickrichtung vor dem Start, die Schlussfahrt geht rückwärts (Nutzer 2026-12-24: Hinter dem Start stand die Wand, er kreiste ~25 s um den Vorpunkt; nach vorn ist nach dem Aufspringen immer frei). false: hinter dem Start, vorwärts"
+      },
+      {
+       "key": "rueckwaerts",
+       "typ": "bool",
+       "default": true,
+       "hilfe": ""
       },
       {
        "key": "vor_tol_m",

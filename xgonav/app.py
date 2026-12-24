@@ -1710,6 +1710,8 @@ class App:
             self._dunkel_zonen_setzen([(bis, [pose_compose(k, (p[0], p[1], 0.0))[:2] for p in z])
                                        for bis, z in self._dunkel_zonen], "mit der Karte versetzt")
         self._start_still = None
+        for a in self._sb_tiefen:                          # Bilder der Schlussfahrt: gleiche Karte wie das Endbild
+            a.pose = pose_compose(k, a.pose)
         self.wiedersehen.versetzt(nach.pose_bei, f.t, w.pose)
         z = nach.letztes
         log.info("Karte neu gezeichnet: Kurs %+.1f°, Pose %.2f m versetzt (%d Messungen, %d Beobachtungen, %d ms; "

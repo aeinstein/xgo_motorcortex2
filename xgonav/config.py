@@ -655,12 +655,16 @@ class GridCfg:
 @dataclass
 class StartbildCfg:
     # Abgleich am Startbild (startbild.py): Bild am Startpunkt (Anker) gegen die Bilder der Heimkehr. home fährt dazu
-    # erst einen Vorpunkt vor_m vor dem Start an, dreht auf den Startkurs und fährt gerade auf den Start (die
-    # Tiefenbilder); dann misst es die Lage gegen den Anker und korrigiert die Kartenpose. Liegt der Rest über
+    # erst einen Vorpunkt an, dreht auf den Startkurs und fährt gerade auf den Start (die Tiefenbilder); dann misst es
+    # die Lage gegen den Anker und korrigiert die Kartenpose. Liegt der Rest über
     # nach_m, fährt es einmal nach. Offline 2026-11-19 (tools/start_abgleich.py): Fahrt 144940 Restfehler von
     # ~12 cm auf ~3 cm, kurze Paare Median 1,1 cm / 0,3°. Seit 2026-11-19, am Rider nicht gefahren.
     enabled: bool = True
-    vor_m: float = 0.40                # Vorpunkt so weit vor dem Start (gerade Schlussfahrt); Tiefenbilder bis basen[-1]
+    # Vorpunkt so weit vom Start (gerade Schlussfahrt; Tiefenbilder bis basen[-1]). rueckwaerts: Er liegt in Blickrichtung
+    # vor dem Start, die Schlussfahrt geht rückwärts (Nutzer 2026-12-24: Hinter dem Start stand die Wand, er kreiste
+    # ~25 s um den Vorpunkt; nach vorn ist nach dem Aufspringen immer frei). false: hinter dem Start, vorwärts
+    vor_m: float = 0.30
+    rueckwaerts: bool = True
     vor_tol_m: float = 0.08            # am Vorpunkt angekommen
     gerade_v: float = 0.16             # Tempo der Schlussfahrt, Anteil von robot.max_v (~10 cm/s; vorher absolut 0,08)
     tiefe_schritt_m: float = 0.04      # während der Schlussfahrt je so viel Weg ein Graubild merken

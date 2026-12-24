@@ -1268,7 +1268,8 @@ class Home(Behavior):
     Bahnprüfung gelten wie bei explore. Am Ziel optional auf den Startkurs drehen.
 
     Mit Startbild ([startbild] enabled, Anker vorhanden: World.anker) endet die Fahrt anders: Weg zum Vorpunkt
-    vor_m vor dem Start, dort auf den Startkurs drehen, gerade auf den Start fahren (App merkt sich dabei die
+    (vor_m in Blickrichtung vor dem Start), dort auf den Startkurs drehen, gerade rückwärts auf den Start fahren
+    ([startbild] rueckwaerts = false: Vorpunkt dahinter, vorwärts; App merkt sich dabei die
     Tiefenbilder), stehen und messen (App: startbild.StartAbgleich, Korrektur der Kartenpose), bei mehr als
     nach_m Rest einmal nachfahren, auf den Startkurs drehen. Hängt die Schlussfahrt, geht es ohne Startbild
     weiter wie bisher."""
@@ -1334,7 +1335,8 @@ class Home(Behavior):
 
     def _vorpunkt(self, goal: tuple) -> tuple[float, float]:
         gx, gy, gth = goal
-        return gx - self.sb.vor_m * math.cos(gth), gy - self.sb.vor_m * math.sin(gth)
+        d = self.sb.vor_m if self.sb.rueckwaerts else -self.sb.vor_m
+        return gx + d * math.cos(gth), gy + d * math.sin(gth)
 
     def request_plan(self, planner, grid, w: World, obstacles) -> int:
         ziel = self._vorpunkt(w.goal) if self._mit_sb(w) else w.goal[:2]
@@ -1410,7 +1412,8 @@ class Home(Behavior):
                 return self.f.align(err, "Startbild: richte aus")
             self._setze("gerade", w)
         if self.phase == "gerade":
-            ux, uy = math.cos(gth), math.sin(gth)
+            r = -1.0 if sb.rueckwaerts else 1.0            # Fahrtrichtung
+            ux, uy = r * math.cos(gth), r * math.sin(gth)
             rest = (gx - x) * ux + (gy - y) * uy           # bis zum Start entlang des Startkurses
             # Mit Strecke mit Halt (robot.vel_strecke) bremst die Firmware genau auf den Start und steht dort ±3 cm;
             # steht er schon (Räder ruhig) und fehlen höchstens STEHT_REST_M, ist er auch da (sonst hinge er bis zur
@@ -1426,12 +1429,12 @@ class Home(Behavior):
                 self.ohne_sb = True
                 self._setze("weg", w)
                 return Command(0, 0, hmm, "Startbild: Schlussfahrt hängt")
-            soll = math.atan2(gy - y, gx - x) if rest > 0.10 else gth   # auf den Start zielen, zuletzt Kurs halten
+            soll = math.atan2(r * (gy - y), r * (gx - x)) if rest > 0.10 else gth   # auf den Start zielen, zuletzt Kurs halten
             err = _wrap(soll - th)
             wm = self.rcfg.w_of(self.h.turn_w_max)
             wc = clamp(yaw_rate_to_w(self.h.kp_turn * err, self.rcfg), -wm, wm)
-            return Command(self.rcfg.v_of(sb.gerade_v), wc, hmm, "Startbild: gerade zum Start %.2f m" % rest,
-                           strecke=rest)
+            return Command(r * self.rcfg.v_of(sb.gerade_v), wc, hmm, "Startbild: %s zum Start %.2f m"
+                           % ("rückwärts" if r < 0 else "gerade", rest), strecke=rest)
         if self.phase == "messen":
             if self.messung is None:
                 if not self._gemessen and w.t - self.t_phase >= self.SB_RUHE_S:

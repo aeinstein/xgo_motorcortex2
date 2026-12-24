@@ -5,7 +5,7 @@ neben dem Start, Kurs ~2,5° falsch). Das Bild vom Start sieht dieselben Möbel 
 Lage des Riders gegen den Start gemessen und die Pose der Raumkarte korrigiert.
 
   Anker      Bild am Startpunkt (Pose = Start, Rider steht), Merkmale (SIFT) einmal berechnet.
-  Tiefe      Bilder der geraden Schlussfahrt auf den Start zu (Home: Vorpunkt -> Start). Auf wenigen
+  Tiefe      Bilder der geraden Schlussfahrt auf den Start zu (Home: Vorpunkt -> Start, rückwärts). Auf wenigen
              Dezimetern ist die Odometrie millimetergenau: Merkmale zwischen ihnen und dem letzten Bild
              werden trianguliert (3D-Punkte im Karten-KS), Median über mehrere Abstände ([startbild] basen).
   Lage       Merkmale Anker <-> letztes Bild mit 3D-Punkt: Lage des Ankers im Karten-KS. Gesucht sind x, y,

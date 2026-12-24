@@ -111,7 +111,7 @@ Status JSON `grid`: `pose [x m, y m, yaw °]`, `start [x m, y m, yaw °]`, `zum_
 |---|---|
 | Anchor | grey image + SIFT features while the Rider stands at the start point (≤ 3 cm, ≤ 5°, not turning); once per start point, only after the roll calibration after stand-up (`Robot.levelled`); dropped when the start is set anew, on set-down/fall (may be carried) and when the pose becomes unknown (2026-11-22) |
 | Start point | set on every stand-up (once standing still 1 s after the roll calibration) and set-down, in every mode, never on a mode change (`App._start_tick`, 2026-11-22); not with a locked map or unknown pose; "Start hier" in the web as before |
-| Ending of `home` | path to a pre-point 0.40 m before the start → turn to start heading → straight onto the start (grey image every 4 cm) → stand 0.5 s → measure → if > 4 cm left: turn to the start, drive (once) → turn to the start heading within `end_deg` 2° (stop on overshoot or after 8 s) |
+| Ending of `home` | path to a pre-point 0.30 m in front of the start → turn to start heading → straight backwards onto the start (grey image every 4 cm) → stand 0.5 s → measure → if > 4 cm left: turn to the start, drive (once) → turn to the start heading within `end_deg` 2° (stop on overshoot or after 8 s) |
 | Measurement | own thread on `cpu.render_cpus`: end image vs. images 0.1–0.3 m earlier, triangulated with the odometry of the straight run (mm-exact over decimetres); anchor matched to these 3D points; anchor pose solved for x, y, heading plus small pitch/roll residuals, camera height fixed (124 mm measured); cross-check free 6-DOF PnP |
 | Camera model | undistorted image, f from hfov, principal point image centre, tilt + `pitch_dev`, IMU roll (without it the 3D points were rotated by the end roll, +2.3° in run 20261119-144940), lens `cam_fwd` ahead of the axle |
 | Gate | ≥ `min_inl` 30 consistent matches, correction ≤ 0.5 m / 15°, pitch/roll residual ≤ 1°, 6-DOF within 5 cm; otherwise no correction, status says why |
@@ -139,7 +139,7 @@ Stage 1: measures and reports only; map, pose and driving are untouched. Off by 
 
 #### Redraw (stage 2, `xgonav/nachzeichnen.py`, `[wiedersehen] zeichnen`)
 
-Off by default, on on the Rider since 2026-12-24. First run 20261224-122401 (explore, home, 75 s): redrawn three times (+0.9°, −2.4°, −2.1°), about 1° left at the end according to the replay; a swap during the final straight left him standing 3 cm before the start (fixed since, not driven again).
+Off by default, on on the Rider since 2026-12-24. First run 20261224-122401 (explore, home, 75 s): redrawn three times (+0.9°, −2.4°, −2.1°), about 1° left at the end according to the replay; a swap during the final straight left him standing 3 cm before the start (fixed). Second run 20261224-123808: +1.7°, −1.6°, −1.8°, arrived; the last swap fell into the final straight. Swap 9–16 ms, control steps at most 109 ms apart; on the way home ~25 s of circling around the pre-point at the wall behind the start (now in front of the start, `[startbild] rueckwaerts`).
 
 | Item | Value |
 |---|---|
@@ -152,7 +152,7 @@ Off by default, on on the Rider since 2026-12-24. First run 20261224-122401 (exp
 | Output | log line `Karte neu gezeichnet: …`, `/status` `wiedersehen.karte` |
 | Offline | `tools/wiedersehen_replay.py DIR --config rider.toml --netz floornet.bin --karte OUT.png` (left as driven, right redrawn). Run 152221: −3.6°, next comparison +0.2°; 153453: −2.7°; turn test 160705: +1.6° after turning left, −1.4° after turning back |
 | Simulator | `explore 65`, IMU heading 1 % too large: error at the end 6.3° → 2.7°, position 0.47 → 0.20 m (one run each) |
-| Cost on the Pi | drawing ~0.34 ms per observation (measured 2026-12-22) + wall lines ~1 ms (from 2.8 ms, every 3rd), so ~1.5 s per 1000 observations, spread over the map thread; main loop at the swap ≤ 8 observations plus copying the grid (estimated 10–15 ms, written to the log since 2026-12-24); measured in the first run: 0.5 s for 293, 2.5 s for 850 observations; ~1 KB memory per observation |
+| Cost on the Pi | drawing ~0.34 ms per observation (measured 2026-12-22) + wall lines ~1 ms (from 2.8 ms, every 3rd), so ~1.5 s per 1000 observations, spread over the map thread; main loop at the swap ≤ 8 observations plus copying the grid (9–16 ms, in the log); measured in the first run: 0.5 s for 293, 2.5 s for 850 observations; ~1 KB memory per observation |
 
 ### Route and patrol (`xgonav/route.py`, mode `patrol`)
 

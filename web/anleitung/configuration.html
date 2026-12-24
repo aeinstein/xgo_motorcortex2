@@ -3616,8 +3616,13 @@ Sounds: <code>sound</code> true, <code>sound_dir</code> <code>/opt/xgonav/sounds
 </tr>
 <tr>
 <td><code>vor_m</code> / <code>vor_tol_m</code></td>
-<td>0.40 / 0.08</td>
-<td>pre-point this far before the start on the start heading; arrival tolerance there</td>
+<td>0.30 / 0.08</td>
+<td>distance of the pre-point from the start; arrival tolerance there</td>
+</tr>
+<tr>
+<td><code>rueckwaerts</code></td>
+<td><code>true</code></td>
+<td>pre-point in front of the start, last stretch driven backwards (map memory checks the arc). <code>false</code>: pre-point behind the start, forwards (until 2026-12-24; with a wall behind the start he circled ~25 s). Backwards: simulator only (wall 0.45 m behind the start, two runs each: 16–18 s instead of 32 s, turning 46–71° instead of 379–471°)</td>
 </tr>
 <tr>
 <td><code>gerade_v</code></td>

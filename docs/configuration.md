@@ -398,7 +398,8 @@ All keys with comments: `PetCfg` in `xgonav/config.py`.
 | Key | Default | Meaning |
 |---|---|---|
 | `enabled` | `true` | `home` ends via a pre-point, a straight run onto the start and a measurement against the image taken at the start; the room-map pose is corrected. Driven once on the Rider (2026-11-19) |
-| `vor_m` / `vor_tol_m` | 0.40 / 0.08 | pre-point this far before the start on the start heading; arrival tolerance there |
+| `vor_m` / `vor_tol_m` | 0.30 / 0.08 | distance of the pre-point from the start; arrival tolerance there |
+| `rueckwaerts` | `true` | pre-point in front of the start, last stretch driven backwards (map memory checks the arc). `false`: pre-point behind the start, forwards (until 2026-12-24; with a wall behind the start he circled ~25 s). Backwards: simulator only (wall 0.45 m behind the start, two runs each: 16–18 s instead of 32 s, turning 46–71° instead of 379–471°) |
 | `gerade_v` | 0.16 | speed of the straight run, factor of `max_v` (~10 cm/s) |
 | `tiefe_schritt_m` / `basen` | 0.04 / 0.1…0.3 | keep a grey image every 4 cm of the straight run; depth images at these distances before the end |
 | `features` | 3000 | SIFT features per image |
