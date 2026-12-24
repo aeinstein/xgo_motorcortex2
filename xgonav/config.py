@@ -666,6 +666,9 @@ class StartbildCfg:
     vor_m: float = 0.30
     rueckwaerts: bool = True
     vor_tol_m: float = 0.08            # am Vorpunkt angekommen
+    # Am Vorpunkt höchstens so lange stehen, bis der Vergleich mit einer alten Stelle und ein Neuzeichnen der Karte fertig
+    # sind ([wiedersehen] zeichnen), dann mit der korrigierten Pose weiter; 0 = nicht warten
+    warte_s: float = 10.0
     gerade_v: float = 0.16             # Tempo der Schlussfahrt, Anteil von robot.max_v (~10 cm/s; vorher absolut 0,08)
     tiefe_schritt_m: float = 0.04      # während der Schlussfahrt je so viel Weg ein Graubild merken
     basen: list = field(default_factory=lambda: [0.1, 0.15, 0.2, 0.25, 0.3])   # Abstände der Tiefenbilder (m)
@@ -673,7 +676,9 @@ class StartbildCfg:
     min_inl: int = 30                  # weniger stimmige Treffer: keine Korrektur (Ausreißer offline alle < 27)
     max_m: float = 0.5                 # größere Korrektur der Pose gilt als Fehlmessung
     max_deg: float = 15.0
-    max_lage_deg: float = 1.0          # Nick-/Roll-Rest des Ankers (offline +0,3° / −0,2°)
+    # Nick-/Roll-Rest des Ankers. 1,0 verwarf am 2026-12-24 alle drei Heimfahrten (Nick 1,1–1,4°). Der Rest verfälscht die
+    # Lage nicht: 766 Messungen mit 1,0–1,5° Rest (Nickfehler eingerechnet) lagen im Median 0,9 cm daneben, höchstens 9,7 cm
+    max_lage_deg: float = 1.5
     agree_m: float = 0.05              # Gegenprobe (frei, 6 Freiheitsgrade) muss so nah liegen
     nach_m: float = 0.04               # Rest nach der Korrektur, ab dem nachgefahren wird (einmal)
     # Schlussausrichtung auf den Startkurs nach dem Abgleich: enger als [home] align_tol_deg (10°), die Messung trägt

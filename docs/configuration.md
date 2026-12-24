@@ -400,12 +400,13 @@ All keys with comments: `PetCfg` in `xgonav/config.py`.
 | `enabled` | `true` | `home` ends via a pre-point, a straight run onto the start and a measurement against the image taken at the start; the room-map pose is corrected. Driven once on the Rider (2026-11-19) |
 | `vor_m` / `vor_tol_m` | 0.30 / 0.08 | distance of the pre-point from the start; arrival tolerance there |
 | `rueckwaerts` | `true` | pre-point in front of the start, last stretch driven backwards (map memory checks the arc). `false`: pre-point behind the start, forwards (until 2026-12-24; with a wall behind the start he circled ~25 s). Backwards: simulator only (wall 0.45 m behind the start, two runs each: 16–18 s instead of 32 s, turning 46–71° instead of 379–471°) |
+| `warte_s` | 10.0 | stand at the pre-point at most this long until a pending comparison with an earlier place and the map redraw are done (`[wiedersehen] zeichnen`); if the pose jumped by more than `vor_tol_m`, drive to the pre-point once more. 0: do not wait. Driven 2026-12-24 (~3 s) |
 | `gerade_v` | 0.16 | speed of the straight run, factor of `max_v` (~10 cm/s) |
 | `tiefe_schritt_m` / `basen` | 0.04 / 0.1…0.3 | keep a grey image every 4 cm of the straight run; depth images at these distances before the end |
 | `features` | 3000 | SIFT features per image |
 | `min_inl` | 30 | fewer consistent matches: no correction (offline outliers all < 27) |
 | `max_m` / `max_deg` | 0.5 / 15 | larger correction counts as a wrong measurement |
-| `max_lage_deg` / `agree_m` | 1.0 / 0.05 | pitch/roll residual of the anchor; free 6-DOF cross-check must lie this close |
+| `max_lage_deg` / `agree_m` | 1.5 / 0.05 | pitch/roll residual of the anchor; free 6-DOF cross-check must lie this close. 1.0 rejected all three runs of 2026-12-24 (pitch 1.1–1.4°); the residual does not bias the position (766 short pairs with 1.0–1.5°, pitch error added: median 0.9 cm off, max 9.7 cm) |
 | `nach_m` | 0.04 | remaining distance after the correction above which `home` drives once more |
 | `end_deg` / `end_s` | 2.0 / 8.0 | final turn to the start heading after the check: tolerance (instead of `[home] align_tol_deg` 10°); stops when it turns past the heading or after `end_s` |
 | `timeout_s` | 20 | wait this long for the measurement |

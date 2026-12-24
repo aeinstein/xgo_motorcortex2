@@ -1517,6 +1517,7 @@ class App:
                     w.pose = self._startbild_tick(f, w, pitch_dev, dyaw, dt)
                 if self.wiedersehen is not None:
                     self._wiedersehen_tick(f, w, pitch_dev, dyaw, dt)
+                    w.karte_offen_fn = self._karte_offen
                 # feste Bahn im Modus manual (POST /bahn): derselbe Wegfolger, dieselben Bremsgründe wie mit Planer
                 if hasattr(self.behavior, "want_plan") or getattr(self.behavior, "_bahn", None) is not None:
                     if self.lmap is not None and self.cfg.home.free_slow:
@@ -1717,6 +1718,14 @@ class App:
         log.info("Karte neu gezeichnet: Kurs %+.1f°, Pose %.2f m versetzt (%d Messungen, %d Beobachtungen, %d ms; "
                  "Tausch %.0f ms, Regelschritte höchstens %.0f ms auseinander)", z["kurs_deg"], z["sprung_m"],
                  z["messungen"], z["beobachtungen"], z["ms"], 1000 * (time.monotonic() - t0), 1000 * self._nz_max)
+
+    def _karte_offen(self) -> bool:
+        """Wird die Karte gleich noch korrigiert (Vergleich steht aus oder Neuzeichnen läuft)? home fragt das am Vorpunkt
+        je Regelschritt, nur solange es dort wartet."""
+        gm = self.gridmap
+        if gm.nach is None or gm.locked or gm.route or gm.zones:           # wird nicht neu gezeichnet
+            return False
+        return gm.nach.lauf is not None or self.wiedersehen.steht_aus(gm.nach.t, gm.pose())
 
     KARTE_PAUSE_S = 0.4          # Bodengrenzen aus Bildern vor dem Tausch kommen bis zu 3 Bilder später noch an
 

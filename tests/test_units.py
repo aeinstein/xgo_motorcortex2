@@ -2997,6 +2997,47 @@ def test_home_schlussfahrt_rueckwaerts():
     assert b.phase == "messen" and c.v == 0
 
 
+def test_home_wartet_am_vorpunkt_auf_die_karte():
+    """[startbild] warte_s: am Vorpunkt stehen, bis Vergleich und Neuzeichnen fertig sind; springt die Pose dabei weg vom
+    Vorpunkt, ihn einmal neu anfahren (ohne Weg: von dort weiter), dann die Schlussfahrt."""
+    from xgonav.behaviors import Home
+    cfg = Config.neutral()
+    cfg.startbild.enabled = True
+    d = cfg.startbild.vor_m
+    offen = [True]
+
+    def neu():
+        return Home(cfg.behavior, cfg.robot, cfg.home, cfg.startbild)
+
+    def w(t, pose):
+        x = _world_at(t, pose)
+        x.anker, x.karte_offen_fn = True, lambda: offen[0]
+        return x
+    b = neu()
+    c = b.step(w(1.0, (d, 0.0, 0.0)))
+    assert b.phase == "warte" and c.v == 0 and c.w == 0 and "warte" in c.status
+    offen[0] = False                                                      # nichts zu korrigieren: los
+    assert b.step(w(2.0, (d, 0.0, 0.0))).v < 0 and b.phase == "gerade"
+    offen[0] = True
+    b = neu()
+    b.step(w(1.0, (d, 0.0, 0.0)))                                         # Zeitgrenze
+    assert b.step(w(1.1 + cfg.startbild.warte_s, (d, 0.0, 0.0))).v < 0 and b.phase == "gerade"
+    b = neu()
+    b.step(w(1.0, (d, 0.0, 0.0)))
+    b.karte_korrigiert((0.0, 0.19, math.radians(4)))
+    c = b.step(w(3.0, (d, 0.19, math.radians(4))))                        # 19 cm daneben: Vorpunkt neu anfahren
+    assert b.phase == "weg" and c.v == 0
+    assert "zum Vorpunkt" in b.step(w(3.1, (d, 0.19, math.radians(4)))).status and b.want_plan(3.1)
+    b.set_path(None)                                                      # kein Weg: von hier aus weiter
+    c = b.step(w(3.2, (d, 0.19, math.radians(4))))
+    assert b.phase == "dreh" and c.w < 0
+    assert b.step(w(4.0, (d, 0.19, 0.0))).v < 0 and b.phase == "gerade"   # nicht noch einmal warten
+    b = neu()
+    b.step(w(1.0, (d, 0.0, 0.0)))
+    b.karte_korrigiert((0.0, 0.02, 0.0))                                  # nah genug: gleich weiter
+    assert b.step(w(3.0, (d, 0.02, 0.0))).v < 0 and b.phase == "gerade"
+
+
 def test_home_startbild_strecke_und_rueckwaerts():
     """Schlussfahrt trägt die Reststrecke (Strecke mit Halt); steht er nah am Start still, misst er; liegt der Start
     nach dem Abgleich nah hinter ihm, fährt er rückwärts nach statt umzudrehen (Rider 2026-11-25)."""

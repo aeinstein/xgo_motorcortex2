@@ -90,6 +90,9 @@ class World:
     # known_fn(pts, reach_m) = Strecke (m) entlang pts (Welt-m, ab der Pose), auf der die Raumkarte jede Zelle als
     # frei kennt, inf ab reach_m. Für das Tempo nach Kenntnis (home.bekannt_v/unbekannt_v).
     known_fn: object = None
+    # karte_offen_fn() = gleich wird die Raumkarte noch korrigiert (Vergleich mit einer alten Stelle oder Neuzeichnen
+    # steht aus, [wiedersehen] zeichnen). home wartet darauf am Vorpunkt; None ohne Wiedersehen
+    karte_offen_fn: object = None
 
     def bearing(self, x: float) -> float:
         """Bildspalte -> Winkel rad (links positiv)."""
@@ -1282,7 +1285,7 @@ class Home(Behavior):
         super().__init__(cfg, rcfg)
         self.h = hcfg or HomeCfg()
         self.sb = sbcfg if sbcfg is not None and sbcfg.enabled else None
-        self.phase = "weg"            # mit Startbild: weg -> dreh -> gerade -> messen -> fein -> ende
+        self.phase = "weg"            # mit Startbild: weg -> dreh -> warte -> gerade -> messen -> fein -> ende
         self.t_phase = 0.0
         self.ohne_sb = False          # Startbild aufgegeben: weiter wie ohne
         self.want_messung = False     # App: jetzt messen
@@ -1293,6 +1296,9 @@ class Home(Behavior):
         self._end_vz = 0.0
         self._gemessen = False        # Messung für diesen Halt schon angefordert
         self._grund = "–"             # Ergebnis der Messung (Status am Ende)
+        self._t_warte: float | None = None   # am Vorpunkt auf die Karte gewartet seit (einmal je Heimfahrt)
+        self._sprung = False          # Karte dabei korrigiert: Lage zum Vorpunkt neu prüfen
+        self._nochmal = False         # Vorpunkt zum zweiten Mal angefahren (höchstens einmal)
         self.f = PathFollower(cfg, rcfg, self.h, v=self.h.start_v)
         self.pending = False
         self.t_plan = -1e9
@@ -1329,6 +1335,7 @@ class Home(Behavior):
         self.f.versetzt(k)
         self.pending, self.t_plan = False, -1e9
         self.an.reset()
+        self._sprung = self.phase in ("dreh", "warte")
 
     def _mit_sb(self, w: World) -> bool:
         return self.sb is not None and not self.ohne_sb and (w.anker or self.phase != "weg")
@@ -1366,7 +1373,11 @@ class Home(Behavior):
             if c is not None:
                 return c
             vx, vy = self._vorpunkt(w.goal)
-            return self._weg(w, math.hypot(vx - x, vy - y), "zum Vorpunkt")
+            c = self._weg(w, math.hypot(vx - x, vy - y), "zum Vorpunkt")
+            if self._nochmal and self.gave_up:              # er stand schon fast dort: von hier aus weiter
+                self.gave_up = False
+                self._setze("dreh", w)
+            return c
         if dist < self.h.arrive_m:
             c = self.f.ausrichten(_wrap(gth - th))
             if c is not None:
@@ -1402,7 +1413,7 @@ class Home(Behavior):
             vx, vy = self._vorpunkt((gx, gy, gth))
             dv = math.hypot(vx - x, vy - y)
             # am Vorpunkt, oder festgefahren in seiner Nähe (Hindernis darauf): von hier aus weiter
-            if dv >= sb.vor_tol_m and not self.an.nah(dv):
+            if dv >= sb.vor_tol_m and not self.an.nah(dv) and not (self._nochmal and self.fails):
                 return None
             self.f.clear()
             self._setze("dreh", w)
@@ -1410,6 +1421,28 @@ class Home(Behavior):
             err = _wrap(gth - th)
             if abs(err) > math.radians(3.0):
                 return self.f.align(err, "Startbild: richte aus")
+            self._setze("warte", w)
+        if self.phase == "warte":
+            # Hier schaut er wie beim Start, der Kursfehler der Karte wird also gerade messbar. Fuhr er gleich los, kam
+            # die korrigierte Karte erst nach der Ankunft (Rider 20261224-130319: 19 cm und 4° daneben)
+            if self._t_warte is None:
+                self._t_warte = w.t
+            if (w.karte_offen_fn is not None and not self._sprung and w.t - self._t_warte < sb.warte_s
+                    and w.karte_offen_fn()):
+                return Command(0, 0, hmm, "Startbild: warte auf die Karte")
+            if self._sprung:
+                self._sprung = False
+                self._t_warte = -1e9                       # einmal genügt
+                vx, vy = self._vorpunkt((gx, gy, gth))
+                if math.hypot(vx - x, vy - y) >= sb.vor_tol_m and not self._nochmal:
+                    self._nochmal = True
+                    self.fails = 0
+                    self.f.clear()
+                    self._setze("weg", w)
+                    return Command(0, 0, hmm, "Startbild: Karte korrigiert")
+                if abs(_wrap(gth - th)) > math.radians(3.0):
+                    self._setze("dreh", w)
+                    return Command(0, 0, hmm, "Startbild: Karte korrigiert")
             self._setze("gerade", w)
         if self.phase == "gerade":
             r = -1.0 if sb.rueckwaerts else 1.0            # Fahrtrichtung

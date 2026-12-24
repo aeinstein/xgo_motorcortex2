@@ -367,6 +367,26 @@ class Wiedersehen:
     _vergessen = None
     _leeren_offen = False                    # Warteschlange war voll: Bilder der alten Stellen noch im Prozess
 
+    def _lage(self, pose: tuple) -> list:
+        """Je Stelle Abstand (m), Unterschied der Blickrichtung (Grad) und die Stelle selbst."""
+        return [(math.hypot(pose[0] - s.pose[0], pose[1] - s.pose[1]),
+                 abs(math.degrees(wrap(pose[2] - s.pose[2]))), s) for s in self.stellen]
+
+    def _kandidat(self, t: float, pose: tuple, lage: list):
+        """Stelle, mit der hier verglichen werden soll, oder None (keine, hier schon verglichen, Vergleich läuft)."""
+        c, v = self.cfg, self._verglichen
+        if self._offen or not (v is None or math.hypot(pose[0] - v[0], pose[1] - v[1]) >= c.weg_m
+                               or abs(wrap(pose[2] - v[2])) >= math.radians(c.weg_deg)):
+            return None
+        # nah und gleiche Blickrichtung zählt am meisten; sonst die ältere (mehr angesammelter Fehler)
+        kand = [(d / c.dist_m + w / c.win_deg - min(1.0, (t - s.t) / 60.0), s.nr, s) for d, w, s in lage
+                if d < c.dist_m and w < c.win_deg and t - s.t > c.alter_s]
+        return min(kand)[2] if kand else None
+
+    def steht_aus(self, t: float, pose: tuple) -> bool:
+        """Läuft ein Vergleich, oder kommt an dieser Pose gleich noch einer? (home wartet darauf am Vorpunkt)"""
+        return self.rechner.fehler is None and (self._offen or self._kandidat(t, pose, self._lage(pose)) is not None)
+
     def schritt(self, t: float, pose: tuple, rate_dps: float, karte, bild) -> Messung | None:
         """Je Regelschritt, nur balancierend und mit gültiger Pose. pose zur Bildzeit; karte: Kennung der Raumkarte;
         bild(): (Graubild, Blick) des aktuellen Bilds oder None (zu dunkel), nur bei Bedarf gerufen. Rückgabe: ein
@@ -393,17 +413,9 @@ class Wiedersehen:
         if self._leeren_offen:
             self._leeren_offen = not self.rechner.auftrag("leer")
             return erg
-        lage = [(math.hypot(pose[0] - s.pose[0], pose[1] - s.pose[1]),
-                 abs(math.degrees(wrap(pose[2] - s.pose[2]))), s) for s in self.stellen]
+        lage = self._lage(pose)
         neu = not self._voll and not any(d < c.neu_m and w < c.neu_deg for d, w, _ in lage)
-        alt = None
-        v = self._verglichen
-        if not self._offen and (v is None or math.hypot(pose[0] - v[0], pose[1] - v[1]) >= c.weg_m
-                                or abs(wrap(pose[2] - v[2])) >= math.radians(c.weg_deg)):
-            # nah und gleiche Blickrichtung zählt am meisten; sonst die ältere (mehr angesammelter Fehler)
-            kand = [(d / c.dist_m + w / c.win_deg - min(1.0, (t - s.t) / 60.0), s.nr, s) for d, w, s in lage
-                    if d < c.dist_m and w < c.win_deg and t - s.t > c.alter_s]
-            alt = min(kand)[2] if kand else None
+        alt = self._kandidat(t, pose, lage)
         if not neu and alt is None:
             return erg
         self._t = t

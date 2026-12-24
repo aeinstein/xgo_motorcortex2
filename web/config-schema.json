@@ -1811,6 +1811,12 @@
        "hilfe": "am Vorpunkt angekommen"
       },
       {
+       "key": "warte_s",
+       "typ": "float",
+       "default": 10.0,
+       "hilfe": "Am Vorpunkt höchstens so lange stehen, bis der Vergleich mit einer alten Stelle und ein Neuzeichnen der Karte fertig sind ([wiedersehen] zeichnen), dann mit der korrigierten Pose weiter; 0 = nicht warten"
+      },
+      {
        "key": "gerade_v",
        "typ": "float",
        "default": 0.16,
@@ -1862,8 +1868,8 @@
       {
        "key": "max_lage_deg",
        "typ": "float",
-       "default": 1.0,
-       "hilfe": "Nick-/Roll-Rest des Ankers (offline +0,3° / −0,2°)"
+       "default": 1.5,
+       "hilfe": "Nick-/Roll-Rest des Ankers. 1,0 verwarf am 2026-12-24 alle drei Heimfahrten (Nick 1,1–1,4°). Der Rest verfälscht die Lage nicht: 766 Messungen mit 1,0–1,5° Rest (Nickfehler eingerechnet) lagen im Median 0,9 cm daneben, höchstens 9,7 cm"
       },
       {
        "key": "agree_m",

@@ -1998,7 +1998,7 @@ Status JSON <code>grid</code>: <code>pose [x m, y m, yaw °]</code>, <code>start
 </tr>
 <tr>
 <td>Ending of <code>home</code></td>
-<td>path to a pre-point 0.30 m in front of the start → turn to start heading → straight backwards onto the start (grey image every 4 cm) → stand 0.5 s → measure → if &gt; 4 cm left: turn to the start, drive (once) → turn to the start heading within <code>end_deg</code> 2° (stop on overshoot or after 8 s)</td>
+<td>path to a pre-point 0.30 m in front of the start → turn to start heading → wait there for a pending map correction (<code>warte_s</code>, at most 10 s) → straight backwards onto the start (grey image every 4 cm) → stand 0.5 s → measure → if &gt; 4 cm left: turn to the start, drive (once) → turn to the start heading within <code>end_deg</code> 2° (stop on overshoot or after 8 s)</td>
 </tr>
 <tr>
 <td>Measurement</td>
@@ -2083,7 +2083,7 @@ Status JSON <code>grid</code>: <code>pose [x m, y m, yaw °]</code>, <code>start
 </tbody>
 </table>
 <h4 id="redraw-stage-2-xgonavnachzeichnenpy-wiedersehen-zeichnen">Redraw (stage 2, <code>xgonav/nachzeichnen.py</code>, <code>[wiedersehen] zeichnen</code>)<a class="headerlink" href="#redraw-stage-2-xgonavnachzeichnenpy-wiedersehen-zeichnen" title="Permanent link">&para;</a></h4>
-<p>Off by default, on on the Rider since 2026-12-24. First run 20261224-122401 (explore, home, 75 s): redrawn three times (+0.9°, −2.4°, −2.1°), about 1° left at the end according to the replay; a swap during the final straight left him standing 3 cm before the start (fixed). Second run 20261224-123808: +1.7°, −1.6°, −1.8°, arrived; the last swap fell into the final straight. Swap 9–16 ms, control steps at most 109 ms apart; on the way home ~25 s of circling around the pre-point at the wall behind the start (now in front of the start, <code>[startbild] rueckwaerts</code>).</p>
+<p>Off by default, on on the Rider since 2026-12-24. First run 20261224-122401 (explore, home, 75 s): redrawn three times (+0.9°, −2.4°, −2.1°), about 1° left at the end according to the replay; a swap during the final straight left him standing 3 cm before the start (fixed). Second run 20261224-123808: +1.7°, −1.6°, −1.8°, arrived; the last swap fell into the final straight. Swap 9–16 ms, control steps at most 109 ms apart; on the way home ~25 s of circling around the pre-point at the wall behind the start (now in front of the start, <code>[startbild] rueckwaerts</code>). Third run 20261224-130319: backwards onto the start without circling, but the redraw (−4.2°, 0.19 m) finished only after arrival and the start image (0.16 m, −4.3°) was rejected (pitch 1.1°, limit 1.0°): ~0.15–0.19 m beside the start. Hence <code>[startbild] warte_s</code> and <code>max_lage_deg</code> 1.5. Fourth run 20261224-132503 with both: waited ~3 s at the pre-point, redraw −2.8° / 0.12 m, pre-point driven once more, backwards onto the start; the start image then accepted 2 cm / −0.8° (197 matches).</p>
 <table>
 <thead>
 <tr>

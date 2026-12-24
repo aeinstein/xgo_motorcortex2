@@ -3625,6 +3625,11 @@ Sounds: <code>sound</code> true, <code>sound_dir</code> <code>/opt/xgonav/sounds
 <td>pre-point in front of the start, last stretch driven backwards (map memory checks the arc). <code>false</code>: pre-point behind the start, forwards (until 2026-12-24; with a wall behind the start he circled ~25 s). Backwards: simulator only (wall 0.45 m behind the start, two runs each: 16–18 s instead of 32 s, turning 46–71° instead of 379–471°)</td>
 </tr>
 <tr>
+<td><code>warte_s</code></td>
+<td>10.0</td>
+<td>stand at the pre-point at most this long until a pending comparison with an earlier place and the map redraw are done (<code>[wiedersehen] zeichnen</code>); if the pose jumped by more than <code>vor_tol_m</code>, drive to the pre-point once more. 0: do not wait. Driven 2026-12-24 (~3 s)</td>
+</tr>
+<tr>
 <td><code>gerade_v</code></td>
 <td>0.16</td>
 <td>speed of the straight run, factor of <code>max_v</code> (~10 cm/s)</td>
@@ -3651,8 +3656,8 @@ Sounds: <code>sound</code> true, <code>sound_dir</code> <code>/opt/xgonav/sounds
 </tr>
 <tr>
 <td><code>max_lage_deg</code> / <code>agree_m</code></td>
-<td>1.0 / 0.05</td>
-<td>pitch/roll residual of the anchor; free 6-DOF cross-check must lie this close</td>
+<td>1.5 / 0.05</td>
+<td>pitch/roll residual of the anchor; free 6-DOF cross-check must lie this close. 1.0 rejected all three runs of 2026-12-24 (pitch 1.1–1.4°); the residual does not bias the position (766 short pairs with 1.0–1.5°, pitch error added: median 0.9 cm off, max 9.7 cm)</td>
 </tr>
 <tr>
 <td><code>nach_m</code></td>
