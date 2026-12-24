@@ -4,7 +4,7 @@ Everything that runs per frame on the CM4 is C++ (`xgonav/native/`), loaded by c
 
 | Library / file | Content |
 |---|---|
-| `libxgofast.so` | `egofast.cpp` (ego-motion), `floornet.cpp` (FloorNet, NEON), `gridfast.cpp` (room map), `navfast.cpp` (A*, frontier, local map, path check), `linsefast.cpp` (undistortion), `jpegfast.cpp` (hardware JPEG), `stimmfast.cpp` (voice samples) |
+| `libxgofast.so` | `egofast.cpp` (ego-motion), `floornet.cpp` (FloorNet, NEON), `freifast.cpp` (free space from its rows), `gridfast.cpp` (room map), `navfast.cpp` (A*, frontier, local map, path check), `linsefast.cpp` (undistortion), `jpegfast.cpp` (hardware JPEG), `stimmfast.cpp` (voice samples) |
 | `libxgocam.so` | `camfast.cpp`: libcamera directly, undistorts from the DMA buffer |
 | `libxgoseh.so` | `sehfast.cpp`: YOLO, YuNet and MobileFaceNet via ncnn, no OpenCV |
 

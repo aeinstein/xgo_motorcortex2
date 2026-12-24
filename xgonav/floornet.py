@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import ctypes
 import logging
+import math
 import os
 
 import numpy as np
@@ -108,7 +109,9 @@ class ZeilenGlaetter:
 
     Gemittelt wird nie: Bei gerader Zahl gültiger Werte fällt der älteste weg, sonst entstünde eine Zeile, die kein
     Bild gemeldet hat. Spalten, zu denen eine alte Ausgabe nichts sagt (am Horizont, aus dem Bild gedreht), zählen
-    für diese Ausgabe nicht mit."""
+    für diese Ausgabe nicht mit.
+
+    Am Rider rechnet das der C++-Kern (native/freifast.cpp); beide Wege gleich ändern (tests/test_freifast.py)."""
 
     MAX_DT = 0.5            # s: ältere Ausgaben verfallen
     MAX_SPRUNG_M = 0.3      # Posensprung zwischen zwei Ausgaben (Kartenabgleich): Verlauf verwerfen
@@ -137,10 +140,10 @@ class ZeilenGlaetter:
             vor = np.where(ok, geo.cam_h / np.tan(beta), np.nan)       # nach vorn ab Kamerafußpunkt
             links = vor * (geo.cx - x) / geo.f
             # Welt: Pose ist die Radachse, die Kamera sitzt cam_fwd davor
-            c0, s0 = np.cos(pose0[2]), np.sin(pose0[2])
+            c0, s0 = math.cos(pose0[2]), math.sin(pose0[2])
             wx = pose0[0] + (vor + geo.cam_fwd) * c0 - links * s0
             wy = pose0[1] + (vor + geo.cam_fwd) * s0 + links * c0
-            c1, s1 = np.cos(pose1[2]), np.sin(pose1[2])
+            c1, s1 = math.cos(pose1[2]), math.sin(pose1[2])
             dx, dy = wx - pose1[0], wy - pose1[1]
             vor1 = dx * c1 + dy * s1 - geo.cam_fwd
             links1 = -dx * s1 + dy * c1

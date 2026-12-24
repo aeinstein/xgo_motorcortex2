@@ -3,13 +3,15 @@
 FloorNet (floornet.py, C++-Kern) liefert je Netzspalte die Vollbildzeile, an der der Boden endet. Hier wird daraus
 FreeSpace: je Spalte der Arbeitsauflösung ([freespace] width) der Anteil der Strecke bis zum Horizont, der frei ist,
 um den Roll der Kamera geradegedreht, dazu Sektoren für safety(). Das Netz rechnet im eigenen Thread
-(FreeSpaceWorker), wahlweise über die letzten Ausgaben beruhigt (floornet.ZeilenGlaetter).
+(FreeSpaceWorker), wahlweise über die letzten Ausgaben beruhigt (floornet.ZeilenGlaetter). Am Rider macht der C++-Kern
+alles nach dem Netz in einem Aufruf (native/freifast.cpp, FreiKern); Python rechnet dasselbe für PC und Simulator.
 
 Es gibt keinen Ersatzweg: Fehlt das Netz oder fällt es aus, ist der Rider blind (FreeSpaceWorker.blind), dann
 steht safety() still. Im Simulator liefert sim.SimFloorNet dieselben Zeilen aus der Ground Truth.
 """
 from __future__ import annotations
 
+import ctypes
 import logging
 import math
 import threading
@@ -18,11 +20,14 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from . import fastlib
 from .affinity import pin_thread
 from .config import FreespaceCfg
 from .geometry import CamGeometry
 
 log = logging.getLogger(__name__)
+
+_FREI_ABI = 1
 
 
 @dataclass
@@ -86,7 +91,7 @@ def _p20(a: np.ndarray) -> float:
     pos = 0.2 * (len(s) - 1)
     lo = int(pos)
     hi = min(lo + 1, len(s) - 1)
-    return float(s[lo] + (s[hi] - s[lo]) * (pos - lo))
+    return float(s[lo]) + float(s[hi] - s[lo]) * (pos - lo)      # unabhängig von der numpy-Fassung in double
 
 
 def column_runs(columns) -> list[tuple[int, int]]:
@@ -130,8 +135,19 @@ class FreeSpaceEstimator:
         rows = np.asarray(rows, np.float32)
         if self.rand_px:
             rows = rows.copy()
-            rows[max(0, int(len(rows) * (1.0 - self.rand_px / (self.W * self.scale)))):] = np.nan
+            rows[self.rand_ab(len(rows)):] = np.nan
         return rows
+
+    def rand_ab(self, n: int) -> int:
+        """Erste von n Netzspalten, die zum rechten Rand gehört (n = kein Rand)."""
+        return max(0, int(n * (1.0 - self.rand_px / (self.W * self.scale)))) if self.rand_px else n
+
+    def kanten(self, n: int) -> np.ndarray:
+        """Spaltengrenzen der n Sektoren (konstant je Sektorzahl)."""
+        ex = self._edges_x.get(n)
+        if ex is None:
+            ex = self._edges_x[n] = np.linspace(0, self.W, n + 1).astype(np.int32)
+        return ex
 
     def from_net(self, rows: np.ndarray, pitch_dev: float = 0.0, roll_deg: float = 0.0) -> FreeSpace:
         """FreeSpace aus den Grenzzeilen des Netzes. roll_deg: Roll der Kamera zur Bildzeit."""
@@ -147,13 +163,66 @@ class FreeSpaceEstimator:
         if roll_deg and self.geo is not None:
             fs.columns = roll_columns(fs.columns, fs.horizon_row, self.H, self.W, self.geo.cx / self.scale, roll_deg)
         n = len(fs.sectors)
-        ex = self._edges_x.get(n)
-        if ex is None:                           # konstant je Sektorzahl
-            ex = self._edges_x[n] = np.linspace(0, self.W, n + 1).astype(int)
+        ex = self.kanten(n)
         fs.sectors = [_p20(fs.columns[ex[i]:ex[i + 1]]) for i in range(n)]
         fs.known_from = None
         fs.net_rows = rows
         fs.src = "net"
+
+
+class _FreiJob(ctypes.Structure):            # = FreiJob in native/freifast.cpp
+    _fields_ = [(n, ctypes.c_int32) for n in ("n", "w", "nsek", "rand_ab", "glatt_n", "mit_pose")] + \
+               [(n, ctypes.c_double) for n in ("h", "scale", "horizont", "roll_tan", "roll_cx", "half_h", "f", "cx",
+                                               "tilt", "cam_h", "cam_fwd", "x", "y", "th", "pitch", "t")]
+
+
+class FreiKern:
+    """Alles nach dem Netz in einem Aufruf des C++-Kerns (native/freifast.cpp): Rand, Glätten, Spalten, Roll, Sektoren.
+    Gleiches Ergebnis wie ZeilenGlaetter + FreeSpaceEstimator.from_net."""
+
+    def __init__(self, lib, est: FreeSpaceEstimator, glatt_n: int = 0):
+        self._lib, self.est, self.glatt_n = lib, est, int(glatt_n)
+        self._vn = ctypes.c_int32(0)         # gefüllte Einträge im Verlauf
+        self._verlauf = self._vmeta = None   # letzte Ausgaben und ihre (x, y, th, pitch, t), neueste zuerst
+        lib.frei_schritt.restype = ctypes.c_int
+        lib.frei_schritt.argtypes = [ctypes.POINTER(_FreiJob), *[ctypes.c_void_p] * 3, ctypes.POINTER(ctypes.c_int32),
+                                     *[ctypes.c_void_p] * 4]
+
+    @classmethod
+    def neu(cls, est: FreeSpaceEstimator, glatt_n: int = 0) -> "FreiKern | None":
+        """None ohne Bibliothek, bei falscher ABI-Nummer oder [freespace] native = false: dann rechnet Python."""
+        lib = fastlib.load() if est.cfg.native else None
+        return cls(lib, est, glatt_n) if fastlib.check_abi(lib, "frei_abi", _FREI_ABI) else None
+
+    def reset(self) -> None:
+        self._vn.value = 0
+
+    def schritt(self, netz: np.ndarray, pose, pitch_dev: float, t: float, roll_deg: float = 0.0) -> FreeSpace:
+        """Zeilen des Netzes -> FreeSpace. ValueError bei ungültigen Zeilen."""
+        est, geo = self.est, self.est.geo
+        netz = np.ascontiguousarray(netz, np.float32)
+        n, nsek = len(netz), est.cfg.sectors
+        if self._verlauf is None or self._verlauf.shape[1] != n:
+            k = max(1, self.glatt_n - 1)
+            self._verlauf, self._vmeta = np.empty((k, n), np.float32), np.empty((k, 5))
+            self._vn.value = 0
+        hor = est.horizon(pitch_dev)
+        j = _FreiJob(n=n, w=est.W, nsek=nsek, rand_ab=est.rand_ab(n), glatt_n=self.glatt_n,
+                     mit_pose=int(pose is not None and geo is not None), h=est.H, scale=est.scale, horizont=hor,
+                     pitch=pitch_dev, t=t)
+        if geo is not None:
+            j.half_h, j.f, j.cx, j.tilt = geo.H / 2, geo.f, geo.cx, math.radians(geo.tilt_deg)
+            j.cam_h, j.cam_fwd = geo.cam_h, geo.cam_fwd
+            j.roll_tan, j.roll_cx = math.tan(math.radians(roll_deg)), geo.cx / est.scale
+        if pose is not None:
+            j.x, j.y, j.th = pose
+        rows, spalten, sek = np.empty(n, np.float32), np.empty(est.W, np.float32), np.empty(nsek)
+        if self._lib.frei_schritt(ctypes.byref(j), netz.ctypes.data, self._verlauf.ctypes.data, self._vmeta.ctypes.data,
+                                  ctypes.byref(self._vn), est.kanten(nsek).ctypes.data, rows.ctypes.data,
+                                  spalten.ctypes.data, sek.ctypes.data) != 0:
+            raise ValueError("FloorNet liefert ungültige Zeilen")
+        return FreeSpace(sek.tolist(), spalten, hor, True, None, pitch_dev, net_rows=rows,
+                         net_rows_raw=netz if self.glatt_n > 1 else None)
 
 
 class FreeSpaceWorker:
@@ -169,8 +238,9 @@ class FreeSpaceWorker:
         self.net = net
         self.blind = net is None
         self._net_lock = threading.Lock()  # set_net tauscht das Netz nie während run
-        self.smooth = None                 # Kante über die Zeit beruhigen
-        if net_smooth_n > 1:
+        self.kern = FreiKern.neu(est, net_smooth_n)      # C++; None = Python
+        self.smooth = None                 # Kante über die Zeit beruhigen (Python-Weg)
+        if net_smooth_n > 1 and self.kern is None:
             from .floornet import ZeilenGlaetter
             self.smooth = ZeilenGlaetter(net_smooth_n)
         self.net_ms = 0.0                  # gleitendes Mittel der Rechenzeit
@@ -201,14 +271,14 @@ class FreeSpaceWorker:
         with self._net_lock:
             alt, self.net = self.net, net
             self.blind = net is None
-            if self.smooth is not None:
-                self.smooth.reset()
+            self.reset()
         return alt
 
     def reset(self) -> None:
         """Glätten neu beginnen (nach Kamerastart, Aufstehen, geänderter Belichtung)."""
-        if self.smooth is not None:
-            self.smooth.reset()
+        for g in (self.kern, self.smooth):
+            if g is not None:
+                g.reset()
 
     @staticmethod
     def job(bgr, pitch_dev: float, pose=None, t: float | None = None, roll_deg: float = 0.0, odo=None) -> tuple:
@@ -244,6 +314,18 @@ class FreeSpaceWorker:
                 with self._cond:
                     self._result = fs
 
+    def _python(self, roh: np.ndarray, pose, pitch_dev: float, t: float, roll_deg: float) -> FreeSpace:
+        """Wie FreiKern.schritt, für PC und Simulator; beide Wege gleich ändern (tests/test_freifast.py)."""
+        if not np.isfinite(roh).all():
+            raise ValueError("FloorNet liefert ungültige Zeilen")
+        rows = self.est.ohne_rand(roh)              # vor dem Glätten: sonst wandert der Rand beim Drehen ins Bild
+        if self.smooth is not None:
+            rows = self.smooth.glaetten(rows, pose, pitch_dev, t, self.est.geo)
+        fs = self.est.from_net(rows, pitch_dev, roll_deg)
+        if self.smooth is not None:
+            fs.net_rows_raw = roh
+        return fs
+
     def compute(self, job: tuple) -> FreeSpace | None:
         """Ein Auftrag (job()): Netz rechnen, glätten, in FreeSpace umrechnen. None, wenn blind."""
         if self.net is None:
@@ -255,15 +337,10 @@ class FreeSpaceWorker:
                 return None
             try:
                 rows = np.asarray(self.net.run(bgr), np.float32)
-                if not np.isfinite(rows).all():
-                    raise ValueError("FloorNet liefert ungültige Zeilen")
-                roh = rows
-                rows = self.est.ohne_rand(rows)     # vor dem Glätten: sonst wandert der Rand beim Drehen ins Bild
-                if self.smooth is not None:
-                    rows = self.smooth.glaetten(rows, pose, pitch_dev, t, self.est.geo)
-                fs = self.est.from_net(rows, pitch_dev, roll_deg)
-                if self.smooth is not None:
-                    fs.net_rows_raw = roh
+                if self.kern is not None:
+                    fs = self.kern.schritt(rows, pose, pitch_dev, t, roll_deg)
+                else:
+                    fs = self._python(rows, pose, pitch_dev, t, roll_deg)
                 fs.pose, fs.odo = pose, odo
             except Exception:
                 log.exception("FloorNet fehlgeschlagen: blind, der Rider fährt nicht mehr selbst")

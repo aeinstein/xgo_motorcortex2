@@ -117,7 +117,7 @@ The drive rows come from different scenes and light; they are not a clean compar
 
 ## Smoothing over time (2026-11-11)
 
-`[freespace] net_smooth_n` (`xgonav/floornet.py`, `ZeilenGlaetter`; 3 on the Rider): the last n network outputs are mapped onto the current frame through the floor plane (map pose, pitch), the median per column counts. No retraining, numpy on n × 80 values. Measured with `tools/floornet/glaetten_eval.py` on explore10–12 (4 551 frames, every second camera frame, network `lauf_stage3`, stage 3 labels of prompt 10):
+`[freespace] net_smooth_n` (`xgonav/floornet.py`, `ZeilenGlaetter`; 3 on the Rider): the last n network outputs are mapped onto the current frame through the floor plane (map pose, pitch), the median per column counts. No retraining, n × 80 values, on the Rider in C++ (`native/freifast.cpp`). Measured with `tools/floornet/glaetten_eval.py` on explore10–12 (4 551 frames, every second camera frame, network `lauf_stage3`, stage 3 labels of prompt 10):
 
 | Variant | Jumps > 20 rows to the previous frame | Median jump | < 1 m falsely free | < 1 m falsely blocked |
 |---|---|---|---|---|

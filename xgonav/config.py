@@ -354,6 +354,9 @@ class FreespaceCfg:
     # So viele Vollbildspalten am rechten Rand gelten als unbekannt (weder frei noch Wand): Der Einbau-Gier der Kamera
     # ist aus dem Bild gedreht (camera.lens_yaw_deg), rechts fehlt dadurch echter Bildinhalt. 0 = aus.
     rand_rechts_px: int = 26
+    # Alles nach dem Netz (Rand, Glätten, Spalten, Roll, Sektoren) im C++-Kern (native/freifast.cpp), falls gebaut;
+    # gleiches Ergebnis wie Python
+    native: bool = True
 
 
 @dataclass

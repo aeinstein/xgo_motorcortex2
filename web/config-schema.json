@@ -1159,6 +1159,12 @@
        "typ": "int",
        "default": 26,
        "hilfe": "So viele Vollbildspalten am rechten Rand gelten als unbekannt (weder frei noch Wand): Der Einbau-Gier der Kamera ist aus dem Bild gedreht (camera.lens_yaw_deg), rechts fehlt dadurch echter Bildinhalt. 0 = aus."
+      },
+      {
+       "key": "native",
+       "typ": "bool",
+       "default": true,
+       "hilfe": "Alles nach dem Netz (Rand, Glätten, Spalten, Roll, Sektoren) im C++-Kern (native/freifast.cpp), falls gebaut; gleiches Ergebnis wie Python"
       }
      ]
     },

@@ -53,6 +53,7 @@ Noch in `xgo-drv`:
 | `linsefast` | Bild entzerren |
 | `egofast` | Eigenbewegung aus dem Bild |
 | `floornet` | Bodennetz |
+| `freifast` | Freiraum aus den Zeilen des Bodennetzes: Rand, Glätten, Roll, Sektoren |
 | `gridfast` | Beobachtungen in die Raumkarte eintragen |
 | `navfast` | Wegplanung, Erkundungsziele, Merkkarte, Bahnprüfung, Wandabstand, Zielpunkt des Wegfolgers |
 | `jpegfast` | JPEG im Hardware-Kodierer |
@@ -74,11 +75,11 @@ Noch in `xgo-drv`:
 | Verhalten und Sicherheit | `behaviors`, `pet`, `innen`, `gedaechtnis`, `dunkel` |
 | Ansteuerung | `robot`, `fahrrahmen` |
 | Lage und Weg | `imu`, `wheels`, `odomfusion`, `geometry` |
-| Sehen | `tracker`, `detector`*, `gesicht`*, `freespace` |
+| Sehen | `tracker`, `detector`*, `gesicht`* |
 | Karte | `gridmap`*, `route`, `reloc`, `startbild`, `wandlinien`, `wiedersehen` |
 | Ton und Ausdruck | `ortung` (schaltet und liest `xgo-ortung`), `stimme`*, `babbel`, `emotion`, `augen`, `lcd` |
 | Dienste | `web`, `wlan`, `rawrec` |
-| steuern vor allem C++ (Abschnitt 2) | `camera`, `egomotion`, `floornet`, `planner`, `frontier`, `localmap`, `jpeg`, `fastlib`, `navfast`, `sehfast` |
+| steuern vor allem C++ (Abschnitt 2) | `camera`, `egomotion`, `floornet`, `freespace`, `planner`, `frontier`, `localmap`, `jpeg`, `fastlib`, `navfast`, `sehfast` |
 
 \* teils in C++. Nur für den PC: `sim`.
 
