@@ -248,3 +248,174 @@ def test_app_misst_nur():
     w.balancing, fr.bgr, fr.t = True, np.zeros((480, 640, 3), np.uint8), 9.0
     a._wiedersehen_tick(fr, w, 0.0, 0.0, 0.04)
     assert not a.wiedersehen.stellen                              # zu dunkel
+
+
+# ---- Stufe 2: Kursfehler verteilen, Karte neu zeichnen (xgonav/nachzeichnen.py) ----
+
+def _karte(**kw):
+    from xgonav.freespace import CamGeometry
+    from xgonav.gridmap import GridMap
+    from xgonav.nachzeichnen import Nachzeichner
+    cfg = Config.neutral()
+    for k, v in kw.items():
+        setattr(cfg.wiedersehen, k, v)
+    gm = GridMap(cfg.grid, CamGeometry(640, 480, 91.0, 0.0, 43.0, 85.0), 160, 120)
+    gm.nach = Nachzeichner(cfg.wiedersehen, gm)
+    return gm
+
+
+def _sicht(i=0):
+    from xgonav.freespace import FreeSpace
+    z = np.full(160, 85.0, np.float32)
+    z[40:80] = 80.0 + i % 5
+    return FreeSpace(columns=z, horizon_row=45.0, valid=True)
+
+
+def _fahre(gm, faktor, n=400):
+    """Kreis (3 m Umfang je 200 Schritte); gemessener Kurs = wahrer Kurs * faktor. Liefert die wahren Posen."""
+    wahr, x, y, th = [], 0.0, 0.0, 0.0
+    gm.nach.schritt(0.0, gm.pose())
+    for i in range(1, n + 1):
+        d = 2 * math.pi / 200
+        gm.move(0.015, d * faktor)
+        th += d
+        x, y = x + 0.015 * math.cos(th - d / 2), y + 0.015 * math.sin(th - d / 2)
+        gm.nach.schritt(0.04 * i, gm.pose())
+        if i % 3 == 0:
+            gm.add_freespace(_sicht(i), 0.0)
+        wahr.append((x, y, th))
+    return wahr
+
+
+def _mess(gm, wahr, i, j, falsch=0.0):
+    return ws.Messung(True, "gemessen", 0.04 * j, 0.04 * (j - i), t_alt=0.04 * i, sigma_deg=0.1,
+                      bild_deg=math.degrees(wahr[j - 1][2] - (wahr[i - 1][2] if i else 0.0)) + falsch)
+
+
+def _zeichne(gm):
+    assert gm.nach.anfangen()
+    while gm.nach.zeichne():
+        pass
+    assert gm.nach.fertig()
+    return gm.nach.tauschen()
+
+
+def test_nachzeichnen_gleiche_bahn_gleiche_karte():
+    """Ohne Kursänderung gezeichnet ergibt der Mitschnitt genau die Karte, die schon da ist, samt Grundlage davor."""
+    gm = _karte(zeichnen_ab_deg=0.0)
+    gm.lo[100:110, 100:110] = 2.0                                  # stand schon in der Karte
+    wahr = _fahre(gm, 1.0)
+    vor = gm.lo.copy()
+    gm.nach._pruefen = True
+    k = _zeichne(gm)
+    assert k == pytest.approx((0, 0, 0), abs=1e-9)
+    assert np.abs(gm.lo - vor).max() < 1e-3 and gm.pose() == pytest.approx(wahr[-1], abs=0.02)
+
+
+def test_nachzeichnen_verteilt_den_fehler():
+    """2 % zu viel Kurs über zwei Kreise = 14,4°: eine Messung am Ende bringt Pose, Weg und Karte auf die wahre Bahn."""
+    gut, gm = _karte(), _karte(drift_deg=3.0)
+    _fahre(gut, 1.0)
+    wahr = _fahre(gm, 1.02)
+    alt = np.abs(gm.lo - gut.lo).sum()
+    assert math.degrees(gm.th - wahr[-1][2]) == pytest.approx(14.4, abs=0.1)
+    assert gm.nach.messung(_mess(gm, wahr, 0, 400))
+    k = _zeichne(gm)
+    assert math.degrees(k[2]) == pytest.approx(-14.4, abs=0.5)
+    assert math.degrees(gm.th - wahr[-1][2]) == pytest.approx(0.0, abs=0.5)
+    assert math.hypot(gm.x - wahr[-1][0], gm.y - wahr[-1][1]) < 0.03
+    assert np.abs(gm.lo - gut.lo).sum() < 0.4 * alt
+    p = gm.nach.pose_bei(0.04 * 200)                              # unterwegs, ohne Messung dort
+    assert p == pytest.approx(wahr[199], abs=0.03)
+    assert gm.stand == 1 and gm.start == (0.0, 0.0, 0.0)
+    # Zweite Messung passt schon: nichts mehr zu zeichnen
+    assert gm.nach.messung(_mess(gm, wahr, 100, 400)) and not gm.nach.anfangen()
+
+
+def test_nachzeichnen_weiterfahren_waehrenddessen():
+    """Was beim Zeichnen dazukommt, ist nach dem Tausch dabei; Beobachtungen mit Pose von vorher werden verworfen."""
+    gm = _karte(drift_deg=3.0)
+    wahr = _fahre(gm, 1.02)
+    gm.nach.messung(_mess(gm, wahr, 0, 400))
+    assert gm.nach.anfangen() and gm.nach.zeichne()
+    vor = len(gm.nach.buch)
+    gm.move(0.0, 0.3)
+    gm.nach.schritt(17.0, gm.pose())
+    gm.add_freespace(_sicht(), 0.0, stand=gm.stand)
+    assert len(gm.nach.buch) == vor + 1
+    alt = gm.stand
+    while gm.nach.zeichne():
+        pass
+    gm.nach.tauschen()
+    assert gm.nach.letztes["beobachtungen"] == sum(e[0] == "b" for e in gm.nach.buch)
+    lo = gm.lo.copy()
+    gm.add_freespace(_sicht(), 0.0, stand=alt)
+    assert np.array_equal(lo, gm.lo)
+
+
+def test_nachzeichnen_verwirft_falsche_messung_und_beginnt_neu():
+    gm = _karte()
+    wahr = _fahre(gm, 1.0)
+    assert not gm.nach.messung(_mess(gm, wahr, 300, 400, falsch=40.0)) and gm.nach.verworfen == 1
+    assert not gm.nach.anfangen()
+    gm.shift_pose((1.0, 0.0, 0.0))                                 # Startbild-Korrektur
+    assert not gm.nach.messung(_mess(gm, wahr, 0, 400))
+    gm.nach.schritt(20.0, gm.pose())
+    assert not gm.nach.buch and gm.nach._ns == 1
+
+
+def test_nachzeichnen_voller_speicher():
+    gm = _karte(max_beob=50)
+    _fahre(gm, 1.0)
+    assert gm.nach.voll and len(gm.nach.buch) <= 50
+
+
+def test_app_erste_stelle_und_neuzeichnen():
+    """Nach dem Aufspringen erst merken, wenn er ausgeschwungen hat; nach dem Tausch springt der Weg des Verhaltens mit,
+    bei gesperrter Karte bleibt alles."""
+    from types import SimpleNamespace
+    from xgonav.app import App
+    from xgonav.behaviors import MapExplore
+    from xgonav.mathe import pose_compose
+    from xgonav.robot import SimRobot
+    from xgonav.sim import SimFloorNet, SimWorld
+    cfg = Config.neutral()
+    cfg.output.web_port = 0
+    cfg.detector.enabled = False
+    cfg.wiedersehen.enabled = cfg.wiedersehen.zeichnen = True
+    cfg.wiedersehen.drift_deg = 3.0
+    robot = SimRobot(cfg.robot)
+    world = SimWorld(cfg.camera, robot, None, start=(1.0, 1.5, 0.0))
+    a = App(cfg, robot, world, imu=None, floor_net=SimFloorNet(world))
+    a.wiedersehen.rechner.close()
+    a.wiedersehen.rechner = Falsch()
+    gm = a.gridmap
+    fr = SimpleNamespace(bgr=np.full((480, 640, 3), 90, np.uint8), t=0.0)
+    w = SimpleNamespace(balancing=True, pose=gm.pose(), goal=gm.start)
+    a._start_due = 1.0
+    a._wiedersehen_tick(fr, w, 0.0, 0.0, 0.04)
+    assert not a.wiedersehen.stellen
+    a._start_due, fr.t = None, 0.01
+    a._wiedersehen_tick(fr, w, 0.0, 0.0, 0.04)
+    assert len(a.wiedersehen.stellen) == 1
+    wahr = _fahre(gm, 1.02)
+    if a.grid_worker is not None:                                  # hier von Hand zeichnen
+        a.grid_worker.close()
+        a.grid_worker = None
+    a.behavior = MapExplore(cfg.behavior, cfg.robot, cfg.home, cfg.explore)
+    b = a.behavior
+    vor = gm.pose()
+    b.f.set_path([vor[:2], (vor[0] + 1.0, vor[1])])
+    b.goal, b.blocked_goals = (vor[0] + 1.0, vor[1]), [(2.0, 2.0)]
+    fr.t, w.pose = 16.0, vor
+    gm.locked = True
+    a._nachzeichnen_tick(fr, w, _mess(gm, wahr, 0, 400))
+    assert gm.pose() == vor
+    gm.locked = False
+    a._nachzeichnen_tick(fr, w, None)
+    assert w.pose == gm.pose() and gm.pose()[2] == pytest.approx(wahr[-1][2], abs=0.02)
+    # Das Ziel liegt vor ihm wie vorher
+    d = gm.th - vor[2]
+    assert b.goal == pytest.approx((gm.x + math.cos(d), gm.y + math.sin(d)), abs=1e-6)
+    assert b.f.path[-1] == pytest.approx(b.goal, abs=1e-6) and b.blocked_goals[0] != (2.0, 2.0)
+    assert pose_compose((0, 0, 0), a.wiedersehen.stellen[0].pose) == pytest.approx((0, 0, 0), abs=0.01)

@@ -124,18 +124,35 @@ Status JSON `grid`: `pose [x m, y m, yaw °]`, `start [x m, y m, yaw °]`, `zum_
 
 ### Recognised places (`xgonav/wiedersehen.py`, `[wiedersehen]`)
 
-Stage 1: measures and reports only; map, pose and driving are untouched. Off by default, on on the Rider since 2026-12-23, **not driven**.
+Stage 1: measures and reports only; map, pose and driving are untouched. Off by default, on on the Rider since 2026-12-23, driven once on 2026-12-24 (25 m, no raw recording): error grew to +4.6° after 114 s, start/end image compared on the PC 5.0°. Stage 2 (redraw, below) is a separate switch.
 
 | Item | Value |
 |---|---|
 | Purpose | the heading drifts while driving (~3.5° after 80 s in run 20261222-152221); seeing the same place again shows how much |
-| Place | grey image with pose, pitch and roll where none is stored yet; dropped on set-down, unknown or confirmed pose, new map, start image correction |
+| Place | grey image with pose, pitch and roll where none is stored yet; after getting up only once he has levelled and stands still (or drives off); dropped on set-down, unknown or confirmed pose, new map, start image correction |
 | Measurement | SIFT on both images, rays levelled with IMU pitch/roll, planar motion: heading difference, direction of travel and a small pitch/roll residual (0.4°), robust Gauss-Newton. Error = heading difference of the map − of the images, + = map turned too far left |
 | Output | log line `Wiedersehen: …` per comparison, `/status` `wiedersehen` (`stellen`, `vergleiche`, `gut`, `letztes`) |
 | Limits | needs a similar viewing direction (≤ 20°): on the way back it recognises nothing until it looks the old way again. In run 152221 the first comparison came after 92 s |
 | Offline | `tools/wiedersehen_replay.py` (same class). Run 152221: +3.1…+3.8° (bundle adjustment of the same images 3.4–3.6°). Turn test 160705: −1.6° after two left turns (door/window bearings −1.5°) |
 | Simulator | `tests/sim_run.py home 80 --wheels --imu --yaw-scale 1.01 --set wiedersehen.enabled=True`. The rendered yaw jitter (±0.8°) is not in `SimImu` and shows up as measurement error |
-| Cost on the Pi | main loop: a few comparisons per control step, at most one grey image (~1 ms) per `takt_s`. Own process (one thread, nice 19): 0.5–0.9 s per comparison (SIFT 425 ms per image, matching 81 ms; measured lying, pipeline off). While driving: not measured |
+| Cost on the Pi | main loop: a few comparisons per control step, at most one grey image (~1 ms) per `takt_s`. Own process (one thread, lowest priority): 0.5–0.9 s per comparison lying, 0.75–0.85 s while driving (twice 1.5 s) |
+
+#### Redraw (stage 2, `xgonav/nachzeichnen.py`, `[wiedersehen] zeichnen`)
+
+Off by default, **not on the Rider**; unit tests, simulator and replay of three recordings only.
+
+| Item | Value |
+|---|---|
+| Log | every observation and every other map change with time and raw pose, plus the raw track; standing: every 8th observation. The map as it was before stays as the base |
+| Distribution | the heading drifts like a random walk per metre driven, 90° of turning counts like `dreh_m`; all measurements together give the most likely error over time. A measurement that does not fit is rejected |
+| Redraw | track integrated again with the corrected heading, all observations drawn into a second map, in the map thread in portions of 12 between the live observations; the old map stays valid until then |
+| Swap | main loop: grid, pose, track, wall lines at once. The beginning of the run stays in place, the Rider jumps. Path, goals, blocked places and dark zones move along, then a new plan |
+| Not done | locked map, route or no-go zones present, mode `patrol`, fixed test track, while measuring at the start image |
+| Starts over | confirmed or unknown pose, start image correction, new map, set-down, log full (`max_beob`) |
+| Output | log line `Karte neu gezeichnet: …`, `/status` `wiedersehen.karte` |
+| Offline | `tools/wiedersehen_replay.py DIR --config rider.toml --netz floornet.bin --karte OUT.png` (left as driven, right redrawn). Run 152221: −3.6°, next comparison +0.2°; 153453: −2.7°; turn test 160705: +1.6° after turning left, −1.4° after turning back |
+| Simulator | `explore 65`, IMU heading 1 % too large: error at the end 6.3° → 2.7°, position 0.47 → 0.20 m (one run each) |
+| Cost on the Pi | drawing ~0.34 ms per observation (measured 2026-12-22) + wall lines ~1 ms (from 2.8 ms, every 3rd), so ~1.5 s per 1000 observations, spread over the map thread; main loop at the swap ≤ 8 observations plus copying the grid (estimated 10–15 ms, not measured); ~1 KB memory per observation |
 
 ### Route and patrol (`xgonav/route.py`, mode `patrol`)
 

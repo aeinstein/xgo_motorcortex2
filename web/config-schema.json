@@ -2026,6 +2026,36 @@
        "typ": "float",
        "default": 20.0,
        "hilfe": ""
+      },
+      {
+       "key": "zeichnen",
+       "typ": "bool",
+       "default": false,
+       "hilfe": "Stufe 2 (nachzeichnen.py): Kursfehler rückwirkend auf die Fahrt verteilen und die Karte neu zeichnen. Nicht bei gesperrter Karte, Route oder Sperrzonen. ~0,34 ms je Beobachtung am CM4 (ohne Wandlinien, gemessen 2026-12-22), im Thread der Raumkarte. Aus, bis es am Rider gefahren ist."
+      },
+      {
+       "key": "zeichnen_ab_deg",
+       "typ": "float",
+       "default": 0.7,
+       "hilfe": "erst zeichnen, wenn sich der Kurs irgendwo um so viel ändert"
+      },
+      {
+       "key": "drift_deg",
+       "typ": "float",
+       "default": 0.7,
+       "hilfe": "so weit läuft der Kurs je Wurzel aus 1 m Weg weg (1 sigma; zwei Fahrten)"
+      },
+      {
+       "key": "dreh_m",
+       "typ": "float",
+       "default": 1.0,
+       "hilfe": "90° Drehung zählen wie so viel Weg"
+      },
+      {
+       "key": "max_beob",
+       "typ": "int",
+       "default": 12000,
+       "hilfe": "Mitschnitt, ~1 KB je Beobachtung; voll: von vorn, die Karte bleibt (~15 min Fahrt)"
       }
      ]
     }

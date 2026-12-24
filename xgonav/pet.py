@@ -43,7 +43,7 @@ import random
 from dataclasses import dataclass, field, replace
 
 from .behaviors import Behavior, Command, Follow, Home, PathFollower, World, _wrap, clamp, dreh_auf_kurs, dreh_w, fahrzeit_s
-from .mathe import polar
+from .mathe import polar, pose_compose
 from .config import ExploreCfg, HomeCfg, PetCfg, RobotCfg
 from .babbel import stimmung_von
 from .gedaechtnis import Gedaechtnis
@@ -2629,6 +2629,30 @@ class Pet(Behavior):
             d.pending = v
         else:
             self._pending = v
+
+    @property
+    def karte_halt(self) -> bool:
+        return self.home_drive is not None and self.home_drive.karte_halt
+
+    def karte_korrigiert(self, k: tuple) -> None:
+        """Raumkarte neu gezeichnet, Pose um k gesprungen (nachzeichnen.py). Das Gehirn rechnet in eigenen
+        Koordinaten, nur Weg und Ziele aus der Karte müssen mit."""
+        def v(p):
+            return None if p is None else pose_compose(k, (p[0], p[1], 0.0))[:2]
+        for d in (self.home_drive, self.follow_drive):
+            if d is not None:
+                d.karte_korrigiert(k)
+        self.f.versetzt(k)
+        gleich = self._ray_for is self._nav_goal
+        self._nav_goal = v(self._nav_goal)
+        if gleich:
+            self._ray_for = self._nav_goal
+        self._oeff_besucht = [v(p) for p in self._oeff_besucht]
+        if self._oeff_dir is not None:
+            self._oeff_dir += k[2]
+        if self._pending:                                # laufende Suche rechnet mit der alten Karte: noch einmal
+            self._pending = self._oeff_asked = self._oeff_req = False
+        self._t_plan = -1e9
 
     # App._startbild_tick / _startbild_messen: Messung am Start, solange die Heimfahrt läuft
     @property

@@ -413,7 +413,7 @@ All keys with comments: `PetCfg` in `xgonav/config.py`.
 
 ### `[wiedersehen]` (recognised places, `xgonav/wiedersehen.py`)
 
-Stage 1: measures the heading error of the room map, changes nothing. Deployed and switched on on the Rider 2026-12-23, **not driven**.
+Stage 1 measures the heading error of the room map and changes nothing (on on the Rider since 2026-12-23, driven 2026-12-24). Stage 2 (`zeichnen`) redraws the map; **not deployed, not driven**.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -429,6 +429,10 @@ Stage 1: measures the heading error of the room map, changes nothing. Deployed a
 | `min_treffer` / `min_anteil` / `max_sigma_deg` | 25 / 0.35 / 0.4 | consistent pairs (count, share) and computed uncertainty required |
 | `max_deg` | 8.0 | search range around the map heading |
 | `sprung_m` / `sprung_deg` | 0.15 / 20 | pose jumps further than it can have driven: forget all places |
+| `zeichnen` | `false` | stage 2: distribute the measured error over the run and redraw the map (`xgonav/nachzeichnen.py`); needs `enabled` |
+| `zeichnen_ab_deg` | 0.7 | redraw only if the heading changes by this much somewhere |
+| `drift_deg` / `dreh_m` | 0.7 / 1.0 | heading drift (1 sigma) per square root of 1 m driven; 90° of turning counts like this many metres |
+| `max_beob` | 12000 | observations kept (~1 KB each); full: start over, the map stays |
 
 ### `[home]` (return to start)
 | Key | Default | Meaning |

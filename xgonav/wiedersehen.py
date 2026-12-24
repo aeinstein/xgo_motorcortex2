@@ -1,10 +1,10 @@
-"""Wiedererkannte Stellen: Wie weit liegt der Kurs der Raumkarte daneben? Stufe 1: misst nur und meldet.
+"""Wiedererkannte Stellen: Wie weit liegt der Kurs der Raumkarte daneben? Misst und meldet.
 
 Der Kurs (Gier der IMU) läuft beim Fahren langsam weg, nach 80 s Bogenfahrt um ~3,5° (Fahrt 20261222-152221). Steht
 der Rider später wieder etwa am selben Ort und schaut in dieselbe Richtung, sieht er dieselben Dinge. Aus dem
 Bildpaar folgt die Drehung zwischen beiden Blicken; der Unterschied zur Drehung laut Karte ist der Kursfehler, der
-sich seitdem angesammelt hat. Karte, Pose und Fahren bleiben unberührt: Das Ergebnis steht nur im Log und in
-GET /status (wiedersehen).
+sich seitdem angesammelt hat. Hier bleiben Karte und Pose unberührt: Das Ergebnis steht im Log und in GET /status
+(wiedersehen). Mit [wiedersehen] zeichnen verteilt nachzeichnen.py den Fehler und zeichnet die Karte neu (Stufe 2).
 
   Stelle     Graubild mit Pose, Nick und Roll, wo es noch keine gibt (neu_m, neu_deg).
   Vergleich  höchstens alle takt_s und erst nach weg_m oder weg_deg Bewegung: aktuelles Bild gegen die beste Stelle,
@@ -76,6 +76,8 @@ class Messung:
     dist_m: float = 0.0
     blick_deg: float = 0.0
     ms: float = 0.0
+    t_alt: float = 0.0               # Bildzeit der Stelle
+    bild_deg: float = 0.0            # Drehung seit der Stelle laut Bild (gilt unabhängig von der Karte)
 
 
 # ---------------------------------------------------------------- Rechnung (läuft im eigenen Prozess)
@@ -175,6 +177,12 @@ class Rechner:
     def leer(self) -> None:
         self._st.clear()
 
+    def posen(self, neu: dict) -> None:
+        """Die Karte wurde neu gezeichnet: neue Pose je Stelle (nur Vorgabe der Suche)."""
+        for nr, p in neu.items():
+            if nr in self._st:
+                self._st[nr][0].pose = p
+
     def vergleich(self, nr: int, gray: np.ndarray, b: Blick) -> Messung:
         t0 = time.perf_counter()
         c, s = self.cfg, self._st.get(nr)
@@ -187,13 +195,14 @@ class Rechner:
         uv, d = merkmale(gray, c.features, b.rand_px)
         ia, ib = zuordnen(s[3], d)
         vor = wrap(b.pose[2] - a.pose[2])
-        m = Messung(False, "", b.t, b.t - a.t, paare=len(ia), blick_deg=math.degrees(vor),
+        m = Messung(False, "", b.t, b.t - a.t, t_alt=a.t, paare=len(ia), blick_deg=math.degrees(vor),
                     dist_m=math.hypot(b.pose[0] - a.pose[0], b.pose[1] - a.pose[1]))
         if len(ia) < c.min_treffer:
             m.grund = "zu wenig Paare"
         else:
             psi, m.treffer, sig = kurs_aus_paaren(strahlen(a, s[2][ia]), strahlen(b, uv[ib]), vor, c.max_deg)
             m.kursfehler_deg, m.sigma_deg = math.degrees(wrap(vor - psi)), math.degrees(sig)
+            m.bild_deg = math.degrees(psi)
             if m.treffer < c.min_treffer or m.treffer < c.min_anteil * len(ia):
                 m.grund = "zu wenig Treffer"
             elif m.sigma_deg > c.max_sigma_deg:
@@ -337,6 +346,8 @@ class Wiedersehen:
             log.info("Wiedersehen: %d Stellen verworfen (%s)", len(self.stellen), grund)
             self._leeren_offen = not self.rechner.auftrag("leer")
         self.stellen, self._verglichen, self._voll = [], None, False
+        if self.bei_leer is not None:
+            self.bei_leer()
         self._pose = None
         self._gen += 1                       # Ergebnis eines noch laufenden Vergleichs gilt nicht mehr
 
@@ -344,6 +355,15 @@ class Wiedersehen:
         """Wie leer(), aber aus einem fremden Faden (Web): gilt ab dem nächsten schritt()."""
         self._vergessen = grund
 
+    def versetzt(self, pose_bei, t: float, pose: tuple) -> None:
+        """Die Karte wurde neu gezeichnet: Stellen und eigene Pose mitnehmen. pose_bei(t) = neue Pose zur Zeit t."""
+        for s in self.stellen:
+            s.pose = pose_bei(s.t)
+        self._pose = (t,) + tuple(pose)
+        self._verglichen = tuple(pose)
+        self.rechner.auftrag("posen", {s.nr: s.pose for s in self.stellen})
+
+    bei_leer = None                          # App: Mitschreiben zum Neuzeichnen beginnt dann auch neu
     _vergessen = None
     _leeren_offen = False                    # Warteschlange war voll: Bilder der alten Stellen noch im Prozess
 

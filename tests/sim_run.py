@@ -138,7 +138,7 @@ def run(mode="follow", secs=25.0, video=None, shake=1.0, quiet=True, imu=False, 
     ph = Phantoms(world, net, app.geo, phantoms) if phantoms else None
     if record is not None and app.gridmap is not None:
         add = app.gridmap.add_freespace
-        def add_rec(fs, pd, pose=None):
+        def add_rec(fs, pd, pose=None, *rest):
             record.append({"columns": np.array(fs.columns, np.float32), "horizon_row": fs.horizon_row,
                            "known_from": None if fs.known_from is None else np.array(fs.known_from, np.float32),
                            "pitch_cap": pd, "pitch_ins": app.last_pitch_dev,
@@ -146,7 +146,7 @@ def run(mode="follow", secs=25.0, video=None, shake=1.0, quiet=True, imu=False, 
                            "balancing": robot.state.balancing, "v": robot.command[0], "w": robot.command[1],
                            "body_h": app.geo.body_height_mm, "truth": (world.x, world.y, world.th),
                            "t": time.monotonic()})
-            add(fs, pd, pose)
+            add(fs, pd, pose, *rest)
         app.gridmap.add_freespace = add_rec
     if video:
         import cv2

@@ -712,6 +712,14 @@ class WiedersehenCfg:
     max_deg: float = 8.0               # Suchbereich um den Kurs der Karte
     sprung_m: float = 0.15             # Pose springt weiter, als er fahren kann: Stellen vergessen
     sprung_deg: float = 20.0
+    # Stufe 2 (nachzeichnen.py): Kursfehler rückwirkend auf die Fahrt verteilen und die Karte neu zeichnen. Nicht bei
+    # gesperrter Karte, Route oder Sperrzonen. ~0,34 ms je Beobachtung am CM4 (ohne Wandlinien, gemessen 2026-12-22),
+    # im Thread der Raumkarte. Aus, bis es am Rider gefahren ist.
+    zeichnen: bool = False
+    zeichnen_ab_deg: float = 0.7       # erst zeichnen, wenn sich der Kurs irgendwo um so viel ändert
+    drift_deg: float = 0.7             # so weit läuft der Kurs je Wurzel aus 1 m Weg weg (1 sigma; zwei Fahrten)
+    dreh_m: float = 1.0                # 90° Drehung zählen wie so viel Weg
+    max_beob: int = 12000              # Mitschnitt, ~1 KB je Beobachtung; voll: von vorn, die Karte bleibt (~15 min Fahrt)
 
 
 @dataclass

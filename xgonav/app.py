@@ -26,7 +26,7 @@ from .floornet import FloorNet
 from .gesicht import NAME_RE as GESICHT_NAME_RE, Gesichter, GesichtFehler
 from .freespace import FreeSpace, FreeSpaceEstimator, FreeSpaceWorker, column_runs
 from .gridmap import GridMap, GridWorker
-from .mathe import to_world, w_to_yaw_rate, wrap
+from .mathe import pose_compose, to_world, w_to_yaw_rate, wrap
 from .planner import PlannerWorker
 from .geometry import CamGeometry
 from .wheels import WheelOdom, make_wheels
@@ -253,6 +253,11 @@ class App:
         # Wiedererkannte Stellen: misst den Kursfehler der Karte, ändert nichts (wiedersehen.py)
         self.wiedersehen = wsm.Wiedersehen(cfg.wiedersehen, wsm.Prozess(cfg.wiedersehen, cfg.cpu.freespace_cpus)) \
             if cfg.wiedersehen.enabled and self.gridmap is not None else None
+        if self.wiedersehen is not None and cfg.wiedersehen.zeichnen:
+            from .nachzeichnen import Nachzeichner
+            self.gridmap.nach = Nachzeichner(cfg.wiedersehen, self.gridmap)
+            self.wiedersehen.bei_leer = self.gridmap.nach.neu_beginnen
+        self._karte_pause = 0.0             # bis dahin keine Beobachtungen in die Raumkarte (eben neu gezeichnet)
         self._sb_tiefen: list = []          # Graubilder der geraden Schlussfahrt (home)
         # Startpunkt = Pose beim Aufspringen (sobald er danach still steht) oder beim Absetzen (Nutzer 2026-11-22)
         self._start_bal: bool | None = None
@@ -1481,7 +1486,8 @@ class App:
                     # Raumkarte nur auf den Rädern (liegend sieht die Kamera etwas anderes) und
                     # ohne schnelle Drehung
                     rate = abs(math.degrees(dyaw)) / dt if dt > 0 else 0.0
-                    if self.robot.state.balancing and rate <= self.cfg.grid.max_turn_dps:
+                    if (self.robot.state.balancing and rate <= self.cfg.grid.max_turn_dps
+                            and now >= self._karte_pause):
                         if self.grid_worker is not None:
                             self.grid_worker.offer(view, pd)
                         elif self.gridmap is not None:
@@ -1599,7 +1605,9 @@ class App:
                                         **self.odomf.info(),
                                         "imu_spruenge": self.imu.yaw_jumps if self.imu is not None else None},
                                "startbild": None if self.startbild is None else self.startbild.info(),
-                               "wiedersehen": None if self.wiedersehen is None else self.wiedersehen.info(),
+                               "wiedersehen": None if self.wiedersehen is None else {
+                                   **self.wiedersehen.info(),
+                                   "karte": None if self.gridmap.nach is None else self.gridmap.nach.info()},
                                "turn": getattr(self.behavior, "turn_info", None) if self.behavior.name == "manual" else None,
                                "bahn": getattr(self.behavior, "bahn_info", None) if self.behavior.name == "manual" else None,
                                "mode": self.behavior.name, "yaw_vis_deg": round(math.degrees(self.vis_yaw), 1),
@@ -1630,9 +1638,23 @@ class App:
         ein paar Vergleiche, höchstens alle takt_s ein Graubild (~1 ms). Liegend oder ohne gültige Pose: alles
         vergessen, er kann getragen worden sein."""
         ws, gm, c = self.wiedersehen, self.gridmap, self.cfg.wiedersehen
+        nach = gm.nach
         if not w.balancing or not gm.pose_ok:
+            if nach is not None:
+                nach.neu_beginnen()
             if ws.stellen:
                 ws.leer("liegt" if not w.balancing else "Pose unbekannt")
+            return
+        if nach is not None:
+            if nach.voll:
+                nach.voll = False
+                ws.leer("Mitschnitt voll")
+            with gm._lock:
+                nach.schritt(f.t, w.pose)
+        # Nach dem Aufspringen schwingt er noch und nivelliert: Dieses Bild taugte nicht zum Vergleich und hielt an der
+        # Stelle eine bessere Aufnahme ab (Fahrt 2026-12-24, 14 von 62 Paaren). Fährt er schon los, zählt es.
+        cmd = self.robot.command
+        if self._start_due is not None and abs(cmd[0]) < 0.01 and abs(cmd[1]) < 0.01:
             return
 
         def bild():
@@ -1643,7 +1665,49 @@ class App:
             return cv2.cvtColor(f.bgr, cv2.COLOR_BGR2GRAY), wsm.Blick(
                 f.t, tuple(float(v) for v in w.pose), float(pitch_dev), float(roll), g.f, g.cx, g.H / 2, g.tilt_deg,
                 self.cfg.freespace.rand_rechts_px)
-        ws.schritt(f.t, w.pose, abs(math.degrees(dyaw)) / dt if dt > 0 else 0.0, gm.map_id, bild)
+        erg = ws.schritt(f.t, w.pose, abs(math.degrees(dyaw)) / dt if dt > 0 else 0.0, gm.map_id, bild)
+        if nach is not None:
+            self._nachzeichnen_tick(f, w, erg)
+
+    def _nachzeichnen_tick(self, f, w: World, erg) -> None:
+        """Kursfehler verteilen, Karte neu zeichnen ([wiedersehen] zeichnen, nachzeichnen.py). Kosten je
+        Regelschritt: ein paar Vergleiche; je gültiger Messung ~1 ms, beim Tausch einige ms, gezeichnet wird im Thread
+        der Raumkarte. Nicht bei gesperrter Karte, Route oder Sperrzonen (sie lägen danach falsch), auf fester Bahn
+        und während der Messung am Startbild."""
+        gm, b = self.gridmap, self.behavior
+        nach = gm.nach
+        if erg is not None and erg.ok:
+            with gm._lock:
+                nach.messung(erg)
+        if gm.locked or gm.route or gm.zones or b.name == "patrol" or getattr(b, "_bahn", None) is not None:
+            nach.lauf = None
+            return
+        if nach.lauf is None:
+            with gm._lock:
+                if not nach.anfangen():
+                    return
+        if self.grid_worker is None:
+            while nach.zeichne():
+                pass
+        if not nach.fertig() or getattr(b, "karte_halt", False):
+            return
+        with gm._lock:
+            k = nach.tauschen()
+            w.pose, w.goal = gm.pose(), gm.start
+        self._karte_pause = time.monotonic() + self.KARTE_PAUSE_S
+        self._plan_seq = None                              # ein laufender Plan gilt für die alte Karte
+        if hasattr(b, "karte_korrigiert"):
+            b.karte_korrigiert(k)
+        if self._dunkel_zonen:
+            self._dunkel_zonen_setzen([(bis, [pose_compose(k, (p[0], p[1], 0.0))[:2] for p in z])
+                                       for bis, z in self._dunkel_zonen], "mit der Karte versetzt")
+        self._start_still = None
+        self.wiedersehen.versetzt(nach.pose_bei, f.t, w.pose)
+        z = nach.letztes
+        log.info("Karte neu gezeichnet: Kurs %+.1f°, Pose %.2f m versetzt (%d Messungen, %d Beobachtungen, %d ms)",
+                 z["kurs_deg"], z["sprung_m"], z["messungen"], z["beobachtungen"], z["ms"])
+
+    KARTE_PAUSE_S = 0.4          # Bodengrenzen aus Bildern vor dem Tausch kommen bis zu 3 Bilder später noch an
 
     def _startbild_tick(self, f, w: World, pitch_dev: float, dyaw: float, dt: float):
         """Je Regelschritt (nur mit Raumkarte): Ergebnis einer Messung übernehmen, Anker setzen, solange der Rider

@@ -18,7 +18,7 @@ from . import navfast
 from .config import BehaviorCfg, ExploreCfg, HomeCfg, PatrolCfg, RobotCfg
 from .egomotion import EgoResult
 from .freespace import FreeSpace
-from .mathe import clamp, polar, w_to_yaw_rate, wrap as _wrap, yaw_rate_to_w
+from .mathe import clamp, polar, pose_compose, w_to_yaw_rate, wrap as _wrap, yaw_rate_to_w
 from .geometry import CamGeometry
 from .robot import stopp_text
 from .tracker import Track
@@ -439,6 +439,14 @@ class Follow(Behavior):
     def path(self):
         return self.f.path
 
+    def karte_korrigiert(self, k: tuple) -> None:
+        """Raumkarte neu gezeichnet, Pose um k gesprungen: letzte Stelle des Ziels und Suchweg mitnehmen."""
+        def v(p):
+            return None if p is None else pose_compose(k, (p[0], p[1], 0.0))[:2]
+        self.f.versetzt(k)
+        self.last_pos, self.erwartet, self._goal = v(self.last_pos), v(self.erwartet), v(self._goal)
+        self.pending, self._t_plan = False, -1e9
+
     # --- Planung (von App bedient, wie home) ---
     def want_plan(self, t: float) -> bool:
         if self.pending or self.phase != "fahren" or self._goal is None:
@@ -824,6 +832,13 @@ class PathFollower:
         self._push_until = None     # _push_n bleibt: erst 0,3 m Fortschritt erlaubt neue Anschübe
         self._kante = None
         self._anchor = None
+
+    def versetzt(self, k: tuple) -> None:
+        """Die Raumkarte wurde neu gezeichnet, die Pose sprang um k: Der Weg liegt vor ihm wie vorher."""
+        if self.path:
+            self.path = [pose_compose(k, (p[0], p[1], 0.0))[:2] for p in self.path]
+        self._press = self._kante = self._anchor = self._push_at = None
+        self._push_from = pose_compose(k, (*self._push_from, 0.0))[:2]
 
     def target(self, x: float, y: float, lookahead_m: float | None = None) -> tuple[float, float]:
         """Punkt lookahead_m entlang des Wegs ab der Projektion der Pose."""
@@ -1301,6 +1316,20 @@ class Home(Behavior):
             return True
         return False
 
+    @property
+    def karte_halt(self) -> bool:
+        """Messung am Startbild läuft: Sie bezieht sich auf die jetzige Pose, die Karte darf nicht springen."""
+        return not self.done and self.phase in ("messen", "fein", "ende")
+
+    def karte_korrigiert(self, k: tuple) -> None:
+        """Raumkarte neu gezeichnet, Pose um k gesprungen: neu planen. Auf der Schlussfahrt noch einmal zum Vorpunkt."""
+        self.f.versetzt(k)
+        self.pending, self.t_plan = False, -1e9
+        self.an.reset()
+        if self.phase in ("dreh", "gerade"):
+            self.f.clear()
+            self.phase = "weg"
+
     def _mit_sb(self, w: World) -> bool:
         return self.sb is not None and not self.ohne_sb and (w.anker or self.phase != "weg")
 
@@ -1614,6 +1643,18 @@ class MapExplore(Behavior):
         self._goal_tight = res.tight
         self.frontier, self.goal = res.frontier, res.goal
         self.f.set_path(res.path)
+
+    def karte_korrigiert(self, k: tuple) -> None:
+        """Raumkarte neu gezeichnet, Pose um k gesprungen: Weg, Ziele und gesperrte Stellen mitnehmen, neu planen."""
+        def v(p):
+            return None if p is None else pose_compose(k, (p[0], p[1], 0.0))[:2]
+        self.f.versetzt(k)
+        self.frontier, self.goal, self._face, self._xy = v(self.frontier), v(self.goal), v(self._face), v(self._xy)
+        self.visited, self.blocked_goals = [v(p) for p in self.visited], [v(p) for p in self.blocked_goals]
+        self._next = self._next_for = None
+        self._scan.th = None
+        self.home_an.reset()
+        self.pending, self.t_plan = False, -1e9
 
     def neu_planen(self) -> None:
         """Die Karte hat eine neue Sperre (Dunkelzone): Ziel und Weg verwerfen, sofort neu suchen."""

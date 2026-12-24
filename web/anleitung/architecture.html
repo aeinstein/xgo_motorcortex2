@@ -1595,6 +1595,10 @@
 <td>recognised places: measures the heading error of the room map from two images of the same place; computes in its own process, changes nothing (stage 1, off)</td>
 </tr>
 <tr>
+<td><code>nachzeichnen.py</code></td>
+<td>stage 2 (off): distributes that error over the run and redraws the room map in the map thread</td>
+</tr>
+<tr>
 <td><code>planner.py</code></td>
 <td>A* on the room map for <code>home</code>, own thread (<code>PlannerWorker</code>); A* and shortening optionally in C++ (<code>native/navfast.cpp</code>)</td>
 </tr>

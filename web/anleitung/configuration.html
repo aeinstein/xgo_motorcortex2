@@ -3677,7 +3677,7 @@ Sounds: <code>sound</code> true, <code>sound_dir</code> <code>/opt/xgonav/sounds
 </tbody>
 </table>
 <h3 id="wiedersehen-recognised-places-xgonavwiedersehenpy"><code>[wiedersehen]</code> (recognised places, <code>xgonav/wiedersehen.py</code>)<a class="headerlink" href="#wiedersehen-recognised-places-xgonavwiedersehenpy" title="Permanent link">&para;</a></h3>
-<p>Stage 1: measures the heading error of the room map, changes nothing. Deployed and switched on on the Rider 2026-12-23, <strong>not driven</strong>.</p>
+<p>Stage 1 measures the heading error of the room map and changes nothing (on on the Rider since 2026-12-23, driven 2026-12-24). Stage 2 (<code>zeichnen</code>) redraws the map; <strong>not deployed, not driven</strong>.</p>
 <table>
 <thead>
 <tr>
@@ -3746,6 +3746,26 @@ Sounds: <code>sound</code> true, <code>sound_dir</code> <code>/opt/xgonav/sounds
 <td><code>sprung_m</code> / <code>sprung_deg</code></td>
 <td>0.15 / 20</td>
 <td>pose jumps further than it can have driven: forget all places</td>
+</tr>
+<tr>
+<td><code>zeichnen</code></td>
+<td><code>false</code></td>
+<td>stage 2: distribute the measured error over the run and redraw the map (<code>xgonav/nachzeichnen.py</code>); needs <code>enabled</code></td>
+</tr>
+<tr>
+<td><code>zeichnen_ab_deg</code></td>
+<td>0.7</td>
+<td>redraw only if the heading changes by this much somewhere</td>
+</tr>
+<tr>
+<td><code>drift_deg</code> / <code>dreh_m</code></td>
+<td>0.7 / 1.0</td>
+<td>heading drift (1 sigma) per square root of 1 m driven; 90° of turning counts like this many metres</td>
+</tr>
+<tr>
+<td><code>max_beob</code></td>
+<td>12000</td>
+<td>observations kept (~1 KB each); full: start over, the map stays</td>
 </tr>
 </tbody>
 </table>

@@ -65,7 +65,9 @@ class GridMap:
         self.fw, self.fh = fs_width, fs_height
         self.res = cfg.resolution_m
         self.n = int(round(cfg.size_m / self.res))
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
+        self.nach = None                    # nachzeichnen.Nachzeichner ([wiedersehen] zeichnen), von App gesetzt
+        self.stand = 0                      # zählt Neuzeichnungen: Posen von vorher gelten danach nicht mehr
         self._peil: tuple | None = None           # Peilung je Strahl samt 1/cos, cos, sin (konstant je Geometrie)
         self._lib = _grid_lib() if getattr(cfg, "native", False) else None
         if self._lib is not None:
@@ -113,8 +115,14 @@ class GridMap:
             self.brems = np.zeros((0, 3), np.float64)
             self._saved_key = None                               # (updates, start) beim letzten Speichern
             self._saved_t = time.monotonic()
+            self._pose_sprung()
         if self.linien is not None:
             self.linien.reset()
+
+    def _pose_sprung(self) -> None:
+        """Pose von außen gesetzt oder andere Karte: Das Mitschreiben zum Neuzeichnen beginnt neu."""
+        if self.nach is not None:
+            self.nach.neu_beginnen()
 
     def _reset_confirm(self) -> None:
         """Bestätigung aus zwei Abständen (confirm_dr_m): je Zelle kleinste/größte Entfernung, aus der sie
@@ -158,6 +166,7 @@ class GridMap:
         with self._lock:
             self.x, self.y, self.th = (float(v) for v in pose)
             self.path = [(self.x, self.y)]
+            self._pose_sprung()
 
     def empty(self) -> bool:
         """Noch nichts eingetragen: Dann legt die Karte ihr KS selbst fest, die Pose kann nicht falsch sein."""
@@ -171,12 +180,15 @@ class GridMap:
             self.x, self.y, self.th = self.start
             self.path = [(self.x, self.y)]
             self.pose_ok = True
+            self._pose_sprung()
         log.info("Pose auf den Startpunkt gesetzt (%.2f m Korrektur)", d)
 
     def set_start(self) -> None:
         """Startpunkt = aktuelle Pose (Knopf „Start hier“)."""
         with self._lock:
             self.start = (self.x, self.y, self.th)
+            if self.nach is not None:
+                self.nach.startpunkt(self.start)
         log.info("Startpunkt gesetzt: x %.2f m, y %.2f m, %.0f°", self.x, self.y, math.degrees(self.th))
 
     # ---- Speichern / Laden ------------------------------------------
@@ -271,6 +283,7 @@ class GridMap:
             self.brems = np.zeros((0, 3), np.float64)
             self._stats = None
             self._saved_key = (self.updates, self.start)
+            self._pose_sprung()
         log.info("Raumkarte geladen (%s) – Rider muss am Startpunkt stehen", path)
         return True
 
@@ -298,6 +311,8 @@ class GridMap:
         """Wo der Rider stand oder fuhr, ist Boden. Aufrufer hält das Lock."""
         if r <= 0 or self.locked or not self.pose_ok:
             return
+        if self.nach is not None:
+            self.nach.scheibe(x, y, r)
         k = int(math.ceil(r / self.res))
         rc, cc = (int(v) for v in self.cell(x, y))
         r0, r1, c0, c1 = max(0, rc - k), min(self.n, rc + k + 1), max(0, cc - k), min(self.n, cc + k + 1)
@@ -316,6 +331,7 @@ class GridMap:
         """Kartenpose starr korrigieren (Kartenabgleich): Pose' = k ∘ Pose, k = (kx, ky, kth)."""
         with self._lock:
             self.x, self.y, self.th = pose_compose(k, (self.x, self.y, self.th))
+            self._pose_sprung()
 
     def mark_blocking(self, pts: np.ndarray) -> int:
         """Hindernispunkte (N x 2, Welt-m), vor denen die Bahnprüfung gerade bremst: gelten als bestätigt und
@@ -328,6 +344,8 @@ class GridMap:
         m = (r >= 0) & (r < self.n) & (c >= 0) & (c < self.n)
         lin = np.unique(r[m] * self.n + c[m])
         with self._lock:
+            if self.nach is not None:
+                self.nach.hindernis(pts)
             if self.conf is not None:
                 self.conf.flat[lin] = True
             self.lo.flat[lin] = np.maximum(self.lo.flat[lin], self.cfg.l_show + self.cfg.l_occ)
@@ -540,11 +558,24 @@ class GridMap:
         return True
 
     def add_freespace(self, fs: FreeSpace, pitch_dev: float,
-                      pose: tuple[float, float, float] | None = None) -> None:
+                      pose: tuple[float, float, float] | None = None, t: float | None = None,
+                      stand: int | None = None) -> None:
         """Beobachtung eintragen. pose = (x, y, th) zum Zeitpunkt der Aufnahme (GridWorker
-        rechnet später, der Rider ist dann schon weiter); None = aktuelle Pose."""
+        rechnet später, der Rider ist dann schon weiter); None = aktuelle Pose. t: Zeit dazu (None = letzter
+        Regelschritt), stand: GridMap.stand, zu dem die Pose gehört; nur für das Neuzeichnen (nachzeichnen.py)."""
         if fs is None or fs.columns is None or self.locked or not self.pose_ok:
             return
+        if self.nach is None:
+            self._eintragen(fs, pitch_dev, pose)
+            return
+        with self._lock:                                          # Mitschreiben und Eintragen gehören zusammen
+            if stand is not None and stand != self.stand:
+                return                                            # Pose aus der Karte vor dem Neuzeichnen
+            p = pose if pose is not None else (self.x, self.y, self.th)
+            self.nach.beobachtung(self.nach.t if t is None else t, p, pitch_dev, fs)
+            self._eintragen(fs, pitch_dev, p)
+
+    def _eintragen(self, fs: FreeSpace, pitch_dev: float, pose: tuple | None) -> None:
         if self._lib is not None and self._add_native(fs, pitch_dev, pose):
             return
         cfg = self.cfg
@@ -788,7 +819,9 @@ class GridWorker:
             self._thread.join(timeout=2)
 
     def offer(self, fs: FreeSpace, pitch_dev: float) -> None:
-        job = (fs, pitch_dev, fs.pose if fs.pose is not None else self.grid.pose(), time.monotonic())
+        g = self.grid
+        job = (fs, pitch_dev, fs.pose if fs.pose is not None else g.pose(), time.monotonic(),
+               None if g.nach is None else g.nach.t, g.stand)
         with self._cond:
             if len(self._q) == self._q.maxlen:
                 self.dropped += 1
@@ -804,8 +837,11 @@ class GridWorker:
             from .affinity import pin_thread
             pin_thread(self.cpus, "Raumkarte")
         while not self._stop.is_set():
+            # Neuzeichnen (nachzeichnen.py) in kleinen Portionen, die laufenden Beobachtungen kommen dazwischen dran
+            n = self.grid.nach
+            weiter = n is not None and n.zeichne()
             with self._cond:
-                if not self._q and not self._stop.is_set():
+                if not self._q and not self._stop.is_set() and not weiter:
                     self._cond.wait(0.2)
                 if self._stop.is_set():
                     return
@@ -814,7 +850,7 @@ class GridWorker:
             self.grid.maybe_save(self.save_path, self.save_every_s)
             if job is None:
                 continue
-            fs, pd, pose, t = job
+            fs, pd, pose, t, t_bild, stand = job
             t0 = time.perf_counter()
             if self.track is not None:
                 pose = self._abgleich(fs, pd, pose, t)
@@ -825,7 +861,7 @@ class GridWorker:
                 if self.grid.linien is not None:          # Wandlinien: misst ihre Zeit selbst (info)
                     self.grid.linien.schritt(self.grid, t, pose, fs, pd)
                     t0 = time.perf_counter()
-                self.grid.add_freespace(fs, pd, pose)
+                self.grid.add_freespace(fs, pd, pose, t_bild, stand)
             ms = (time.perf_counter() - t0) * 1000
             self.ms = 0.8 * self.ms + 0.2 * ms if self.ms else ms
 
@@ -840,7 +876,7 @@ class GridWorker:
         if k is not None:
             g.shift_pose(k)
             with self._cond:
-                for i, (f, d, p, tt) in enumerate(self._q):
-                    self._q[i] = (f, d, pose_compose(k, p), tt)
+                for i, (f, d, p, *rest) in enumerate(self._q):
+                    self._q[i] = (f, d, pose_compose(k, p), *rest)
             pose = pose_compose(k, pose)
         return pose if ok else None

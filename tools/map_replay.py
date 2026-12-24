@@ -54,7 +54,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent / "floornet"))
 
-from label import load_cfg, load_run, make_geo, select_segment, trajectory  # noqa: E402
+from label import IMU_PITCH, kurs, load_cfg, load_run, make_geo, select_segment, trajectory  # noqa: E402
 import nick_bezug as NB  # noqa: E402
 from xgonav.freespace import FreeSpaceEstimator  # noqa: E402
 from xgonav import reloc  # noqa: E402
@@ -363,10 +363,11 @@ def imu_proben(ms: list[dict]):
 
 
 def lade(d: str, cfg, bahn_quelle: str = "pose", roll_ref: float = 0.0, imu_versatz_ms: float = 0.0,
-         netz: str = "") -> dict:
+         netz: str = "", ganz: bool = False) -> dict:
     """Eine Rohaufnahme laden und die Bodengrenze je Bild aus FloorNet rechnen (jedes zweite, wie live): alles,
     was rechne() braucht. Auch tools/reloc_eval.py arbeitet damit. netz: Gewichte von FloorNet ("" =
-    [freespace] net der Konfiguration); braucht den C++-Kern."""
+    [freespace] net der Konfiguration); braucht den C++-Kern. ganz: alle balancierenden Bilder mit Pose, auch das
+    Stehen vor der Fahrt und über Lücken hinweg (wiedersehen_replay.py), statt des längsten Stücks."""
     from xgonav.floornet import FloorNet
     netz = netz or cfg.freespace.net
     net = FloorNet.load(netz, cfg.freespace.net_outlier_px, cfg.freespace.net_outlier_ratio)
@@ -374,7 +375,12 @@ def lade(d: str, cfg, bahn_quelle: str = "pose", roll_ref: float = 0.0, imu_vers
         raise SystemExit("FloorNet %s nicht ladbar (C++-Kern xgonav/native/libxgofast.so?)" % netz)
     geo = make_geo(cfg)
     fahrt = os.path.basename(os.path.normpath(d))       # für den Nick-Bezug (nick_bezug.py)
-    ms = select_segment(load_run(d))
+    ms = load_run(d)
+    if ganz:
+        ms = [m for m in ms if m.get("pose") and kurs(m) is not None and m.get("balancing")
+              and m.get("pitch_src") in IMU_PITCH]
+    else:
+        ms = select_segment(ms)
     if len(ms) < 10:
         raise SystemExit("%s: kein zusammenhängendes Stück mit Pose, balancierend und IMU-Nick" % d)
     t = np.array([m["t"] for m in ms], float)
