@@ -85,7 +85,7 @@ python tools/imu_versatz.py ~/fahrt/<recording> [--fenster idx,idx,... --halb 48
 |---|---|
 | 2026-11-17 | recording 20261117-161237 (height changes), 8 sections of 4 s: +9.9..+12.0 ms, all together **+10.5 ms**, sign −1, correlation 0.99; slope 1.13 (image pitch 13 % larger than IMU pitch: focal length or IMU scale, open) |
 
-Web: the line under the camera image shows the IMU value of each frame (pitch, roll, heading, sample age, pitch rate image vs. IMU) and counts frames without a valid IMU value (red).
+Web: overlay in the camera image shows the IMU value of each frame (top left pitch and roll, top centre heading, bottom left pitch rate image vs. IMU and sample age), counts frames without a valid IMU value and shows a red warning while it is missing.
 Drift check: *Bild am IMU-Nick festhalten* (camera bar) shifts each frame in the browser by `row_stand − row_imu` (normal pose against the pure IMU pitch; black border, no load on the pipeline); the cyan line is then fixed (while balancing at H/2: the browser also removes the mounting pitch `f·tan(tilt_deg)`). Scene moving against it = IMU or time-sync drift.
 
 ## 3. Lens shading — removed 2026-11-18

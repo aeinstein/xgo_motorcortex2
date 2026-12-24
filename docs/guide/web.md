@@ -29,9 +29,10 @@
 |---|---|
 | Image | live camera with overlay: magenta = floor boundary (FloorNet), cyan = horizon from IMU pitch, bars at the bottom = free space per sector, blue = drive command, dashed line = image centre |
 | D-pad | hold to drive by hand (also arrow keys / WASD); switches to **Manual** |
-| Camera bar | exposure, gain (auto or fixed), brightness / contrast / saturation (ISP: also affects FloorNet and recordings), hue (browser only) |
+| Camera settings (camera icon on the image shows / hides them) | exposure, gain (auto or fixed), brightness / contrast / saturation (ISP: also affects FloorNet and recordings), hue (browser only) |
 | Image toggles (top right on the image) | ⇕ *Pin image to IMU pitch*, ⟲ *Level roll*, ↝ *Planner path* (orange: planned path from the room map projected onto the floor in the image) and ⌖ *Image centre*, blue = on: done in the browser, no cost on the Pi |
-| IMU line | IMU values of the shown frame (pitch, roll, heading, age) |
+| Camera values (left, below pitch / roll) | actual shutter time and gain |
+| IMU overlay | IMU values of the shown frame, in the image: pitch and roll (top left), heading (top centre), pitch rate and age (bottom left) |
 
 ## Mode, floor model, vision
 

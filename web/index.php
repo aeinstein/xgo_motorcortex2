@@ -146,10 +146,8 @@ details.blase .blase-text p:last-child{margin:0}
 #bild-rahmen{container-type:inline-size}
 .bild-leiste{display:grid;align-items:center;gap:6px 8px;padding:6px 10px;background:var(--karte);border-top:1px solid var(--rand);
   grid-template-columns:minmax(0,1fr)}
-/* Kameraregler im Klappfeld: zwei Regler je Zeile, schmal untereinander */
-.kamera-klapp>summary{cursor:pointer;user-select:none;display:flex;gap:8px;align-items:center;color:var(--leise);font-size:13px}
-.kamera-klapp>summary .titel{color:var(--text)}
-.kamera-klapp[open]>summary{margin-bottom:6px}
+/* Kameraregler (Schalter „Kamera“ im Bild): zwei Regler je Zeile, schmal untereinander */
+.bild-leiste[hidden]{display:none}
 .kamera-raster{display:grid;align-items:center;gap:6px 8px;
   grid-template-columns:auto minmax(50px,1fr) auto auto auto minmax(50px,1fr) auto auto}
 .kamera-raster .regler{display:contents}
@@ -162,7 +160,18 @@ details.blase .blase-text p:last-child{margin:0}
 .bild-schalter{position:absolute;top:6px;right:6px;z-index:3;display:flex;gap:4px}
 .bild-schalter .umschalt{background:rgba(15,17,20,.45);border-color:rgba(255,255,255,.3);color:#fff}
 .bild-schalter .umschalt.aktiv{background:var(--akzent);border-color:var(--akzent);color:#04121f}
-.bild-leiste .imu-bild{grid-column:1/-1;font-variant-numeric:tabular-nums}
+/* IMU-Werte des gezeigten Bildes als Auflage: Lage oben links, Kurs oben Mitte, Nickraten/Alter unten links
+   (oben rechts sitzen die Umschalter, unten rechts das Steuerkreuz) */
+.imu-bild{position:absolute;z-index:2;padding:2px 7px;border-radius:6px;background:rgba(15,17,20,.45);color:#fff;
+  font-size:13px;line-height:1.4;font-variant-numeric:tabular-nums;white-space:nowrap}
+.imu-bild:empty{display:none}
+.imu-bild .n{color:rgba(255,255,255,.7);margin-right:5px}
+#imu-lage{left:6px;top:6px}
+#cam-werte{left:6px;top:52px}   /* Verschluss, Verstärkung: unter Nick/Roll */
+#imu-kurs{left:50%;top:calc(2.5% + 4px);transform:translateX(-50%)}   /* unter dem Drehbalken des Overlays */
+#imu-rate{left:6px;bottom:calc(1.7% + 4px)}   /* über den Freiraum-Balken des Overlays */
+#imu-warnung{left:50%;top:48px;transform:translateX(-50%);color:#ff8a8d}
+#bild.aus~.imu-bild{opacity:.35}
 .tempo-kopf{display:inline-flex;align-items:center;gap:6px}
 .tempo-kopf label{color:var(--leise);font-size:13px}
 .tempo-kopf input{width:120px;margin:0}
@@ -172,13 +181,15 @@ details.blase .blase-text p:last-child{margin:0}
 /* zu schmal (kopfHoehe misst): Tempo bricht selbst um statt das Bodenmodell, Titel fällt weg */
 .kopf-zeile2.tempo-unten .tempo-kopf{order:5}
 header.ohne-titel h1{display:none}
-.bild-leiste .imu-bild.schlecht{color:#ff8a8d}
 .sprech-zeile{margin-top:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
 .sprech-zeile label{color:var(--leise)}
 .sprech-zeile meter{width:60px}
 .sprech-zeile input[type=range]{width:90px}
 .sprech-zeile video{width:64px;height:48px;object-fit:cover;transform:scaleX(-1);border-radius:4px;background:#000}
 @container (max-width:560px){
+  .imu-bild{font-size:11px;padding:1px 5px}
+  #cam-werte{top:43px}
+  #imu-warnung{top:80px}
   .kamera-raster{grid-template-columns:auto minmax(50px,1fr) auto auto}
   .kamera-raster .regler:nth-child(even) label{margin-left:0}
 }
@@ -233,7 +244,7 @@ header.ohne-titel h1{display:none}
 .pad button:hover{background:rgba(15,17,20,.65)}
 .pad button.aktiv{background:var(--akzent);color:#04121f}
 @media (pointer:coarse){.pad{grid-template-columns:repeat(3,52px);grid-template-rows:repeat(3,46px)}}
-@container (max-width:420px){.pad{grid-template-columns:repeat(3,36px);grid-template-rows:repeat(3,32px);gap:3px;right:5px;bottom:5px}}
+@container (max-width:420px){.bild-schalter{gap:2px}.bild-schalter .umschalt{padding:3px 4px}.pad{grid-template-columns:repeat(3,36px);grid-template-rows:repeat(3,32px);gap:3px;right:5px;bottom:5px}}
 .regler{display:grid;grid-template-columns:auto 1fr 3.6em auto;gap:6px 8px;align-items:center}
 .regler label{color:var(--leise);font-size:13px}
 .regler .w{font-variant-numeric:tabular-nums;text-align:right;font-size:13px}
@@ -467,17 +478,20 @@ input.vertrauen{width:4.5em}
   <div id="bild-rahmen">
     <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="bild-filter" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR id="bf-r" type="linear" slope="1" intercept="0"/><feFuncG id="bf-g" type="linear" slope="1" intercept="0"/><feFuncB id="bf-b" type="linear" slope="1" intercept="0"/></feComponentTransfer><feColorMatrix id="bf-satt" type="saturate" values="1"/><feColorMatrix id="bf-ton" type="hueRotate" values="0"/></filter></svg>
     <div class="bild-fenster"><img id="bild" alt="" aria-label="Kamerabild" width="640" height="480"><svg id="bild-mitte" viewBox="0 0 640 480" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><g class="halo"><line class="lot" x1="320" y1="0" x2="320" y2="480"/><line class="qx" x1="305" y1="240" x2="335" y2="240"/><circle cx="320" cy="240" r="8"/></g><g class="strich"><line class="lot" x1="320" y1="0" x2="320" y2="480"/><line class="qx" x1="305" y1="240" x2="335" y2="240"/><circle cx="320" cy="240" r="8"/></g></svg><svg id="bild-plan" viewBox="0 0 640 480" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>
+      <div class="imu-bild" id="imu-lage" title="IMU-Wert dieses Bildes (Bildzeit + [imu] time_offset_ms), mit dem xgonav Boden, Karten und die cyan Linie rechnet. Nickrate: aus dem Bild (Ego-Motion) gegen die IMU; weichen sie dauerhaft ab, stimmen Zeitversatz oder Brennweite nicht"></div>
+      <div class="imu-bild" id="imu-kurs" title="IMU-Wert dieses Bildes (Bildzeit + [imu] time_offset_ms), mit dem xgonav Boden, Karten und die cyan Linie rechnet. Nickrate: aus dem Bild (Ego-Motion) gegen die IMU; weichen sie dauerhaft ab, stimmen Zeitversatz oder Brennweite nicht"></div>
+      <div class="imu-bild" id="imu-rate" title="IMU-Wert dieses Bildes (Bildzeit + [imu] time_offset_ms), mit dem xgonav Boden, Karten und die cyan Linie rechnet. Nickrate: aus dem Bild (Ego-Motion) gegen die IMU; weichen sie dauerhaft ab, stimmen Zeitversatz oder Brennweite nicht"></div>
+      <div class="imu-bild" id="cam-werte" title="Kamerawerte vom Sensor (Ist): Verschlusszeit und Verstärkung, 1×/s"></div>
+      <div class="imu-bild" id="imu-warnung"></div>
       <div class="bild-schalter" role="group" aria-label="Anzeige im Bild">
-        <button id="hz-stabil" class="umschalt" onclick="hzStabil(!bildStabil)" aria-pressed="false" aria-label="Bild am IMU-Nick festhalten" title="Bild am IMU-Nick festhalten: Bild senkrecht so verschieben, dass der IMU-Nick fest steht; stimmt die IMU, steht die Szene still"><span aria-hidden="true">⇕</span></button><button id="hz-roll" class="umschalt" onclick="hzRoll(!bildRollAn)" aria-pressed="false" aria-label="Roll ausgleichen" title="Roll ausgleichen: Bild um den IMU-Roll drehen; stimmt der Roll, stehen senkrechte Kanten senkrecht und die cyan Linie waagerecht"><span aria-hidden="true">⟲</span></button><button id="hz-plan" class="umschalt" onclick="hzPlan(!planAn)" aria-pressed="false" aria-label="Planerbahn" title="Planerbahn: geplanten Weg des Planers (Zum Start, Streife, Haustier-Suche) aus der Raumkarte ins Bild legen; im Browser gerechnet aus Kartenpose, Nick, Roll und Kamerahöhe"><span aria-hidden="true">↝</span></button><button id="hz-mitte" class="umschalt" onclick="hzMitte(!bildMitteAn)" aria-pressed="false" aria-label="Bildmitte" title="Bildmitte: konfigurierte Bildmitte einblenden, gestrichelt die Spalte der Fahrtrichtung (W/2), Kreis bei Zeile H/2"><span aria-hidden="true">⌖</span></button>
+        <button id="hz-stabil" class="umschalt" onclick="hzStabil(!bildStabil)" aria-pressed="false" aria-label="Bild am IMU-Nick festhalten" title="Bild am IMU-Nick festhalten: Bild senkrecht so verschieben, dass der IMU-Nick fest steht; stimmt die IMU, steht die Szene still"><span aria-hidden="true">⇕</span></button><button id="hz-roll" class="umschalt" onclick="hzRoll(!bildRollAn)" aria-pressed="false" aria-label="Roll ausgleichen" title="Roll ausgleichen: Bild um den IMU-Roll drehen; stimmt der Roll, stehen senkrechte Kanten senkrecht und die cyan Linie waagerecht"><span aria-hidden="true">⟲</span></button><button id="hz-plan" class="umschalt" onclick="hzPlan(!planAn)" aria-pressed="false" aria-label="Planerbahn" title="Planerbahn: geplanten Weg des Planers (Zum Start, Streife, Haustier-Suche) aus der Raumkarte ins Bild legen; im Browser gerechnet aus Kartenpose, Nick, Roll und Kamerahöhe"><span aria-hidden="true">↝</span></button><button id="hz-mitte" class="umschalt" onclick="hzMitte(!bildMitteAn)" aria-pressed="false" aria-label="Bildmitte" title="Bildmitte: konfigurierte Bildmitte einblenden, gestrichelt die Spalte der Fahrtrichtung (W/2), Kreis bei Zeile H/2"><span aria-hidden="true">⌖</span></button><button id="cam-knopf" class="umschalt" onclick="kameraKlapp($('kamera-klapp').hidden)" aria-pressed="false" aria-controls="kamera-klapp" aria-label="Kameraeinstellungen" title="Kameraeinstellungen unter dem Bild ein- und ausblenden"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" style="display:block" aria-hidden="true"><path d="M1.5 4.5h3l1.2-2h4.6l1.2 2h3v9h-13z"/><circle cx="8" cy="8.8" r="2.5"/></svg></button>
       </div>
       <div class="pad" title="Steuerkreuz im Bild gedrückt halten, oder Pfeiltasten/WASD. Fahren schaltet auf „Hand“ und ist auf max_v/max_w der Konfiguration begrenzt. Ohne Bodenmodell und Bahnprüfung; Sturz-Erkennung und Watchdogs bleiben aktiv.">
         <span></span><button data-fahrt="vor" aria-label="vor">▲</button><span></span>
         <button data-fahrt="links" aria-label="links">◀</button><span></span><button data-fahrt="rechts" aria-label="rechts">▶</button>
         <span></span><button data-fahrt="zurück" aria-label="zurück">▼</button><span></span>
       </div></div>
-    <div class="bild-leiste">
-      <details class="kamera-klapp" id="kamera-klapp">
-        <summary><span class="titel">Kamera</span><span class="leise" id="belicht-ist">-</span></summary>
+    <div class="bild-leiste" id="kamera-klapp" hidden>
         <div class="kamera-raster">
           <div class="regler">
             <label for="belicht">Belichtung</label>
@@ -522,8 +536,6 @@ input.vertrauen{width:4.5em}
           </div>
           <span class="ausgleich"><label title="Helligkeit/Kontrast/Sättigung wirken an der Quelle (ISP) und damit auch auf FloorNet und die Aufnahmen. Für die Anzeige hier per Filter wieder herunterziehen (Näherung; abgeschnittene Lichter und Schatten bleiben weg)."><input type="checkbox" id="bild-ausgleich" onchange="bildAusgleich(this.checked)"> Im Browser ausgleichen</label><span class="info" tabindex="0" title="Gilt bis zum Neustart von xgonav. Kürzere Belichtung = weniger Bewegungsunschärfe, aber dunkler; mehr Verstärkung = heller, aber mehr Rauschen (Automatik nur bis 8; über ~8× wird der Rauschabstand nicht besser, nur das Bild heller). Dauerhaft über [camera] exposure_us / analogue_gain in config.toml. Steht die Verstärkung auf Auto oder 16, schaltet xgonav selbst um: zu hell → Auto, zu dunkel → 16 ([camera] gain_switch); ein anderer Handwert lässt das ruhen.">i</span></span>
         </div>
-      </details>
-      <div class="imu-bild leise" id="imu-bild" title="IMU-Wert dieses Bildes (Bildzeit + [imu] time_offset_ms), mit dem xgonav Boden, Karten und die cyan Linie rechnet. Nickrate: aus dem Bild (Ego-Motion) gegen die IMU; weichen sie dauerhaft ab, stimmen Zeitversatz oder Brennweite nicht">-</div>
     </div>
   </div>
   <details class="karte extras" id="telefonkarte" ontoggle="telefonUmschalten()">
@@ -836,6 +848,9 @@ input.vertrauen{width:4.5em}
 // Dynamische Texte: tr('…'). Was xgonav oder api.php als Freitext liefern (Status, Fehler), bleibt deutsch.
 // ?i18n=debug listet fehlende Übersetzungen in der Konsole.
 const EN = {
+  'Verschluss': 'Shutter', 'Kameraeinstellungen': 'Camera settings',
+  'Kameraeinstellungen unter dem Bild ein- und ausblenden': 'Show or hide the camera settings below the image',
+  'Kamerawerte vom Sensor (Ist): Verschlusszeit und Verstärkung, 1×/s': 'Actual camera values from the sensor: shutter time and gain, once per second',
   'Modus': 'Mode', 'Zustand': 'State', 'Akku': 'Battery', 'Bildverarb.': 'Vision',
   'Rohaufzeichnung: schreibt nur, solange der Rider balanciert': 'Raw recording: writes only while the Rider is balancing',
   'Aufzeichnung': 'Recording', 'WLAN': 'Wi-Fi',
@@ -917,7 +932,7 @@ const EN = {
   'Bild am IMU-Nick festhalten': 'Pin image to IMU pitch', 'Roll ausgleichen': 'Level roll', 'Bildmitte': 'Image centre',
   'Konfigurierte Bildmitte einblenden: gestrichelt die Spalte der Fahrtrichtung (W/2), Kreis bei Zeile H/2':
     'Show the configured image centre: dashed the column of the driving direction (W/2), circle at row H/2',
-  'IMU zum Bild': 'IMU at frame', 'IMU fehlt – Nick nur aus dem Bild': 'IMU missing – pitch from image only',
+  'IMU fehlt – Nick nur aus dem Bild': 'IMU missing – pitch from image only',
   'ohne IMU': 'without IMU', 'keine IMU': 'no IMU', 'Kurs': 'Heading', 'Alter': 'Age', 'Nickrate Bild/IMU': 'Pitch rate image/IMU',
   'IMU-Wert dieses Bildes (Bildzeit + [imu] time_offset_ms), mit dem xgonav Boden, Karten und die cyan Linie rechnet. Nickrate: aus dem Bild (Ego-Motion) gegen die IMU; weichen sie dauerhaft ab, stimmen Zeitversatz oder Brennweite nicht': 'IMU value of this frame (frame time + [imu] time_offset_ms) that xgonav uses for floor, maps and the cyan line. Pitch rate: from the image (ego-motion) vs. IMU; a lasting difference means time offset or focal length are off',
   'Bild um den IMU-Roll drehen: stimmt der Roll, stehen senkrechte Kanten senkrecht und die cyan Linie waagerecht': 'Rotate the image by the IMU roll: if the roll is right, vertical edges stand vertical and the cyan line is level',
@@ -1290,7 +1305,7 @@ function verbindungWeg() { pille('p-verb', tr('getrennt'), 'schlecht'); }
 // Verschoben wird allein um den aktuellen IMU-Nick des Bildes, ohne Mittel: die cyan Linie steht dann fest.
 // Bezug ist nicht die Normallage (pitch_dev 0), sondern der Nick im ruhigen Stand (NICK_STAND): dort ist die
 // Verschiebung 0, also oben und unten kein schwarzer Rand.
-const NICK_STAND = -1.5;   // Grad, roher IMU-Nick (wie /proc/XGORider/imu), nicht der „Nick“ in „IMU zum Bild“
+const NICK_STAND = -1.5;   // Grad, roher IMU-Nick (wie /proc/XGORider/imu), nicht der „Nick“ der Auflage im Bild
 // Horizontzeile bei NICK_STAND aus row_stand (Nick 0): tilt = atan((row_stand − H/2) / f); f, pitch_ref_deg und
 // Vorzeichen aus dem Status (kamera), roh -> pitch_dev = imu_sign · (roh − pitch_ref_deg).
 function hzZeileStand(stand, H) {
@@ -1406,16 +1421,17 @@ function planImBild(W, H, transform, origin) {
 // Zählt Bilder ohne gültige IMU seit dem Laden (dann Nick nur aus dem Bild, rot).
 let imuBilder = 0, imuOhne = 0;
 function imuBildZeigen(w) {
-  const el = $('imu-bild'), z = (v, n, e) => Number.isFinite(v) ? (v >= 0 ? '+' : '') + v.toFixed(n) + e : '-';
+  const z = (v, n, e) => Number.isFinite(v) ? (v >= 0 ? '+' : '') + v.toFixed(n) + e : '-';
+  const zeile = (name, wert) => '<span class="n">' + tr(name) + '</span>' + wert;
+  const da = Number.isFinite(w.ok);
   imuBilder++;
   if (w.ok !== 1) imuOhne++;
-  const ohne = imuOhne ? ' · ' + tr('ohne IMU') + ' ' + imuOhne + '/' + imuBilder : '';
-  if (!Number.isFinite(w.ok)) { el.textContent = tr('keine IMU'); el.classList.add('schlecht'); return; }
-  el.classList.toggle('schlecht', w.ok !== 1);
-  el.textContent = (w.ok === 1 ? tr('IMU zum Bild') : tr('IMU fehlt – Nick nur aus dem Bild')) + ': '
-    + tr('Nick') + ' ' + z(w.nick, 2, '°') + ' · ' + tr('Roll') + ' ' + z(w.roll, 2, '°') + ' · ' + tr('Kurs') + ' '
-    + z(w.kurs, 1, '°') + ' · ' + tr('Alter') + ' ' + z(w.alter, 0, ' ms') + ' · ' + tr('Nickrate Bild/IMU') + ' '
-    + z(w.rateBild, 1, '') + ' / ' + z(w.rateImu, 1, ' °/s') + ohne;
+  $('imu-lage').innerHTML = da ? zeile('Nick', z(w.nick, 2, '°')) + '<br>' + zeile('Roll', z(w.roll, 2, '°')) : '';
+  $('imu-kurs').innerHTML = da ? zeile('Kurs', z(w.kurs, 1, '°')) : '';
+  $('imu-rate').innerHTML = (da ? zeile('Nickrate Bild/IMU', z(w.rateBild, 1, '') + ' / ' + z(w.rateImu, 1, ' °/s')) + '<br>'
+    + zeile('Alter', z(w.alter, 0, ' ms')) : '')
+    + (imuOhne ? (da ? ' · ' : '') + tr('ohne IMU') + ' ' + imuOhne + '/' + imuBilder : '');
+  $('imu-warnung').textContent = w.ok === 1 ? '' : tr(da ? 'IMU fehlt – Nick nur aus dem Bild' : 'keine IMU');
 }
 // Ruhemodus: kein Bild, keine Karte, keine Lage; Status nur alle 5 s (drosselt tools/live.php selbst)
 let ruhe = false, bildWs = null, liveWs = null;
@@ -2258,8 +2274,10 @@ function belichtStatus(e) {
     belichtAnzeige(e.soll_us);
   }
   $('belicht-auto').classList.toggle('aktiv', e.soll_us === 0);
-  $('belicht-ist').textContent = e.ist_us == null && e.gain == null ? '' :
-    tr('ist ') + (e.ist_us != null ? (e.ist_us / 1000).toFixed(1) + ' ms' : '-') + ' · ' + (e.gain ?? '-') + '×';
+  const zeile = (name, wert) => '<span class="n">' + tr(name) + '</span>' + wert;
+  $('cam-werte').innerHTML = e.ist_us == null && e.gain == null ? '' :
+    zeile('Verschluss', e.ist_us != null ? (e.ist_us / 1000).toFixed(1) + ' ms' : '-') + '<br>'
+    + zeile('Verstärkung', e.gain != null ? e.gain + '×' : '-');
 }
 function belichtung(us) { belichtBewegt = false; return befehl('exposure', {us}); }
 
@@ -2277,10 +2295,12 @@ const kontrastRegler = $('kontrast'), saettRegler = $('saettigung'), hellRegler 
 let bildBewegt = false, bildIst = [1, 1, 0], bildAusgleichAn = true, farbton = 0;
 try { bildAusgleichAn = localStorage.getItem('xgonav.bildausgleich') !== '0'; } catch (e) {}
 try { farbton = Number(localStorage.getItem('xgonav.farbton')) || 0; } catch (e) {}
-try { $('kamera-klapp').open = localStorage.getItem('xgonav.kameraklapp') === '1'; } catch (e) {}
-$('kamera-klapp').addEventListener('toggle', e => {
-  try { localStorage.setItem('xgonav.kameraklapp', e.target.open ? '1' : '0'); } catch (e2) {}
-});
+function kameraKlapp(an) {
+  $('kamera-klapp').hidden = !an;
+  umschaltZeigen('cam-knopf', an);
+  try { localStorage.setItem('xgonav.kameraklapp', an ? '1' : '0'); } catch (e) {}
+}
+try { if (localStorage.getItem('xgonav.kameraklapp') === '1') kameraKlapp(true); } catch (e) {}
 $('bild-ausgleich').checked = bildAusgleichAn;
 [kontrastRegler, saettRegler, hellRegler].forEach(r => {
   r.addEventListener('pointerdown', () => bildBewegt = true);

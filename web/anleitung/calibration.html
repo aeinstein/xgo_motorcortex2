@@ -1690,7 +1690,7 @@ python tools/calibrate.py solve &lt;row1&gt;:&lt;m1&gt; &lt;row2&gt;:&lt;m2&gt;
 </tr>
 </tbody>
 </table>
-<p>Web: the line under the camera image shows the IMU value of each frame (pitch, roll, heading, sample age, pitch rate image vs. IMU) and counts frames without a valid IMU value (red).
+<p>Web: overlay in the camera image shows the IMU value of each frame (top left pitch and roll, top centre heading, bottom left pitch rate image vs. IMU and sample age), counts frames without a valid IMU value and shows a red warning while it is missing.
 Drift check: <em>Bild am IMU-Nick festhalten</em> (camera bar) shifts each frame in the browser by <code>row_stand − row_imu</code> (normal pose against the pure IMU pitch; black border, no load on the pipeline); the cyan line is then fixed (while balancing at H/2: the browser also removes the mounting pitch <code>f·tan(tilt_deg)</code>). Scene moving against it = IMU or time-sync drift.</p>
 <h2 id="3-lens-shading-removed-2026-11-18">3. Lens shading — removed 2026-11-18<a class="headerlink" href="#3-lens-shading-removed-2026-11-18" title="Permanent link">&para;</a></h2>
 <p>Only the classic colour floor model used <code>shading.json</code>. FloorNet works on the uncorrected (lens-undistorted) frame; <code>tools/calibrate.py shading</code> and <code>[freespace] shading_file</code> are gone.</p>
