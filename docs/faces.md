@@ -19,7 +19,7 @@ Recognises learned faces in mode `pet` and greets them. Since 2026-11-27; first 
 | Eye colour | per person (`augen` in `gruss.json`, `tools/eyes.py` `PALETTE`): `PetBrain.augen` set before the greeting, held while recognised and `eye_hold_s` = 20 s after; xgonav sends `farbe NAME` to the eye generator, for living eyes and emotions ([display-emotions.md](display-emotions.md)); no per-frame cost |
 | Display | overlay label shows the name instead of the class; `GET /status` → `tracks[].who`, `who_sim`, `gesicht_ms` |
 
-Find, align and features run in C++ (`native/sehfast.cpp`, `libxgoseh.so`, binding `sehfast.py`, since 2026-12-24); matching, learning and photo files stay in Python. Checked against the former `cv2`/Python-ncnn path on photos (PC): boxes identical, feature cosine ≥ 0.999999 (`tests/test_sehfast.py`). On the Rider since 2026-12-24: all 35 stored photos get the right name, boxes and features identical to the old path; not yet seen with a live person.
+Find, align and features run in C++ (`native/sehfast.cpp`, `libxgoseh.so`, binding `sehfast.py`, since 2026-12-24); matching, learning and photo files stay in Python. Checked against the former `cv2`/Python-ncnn path on photos (PC): boxes identical, feature cosine ≥ 0.999999 (`tests/test_sehfast.py`). On the Rider since 2026-12-24: all 35 stored photos get the right name, boxes and features identical to the old path; greeted a live person by name the same day.
 
 ## Cost on the CM4
 
