@@ -1,4 +1,4 @@
-"""YOLO (v8/v11 oder v5) asynchron im eigenen Thread, Backend NCNN oder onnxruntime.
+"""YOLO (v8/v11 oder v5) asynchron im eigenen Thread, Backend NCNN (C++, sehfast.py) oder onnxruntime.
 
 Der Detektor ist langsamer als die Kamera. Deshalb:
 * er bekommt bevorzugt *scharfe* Frames (Laplace-Varianz >= rel * Median),
@@ -18,6 +18,7 @@ from dataclasses import dataclass, replace
 import cv2
 import numpy as np
 
+from . import sehfast
 from .affinity import ort_pool_affinities, pin_thread
 from .config import DetectorCfg
 
@@ -68,7 +69,8 @@ def model_exists(path: str) -> bool:
 
 
 class _YoloBase:
-    """Letterbox-Geometrie und Nachbearbeitung (v8/v11 bzw. v5), unabhängig vom Backend."""
+    """Klassenauswahl; Letterbox und Nachbearbeitung (v8/v11 bzw. v5) für YoloOnnx. YoloNcnn rechnet dasselbe in
+    native/sehfast.cpp (auswerten): beide Wege gleich ändern."""
     cfg: DetectorCfg
     names: list[str]
     allowed: set[int] | None
@@ -166,55 +168,22 @@ def _read_ultralytics_meta(path: str) -> tuple[list[str] | None, int | None]:
 
 
 class YoloNcnn(_YoloBase):
-    """NCNN-Backend (Ultralytics-Export format=ncnn). Am CM4 gemessen (2026-11-05, yolo11n 256,
-    2 Threads): Inferenz 93 statt 112 ms (onnxruntime), Vorverarbeitung 2,7 statt 3,8 ms,
-    identische Boxen. Die OpenMP-Threads entstehen beim ersten Lauf im Detektor-Thread und
-    erben dessen Kerne – DetectorWorker pinnt ihn deshalb auf alle detector_cpus."""
+    """NCNN-Modell (Ultralytics-Export format=ncnn), ganz in C++ gerechnet: native/sehfast.cpp, Anbindung sehfast.py.
+    Die OpenMP-Threads entstehen beim ersten Lauf im Detektor-Thread und erben dessen Kerne – DetectorWorker pinnt
+    ihn deshalb auf alle detector_cpus."""
 
     def __init__(self, cfg: DetectorCfg):
-        import ncnn
-
-        self.ncnn = ncnn
         self.cfg = cfg
         path = cfg.model
-        if path.endswith(".param"):
-            param, binf, meta = path, path[:-6] + ".bin", os.path.join(os.path.dirname(path), "metadata.yaml")
-        else:
-            param, binf = os.path.join(path, "model.ncnn.param"), os.path.join(path, "model.ncnn.bin")
-            meta = os.path.join(path, "metadata.yaml")
-        names, size = _read_ultralytics_meta(meta)
+        ordner = os.path.dirname(path) if path.endswith(".param") else path
+        names, size = _read_ultralytics_meta(os.path.join(ordner, "metadata.yaml"))
         self.size = size or cfg.input_size
         self._set_names(names)
-        net = ncnn.Net()
-        net.opt.num_threads = max(1, int(cfg.threads))
-        net.opt.use_vulkan_compute = False
-        net.opt.lightmode = True
-        if net.load_param(param) != 0 or net.load_model(binf) != 0:
-            raise RuntimeError(f"NCNN-Modell {path} nicht ladbar")
-        self.net = net
-        try:
-            self.in_name, self.out_name = net.input_names()[0], net.output_names()[0]
-        except Exception:
-            self.in_name, self.out_name = "in0", "out0"   # Ultralytics/pnnx-Namen
-        self._pix = ncnn.Mat.PixelType.PIXEL_BGR2RGB
-        self._border = ncnn.BorderType.BORDER_CONSTANT
-        self._norm = [1 / 255.0] * 3
+        self.net = sehfast.Yolo(path, self.size, max(1, int(cfg.threads)), len(self.names), self.allowed)
 
     def __call__(self, bgr: np.ndarray) -> list[Detection]:
-        ncnn = self.ncnn
-        h0, w0 = bgr.shape[:2]
-        r, nw, nh, px, py = self._letterbox(w0, h0)
-        s = self.size
-        # Größe ändern, BGR->RGB und Rand in C++ (gleiches Ergebnis wie cv2.resize + blobFromImage)
-        m = ncnn.Mat.from_pixels_resize(np.ascontiguousarray(bgr), self._pix, w0, h0, nw, nh)
-        m = ncnn.copy_make_border(m, py, s - nh - py, px, s - nw - px, self._border, 114.0)
-        m.substract_mean_normalize([], self._norm)
-        ex = self.net.create_extractor()
-        ex.input(self.in_name, m)
-        ret, out = ex.extract(self.out_name)
-        if ret != 0:
-            raise RuntimeError(f"NCNN extract fehlgeschlagen ({ret})")
-        return self._post(np.asarray(out)[None], r, px, py, w0, h0)
+        return [Detection(tuple(z[:4]), self.names[int(z[5])], z[4])
+                for z in self.net(bgr, self.cfg.conf, self.cfg.iou).tolist()]
 
 
 class YoloOnnx(_YoloBase):

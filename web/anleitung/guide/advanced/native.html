@@ -1244,10 +1244,16 @@
 <td><code>libxgocam.so</code></td>
 <td><code>camfast.cpp</code>: libcamera directly, undistorts from the DMA buffer</td>
 </tr>
+<tr>
+<td><code>libxgoseh.so</code></td>
+<td><code>sehfast.cpp</code>: YOLO, YuNet and MobileFaceNet via ncnn, no OpenCV</td>
+</tr>
 </tbody>
 </table>
 <div class="highlight"><pre><span></span><code>make<span class="w"> </span>-C<span class="w"> </span>xgonav/native<span class="w">        </span><span class="c1"># on the Rider (libopencv-dev)</span>
 make<span class="w"> </span>-C<span class="w"> </span>xgonav/native<span class="w"> </span>cam<span class="w">    </span><span class="c1"># camera library (libcamera-dev); rebuild after apt upgrade</span>
+./tools/build_ncnn.sh<span class="w">        </span><span class="c1"># ncnn, static, to /opt/ncnn (once)</span>
+make<span class="w"> </span>-C<span class="w"> </span>xgonav/native<span class="w"> </span>seh<span class="w">    </span><span class="c1"># recognition library</span>
 </code></pre></div>
 <table>
 <thead>

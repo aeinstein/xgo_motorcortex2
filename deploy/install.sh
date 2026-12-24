@@ -7,14 +7,13 @@ USER_NAME=${SUDO_USER:-pi}
 
 apt-get install -y python3-opencv python3-numpy python3-picamera2 python3-venv
 # Bau des C++-Kerns (xgonav/native): gleiche OpenCV-Version wie python3-opencv
-apt-get install -y g++ make pkg-config libopencv-dev
+apt-get install -y g++ make cmake git pkg-config libopencv-dev
 # Kamera direkt über libcamera (xgonav/native cam); fehlt es, nimmt xgonav picamera2
 apt-get install -y libcamera-dev || echo "Hinweis: libcamera-dev fehlt – Kamera über picamera2"
 
 # venv mit Systempaketen (picamera2/libcamera kommen nur aus apt)
 python3 -m venv --system-site-packages "$DEST/venv"
 "$DEST/venv/bin/pip" install -q "onnxruntime>=1.16"
-"$DEST/venv/bin/pip" install -q --no-deps ncnn   # Detektor-Backend (schneller als onnxruntime am CM4)
 
 mkdir -p "$DEST" "$DEST/models"
 cp -r xgonav tools web "$DEST/"
@@ -46,6 +45,9 @@ for f in models/floornet/*.bin; do [ -f "$f" ] && modell "$f" "$DEST/$f"; done
 make -C "$DEST/xgonav/native" || echo "Hinweis: C++-Kern nicht gebaut – Ego-Motion läuft in Python"
 # Kamera direkt über libcamera; nach jedem apt upgrade von libcamera neu bauen (keine stabile ABI)
 make -C "$DEST/xgonav/native" cam || echo "Hinweis: libxgocam.so nicht gebaut – Kamera über picamera2"
+# Objekt- und Gesichtserkennung über ncnn; der erste Bau von ncnn nach /opt/ncnn dauert auf dem CM4 ~10 min
+{ ./tools/build_ncnn.sh && make -C "$DEST/xgonav/native" seh; } \
+    || echo "Hinweis: libxgoseh.so nicht gebaut – Objekterkennung über onnxruntime, keine Gesichtserkennung"
 # Emotionen und Augen zeichnet der Display-Daemon selbst (Augengenerator, deploy/install-all.sh baut ihn)
 # Geräusche (freudig/traurig bei Person erkannt/verloren), Wiedergabe per aplay
 "$DEST/venv/bin/python" tools/sounds.py "$DEST/sounds"

@@ -24,7 +24,15 @@ cam: libxgocam.so
 libxgocam.so: camfast.cpp linsefast.cpp
 	$(CXX) $(CXXFLAGS) -std=c++20 $(shell pkg-config --cflags libcamera) -shared -o $@.tmp $^ $(shell pkg-config --libs libcamera) && mv -f $@.tmp $@
 
-clean:
-	rm -f libxgofast.so libxgocam.so floornet.o *.tmp
+# Objekt- und Gesichtserkennung über ncnn, eigene Bibliothek: make -C xgonav/native seh
+# Braucht nur ncnn (statisch, tools/build_ncnn.sh), kein OpenCV. NCNN = Ordner mit include/ncnn und lib/libncnn.a
+NCNN ?= /opt/ncnn
+seh: libxgoseh.so
 
-.PHONY: clean cam
+libxgoseh.so: sehfast.cpp $(NCNN)/lib/libncnn.a
+	$(CXX) $(CXXFLAGS) -fopenmp -fvisibility=hidden -isystem $(NCNN)/include/ncnn -shared -o $@.tmp $^ -Wl,--exclude-libs,ALL && mv -f $@.tmp $@
+
+clean:
+	rm -f libxgofast.so libxgocam.so libxgoseh.so floornet.o *.tmp
+
+.PHONY: clean cam seh

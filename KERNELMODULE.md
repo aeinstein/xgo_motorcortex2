@@ -57,8 +57,7 @@ Noch in `xgo-drv`:
 | `navfast` | Wegplanung, Erkundungsziele, Merkkarte, Bahnprüfung, Wandabstand, Zielpunkt des Wegfolgers |
 | `jpegfast` | JPEG im Hardware-Kodierer |
 | `stimmfast` | Stimmproben und Sprachbefehle vergleichen |
-
-Objekt- und Gesichtserkennung rechnen in fertigen Bibliotheken (ncnn, OpenCV).
+| `sehfast` | Objekterkennung (YOLO), Gesichter finden, ausrichten, Merkmale (ncnn); am Rider seit 2026-12-24 |
 
 ## 3. C im Userspace
 
@@ -75,11 +74,11 @@ Objekt- und Gesichtserkennung rechnen in fertigen Bibliotheken (ncnn, OpenCV).
 | Verhalten und Sicherheit | `behaviors`, `pet`, `innen`, `gedaechtnis`, `dunkel` |
 | Ansteuerung | `robot`, `fahrrahmen` |
 | Lage und Weg | `imu`, `wheels`, `odomfusion`, `geometry` |
-| Sehen | `tracker`, `detector`, `gesicht`, `freespace`, `verstaerkung` |
+| Sehen | `tracker`, `detector`*, `gesicht`*, `freespace`, `verstaerkung` |
 | Karte | `gridmap`*, `route`, `reloc`, `startbild`, `wandlinien`, `wiedersehen` |
 | Ton und Ausdruck | `ortung` (schaltet und liest `xgo-ortung`), `stimme`*, `babbel`, `emotion`, `augen`, `lcd` |
 | Dienste | `web`, `wlan`, `rawrec` |
-| steuern vor allem C++ (Abschnitt 2) | `camera`, `egomotion`, `floornet`, `planner`, `frontier`, `localmap`, `jpeg`, `fastlib`, `navfast` |
+| steuern vor allem C++ (Abschnitt 2) | `camera`, `egomotion`, `floornet`, `planner`, `frontier`, `localmap`, `jpeg`, `fastlib`, `navfast`, `sehfast` |
 
 \* teils in C++. Nur für den PC: `sim`.
 

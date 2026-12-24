@@ -1507,6 +1507,11 @@ sudo<span class="w"> </span>reboot<span class="w">                             <
 <td><strong>no FloorNet = blind</strong>, Rider does not drive by itself</td>
 </tr>
 <tr>
+<td>Recognition library <code>libxgoseh.so</code></td>
+<td><code>tools/build_ncnn.sh &amp;&amp; make -C /opt/xgonav/xgonav/native seh</code></td>
+<td>YOLO falls back to onnxruntime, no face recognition</td>
+</tr>
+<tr>
 <td>Camera library <code>libxgocam.so</code></td>
 <td><code>make -C /opt/xgonav/xgonav/native cam</code></td>
 <td>falls back to picamera2. Rebuild after every <code>apt upgrade</code></td>

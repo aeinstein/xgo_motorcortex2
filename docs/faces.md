@@ -8,8 +8,8 @@ Recognises learned faces in mode `pet` and greets them. Since 2026-11-27; first 
 |---|---|
 | Trigger | detector thread right after YOLO, only in `[gesicht] modes` (`pet`), only for `person` boxes whose track has no name yet, at most `max_hz` = 2 checks/s |
 | Crop | head region of the person box (`gesicht.kopf_box`: upper half when standing, more for a squat box), ≤ 320 px to YuNet |
-| Find | YuNet `face_detection_yunet_2023mar.onnx` via `cv2.FaceDetectorYN` (OpenCV ≥ 4.8, MIT), 5 landmarks; faces narrower than `min_face_px` = 40 are skipped |
-| Align | 5 points → ArcFace template, `cv2.estimateAffinePartial2D` + `warpAffine` 112×112 |
+| Find | YuNet 2023mar (MIT) via ncnn (`models/yunet_ncnn`), 5 landmarks; faces narrower than `min_face_px` = 40 are skipped |
+| Align | 5 points → ArcFace template 112×112, same arithmetic as `cv2.estimateAffinePartial2D` (LMEDS) + `warpAffine`, so stored features stay valid |
 | Features | MobileFaceNet `w600k_mbf` from InsightFace `buffalo_s`, ncnn (`models/mobilefacenet_ncnn`), RGB, (x − 127.5)/127.5, 512 values, L2-normalised. **Weights: non-commercial use only** |
 | Match | cosine against every stored photo, maximum per name; ≥ `match_sim` = 0.45 → name |
 | Track | `Detection.who` → `Track.who`; the name stays with the track until it is lost, named tracks are not checked again |
@@ -19,19 +19,21 @@ Recognises learned faces in mode `pet` and greets them. Since 2026-11-27; first 
 | Eye colour | per person (`augen` in `gruss.json`, `tools/eyes.py` `PALETTE`): `PetBrain.augen` set before the greeting, held while recognised and `eye_hold_s` = 20 s after; xgonav sends `farbe NAME` to the eye generator, for living eyes and emotions ([display-emotions.md](display-emotions.md)); no per-frame cost |
 | Display | overlay label shows the name instead of the class; `GET /status` → `tracks[].who`, `who_sim`, `gesicht_ms` |
 
+Find, align and features run in C++ (`native/sehfast.cpp`, `libxgoseh.so`, binding `sehfast.py`, since 2026-12-24); matching, learning and photo files stay in Python. Checked against the former `cv2`/Python-ncnn path on photos (PC): boxes identical, feature cosine ≥ 0.999999 (`tests/test_sehfast.py`). On the Rider since 2026-12-24: all 35 stored photos get the right name, boxes and features identical to the old path; not yet seen with a live person.
+
 ## Cost on the CM4
 
 | Item | Value |
 |---|---|
 | Frame loop | none (one field per track/`Seen`) |
-| MobileFaceNet | 892 MFLOP per face; PC 9.7 ms (2 threads), CM4 estimated 70–100 ms (YOLO 256 px ≈ 1 GFLOP takes 93 ms) — **not measured** |
-| YuNet | PC 2 ms per head crop |
+| MobileFaceNet | 892 MFLOP per face; CM4 86 ms (172 ms CPU, 2 threads; 2026-12-24, Python path before: 81 ms), PC 9.7 ms |
+| YuNet | CM4 37 ms (74 ms CPU) for a 320 px crop, align 1 ms; PC 2 ms |
 | Worst case | 2 Hz × one face on `detector_cpus` (2–3), sequential with YOLO: detector rate drops while an unnamed face ≥ 40 px is visible |
 | Learning | once per uploaded photo, in the web thread; learning mode see below |
 
 ## Models
 
-`./tools/export_face.sh` on the PC (never on the Rider): downloads YuNet and `buffalo_s`, converts `w600k_mbf.onnx` with `pnnx` to ncnn and compares onnxruntime vs. ncnn on a test image (2026-11-27: cosine 0.999995). `deploy/install.sh` copies `models/*.onnx` and `models/*_ncnn`. Missing models or package `ncnn`: warning, recognition off.
+`./tools/export_face.sh` on the PC (never on the Rider): downloads YuNet and `buffalo_s`, converts both with `pnnx` to ncnn (YuNet without its fixed-size tail, `tools/yunet_kopf.py`) and compares onnxruntime vs. ncnn on a test image (2026-11-27: cosine 0.999995). `deploy/install.sh` copies `models/*.onnx` and `models/*_ncnn`. Missing models or `libxgoseh.so`: warning, recognition off.
 
 ## Learning (web card **Gesichter**)
 

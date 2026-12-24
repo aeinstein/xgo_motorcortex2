@@ -1540,7 +1540,7 @@
 </tr>
 <tr>
 <td><code>detector.py</code></td>
-<td><code>DetectorWorker</code>: YOLO via NCNN (<code>YoloNcnn</code>) or onnxruntime (<code>YoloOnnx</code>), fallback model; disabled if none is usable</td>
+<td><code>DetectorWorker</code>: YOLO via NCNN in C++ (<code>YoloNcnn</code> → <code>sehfast.py</code>, <code>native/sehfast.cpp</code>, <code>libxgoseh.so</code>) or onnxruntime (<code>YoloOnnx</code>), fallback model; disabled if none is usable</td>
 </tr>
 <tr>
 <td><code>tracker.py</code></td>

@@ -1,5 +1,5 @@
-"""Gesichtserkennung (xgonav/gesicht.py): Ausrichten, Vergleich, Anlernen, Detektor-Nachlauf, Tracker, pet-Begrüßung.
-Die echten Netze (YuNet, MobileFaceNet/ncnn) nur, wenn die Modelle da sind."""
+"""Gesichtserkennung (xgonav/gesicht.py): Vergleich, Anlernen, Detektor-Nachlauf, Tracker, pet-Begrüßung.
+Die echten Netze und das Ausrichten: tests/test_sehfast.py."""
 import base64
 import json
 import os
@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT))
 
 from xgonav.config import Config, GesichtCfg, PetCfg  # noqa: E402
 from xgonav.detector import Detection, DetectorWorker  # noqa: E402
-from xgonav.gesicht import SEITE, VORLAGE, Gesichter, GesichtFehler, ausrichten, kopf_box  # noqa: E402
+from xgonav.gesicht import SEITE, VORLAGE, Gesichter, GesichtFehler, kopf_box  # noqa: E402
 from xgonav.pet import PetBrain, Seen, Sense  # noqa: E402
 from xgonav.tracker import Tracker  # noqa: E402
 
@@ -41,18 +41,6 @@ def fake(tmp_path, gesicht_fuer=lambda img: einheit(1, 0, 0), **kw):
     g = Gesichter(cfg, finder=finder, netz=gesicht_fuer)
     assert g.start()
     return g
-
-
-def test_ausrichten_bildet_vorlage_ab():
-    muster = np.zeros((SEITE, SEITE, 3), np.uint8)
-    cv2.circle(muster, (38, 52), 6, (255, 255, 255), -1)
-    cv2.rectangle(muster, (40, 85), (72, 95), (0, 0, 255), -1)
-    # dasselbe Muster doppelt so groß, verschoben
-    gross = np.zeros((400, 400, 3), np.uint8)
-    gross[50:50 + 2 * SEITE, 30:30 + 2 * SEITE] = cv2.resize(muster, (2 * SEITE, 2 * SEITE), interpolation=cv2.INTER_NEAREST)
-    al = ausrichten(gross, VORLAGE * 2 + (30, 50))
-    assert al.shape == (SEITE, SEITE, 3)
-    assert np.mean(np.abs(al.astype(int) - muster.astype(int))) < 8
 
 
 def test_kopf_box():
@@ -367,22 +355,6 @@ def test_augenfarbe_solange_sie_da_ist():
     assert b.augen == "rot"
     lauf(20.0, 27.0, None)                                       # > 20 s ohne sie
     assert b.augen is None
-
-
-MODELLE = ("models/face_detection_yunet_2023mar.onnx", "models/mobilefacenet_ncnn/model.ncnn.param")
-
-
-@pytest.mark.skipif(not all(os.path.isfile(ROOT / m) for m in MODELLE), reason="Modelle fehlen (tools/export_face.sh)")
-def test_echte_modelle_laden(tmp_path):
-    pytest.importorskip("ncnn")
-    cfg = GesichtCfg(model=str(ROOT / "models/mobilefacenet_ncnn"),
-                     det_model=str(ROOT / "models/face_detection_yunet_2023mar.onnx"), dir=str(tmp_path))
-    g = Gesichter(cfg)
-    assert g.start()
-    v = g._merkmal(np.full((SEITE, SEITE, 3), 128, np.uint8))
-    assert v.shape == (512,) and abs(float(np.linalg.norm(v)) - 1.0) < 1e-4
-    with pytest.raises(GesichtFehler):
-        g.anlernen(np.full((300, 300, 3), 128, np.uint8), "leer")     # graues Bild: kein Gesicht
 
 
 # ---------------------------------------------------------------------------- Anlernmodus (Modus anlernen)

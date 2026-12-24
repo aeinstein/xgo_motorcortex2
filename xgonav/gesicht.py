@@ -1,5 +1,5 @@
-"""Gesichter wiedererkennen (Modus pet): YuNet findet das Gesicht samt 5 Punkten, MobileFaceNet (ncnn) rechnet
-einen Merkmalsvektor, der Kosinus gegen die angelernten Fotos entscheidet.
+"""Gesichter wiedererkennen (Modus pet): YuNet findet das Gesicht samt 5 Punkten, MobileFaceNet rechnet einen
+Merkmalsvektor (beide in C++ über ncnn: native/sehfast.cpp, Anbindung sehfast.py), der Kosinus gegen die angelernten Fotos entscheidet.
 
 Rechenzeit: läuft im Detektor-Thread direkt nach YOLO, nur auf dem Kopfausschnitt einer Personenbox, höchstens
 [gesicht] max_hz und nur für Personen, deren Track noch keinen Namen trägt (detector.DetectorWorker). Anlernen
@@ -17,17 +17,17 @@ import time
 import cv2
 import numpy as np
 
+from . import sehfast
 from .config import GesichtCfg
 
 log = logging.getLogger(__name__)
 
-# ArcFace-Vorlage der 5 Punkte im 112×112-Bild (Augen, Nase, Mundwinkel; Bildlinks zuerst wie bei YuNet)
+# Punkte für Tests; gerechnet wird mit kVorlage in native/sehfast.cpp. ArcFace-Vorlage der 5 Punkte im 112×112-Bild (Augen, Nase, Mundwinkel; Bildlinks zuerst wie bei YuNet)
 VORLAGE = np.array([[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366],
                     [41.5493, 92.3655], [70.7299, 92.2041]], dtype=np.float32)
 SEITE = 112
 NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 MAX_FOTOS = 50                    # je Name
-DET_MAX_PX = 320                  # Kopfausschnitt höchstens so groß an YuNet (größer bringt nichts, kostet nur)
 GRUSS = "gruss.json"              # je Name: {"emotion", "sound", "augen"}; fehlt ein Feld: [pet] greet_* bzw. Türkis
 EMO_RE = re.compile(r"^(-|[A-Za-z]{1,32})?$")                  # "-" = keine, leer = Standard
 TON_RE = re.compile(r"^(-|[a-z]{1,32}|stimme:\d\d)?$")         # Ereignis pet_<ton>_*.wav oder Stimmprobe NN
@@ -86,14 +86,6 @@ class GesichtFehler(ValueError):
     pass
 
 
-def ausrichten(bgr: np.ndarray, punkte: np.ndarray) -> np.ndarray:
-    """5 Punkte (5×2, Bildkoordinaten) -> 112×112-Ausschnitt in ArcFace-Lage (Ähnlichkeitstransformation)."""
-    M, _ = cv2.estimateAffinePartial2D(np.asarray(punkte, np.float32).reshape(5, 2), VORLAGE, method=cv2.LMEDS)
-    if M is None:
-        raise GesichtFehler("Gesicht nicht ausrichtbar")
-    return cv2.warpAffine(bgr, M, (SEITE, SEITE), borderValue=0)
-
-
 def kopf_box(box, W: int, H: int) -> tuple[int, int, int, int] | None:
     """Kopfbereich einer Personenbox (x1, y1, x2, y2): oberer Teil, etwas Rand. None = zu klein/außerhalb."""
     x1, y1, x2, y2 = box
@@ -115,8 +107,7 @@ class Gesichter:
         self._lock = threading.Lock()
         self._finder = finder               # Tests: callable(bgr) -> [(box xywh, punkte 5×2, score)]
         self._netz = netz                   # Tests: callable(bgr112) -> Vektor
-        self._yunet = None
-        self._ncnn = None
+        self._netze: sehfast.Gesichtsnetze | None = None
         self.ok = finder is not None and netz is not None
         self.merkmale: dict[str, np.ndarray] = {}    # Name -> (n, d), L2-normiert
         self.gruesse: dict[str, dict] = {}           # Name -> eigene Begrüßung (gruss.json)
@@ -133,23 +124,7 @@ class Gesichter:
         if not c.enabled:
             return False
         try:
-            if not os.path.isfile(c.det_model):
-                raise FileNotFoundError(c.det_model)
-            self._yunet = cv2.FaceDetectorYN.create(c.det_model, "", (DET_MAX_PX, DET_MAX_PX),
-                                                    c.det_conf, 0.3, 5)
-            import ncnn
-            param, binf = os.path.join(c.model, "model.ncnn.param"), os.path.join(c.model, "model.ncnn.bin")
-            net = ncnn.Net()
-            net.opt.num_threads = max(1, int(c.threads))
-            net.opt.use_vulkan_compute = False
-            net.opt.lightmode = True
-            if net.load_param(param) != 0 or net.load_model(binf) != 0:
-                raise RuntimeError(f"NCNN-Modell {c.model} nicht ladbar")
-            try:
-                ein, aus = net.input_names()[0], net.output_names()[0]
-            except Exception:
-                ein, aus = "in0", "out0"
-            self._ncnn = (ncnn, net, ein, aus)
+            self._netze = sehfast.Gesichtsnetze(c.det_model, c.model, c.det_conf, max(1, int(c.threads)))
         except Exception as e:
             log.warning("Gesichtserkennung aus: %s (Modelle per tools/export_face.sh)", e)
             return False
@@ -212,29 +187,22 @@ class Gesichter:
         """-> [(x, y, w, h), punkte 5×2, score] in Koordinaten von bgr."""
         if self._finder is not None:
             return self._finder(bgr)
-        h, w = bgr.shape[:2]
-        k = min(1.0, DET_MAX_PX / max(w, h))
-        img = cv2.resize(bgr, (max(1, round(w * k)), max(1, round(h * k))), interpolation=cv2.INTER_AREA) if k < 1 else bgr
-        self._yunet.setInputSize((img.shape[1], img.shape[0]))
-        _, faces = self._yunet.detect(img)
-        out = []
-        for f in faces if faces is not None else []:
-            out.append((tuple(float(v) / k for v in f[:4]), f[4:14].reshape(5, 2) / k, float(f[14])))
-        return out
+        return self._netze.finden(bgr)
+
+    def _ausrichten(self, bgr: np.ndarray, punkte: np.ndarray) -> np.ndarray:
+        """5 Punkte (5×2, Bildkoordinaten) -> 112×112-Ausschnitt in ArcFace-Lage (Ähnlichkeitstransformation)."""
+        if self._netze is None:                      # Tests mit Ersatznetzen
+            return np.zeros((SEITE, SEITE, 3), np.uint8)
+        al = self._netze.ausrichten(bgr, punkte)
+        if al is None:
+            raise GesichtFehler("Gesicht nicht ausrichtbar")
+        return al
 
     def _merkmal(self, al: np.ndarray) -> np.ndarray:
         if self._netz is not None:
             v = np.asarray(self._netz(al), np.float32).ravel()
         else:
-            ncnn, net, ein, aus = self._ncnn
-            m = ncnn.Mat.from_pixels(np.ascontiguousarray(al), ncnn.Mat.PixelType.PIXEL_BGR2RGB, SEITE, SEITE)
-            m.substract_mean_normalize([127.5] * 3, [1 / 127.5] * 3)
-            ex = net.create_extractor()
-            ex.input(ein, m)
-            ret, out = ex.extract(aus)
-            if ret != 0:
-                raise RuntimeError(f"NCNN extract fehlgeschlagen ({ret})")
-            v = np.asarray(out, np.float32).ravel()
+            v = self._netze.merkmal(al)
         n = float(np.linalg.norm(v))
         return v / n if n > 0 else v
 
@@ -263,7 +231,7 @@ class Gesichter:
             if not faces:
                 return None
             f = max(faces, key=lambda f: f[0][2] * f[0][3])
-            r = self.wer(self._merkmal(ausrichten(aus, f[1])))
+            r = self.wer(self._merkmal(self._ausrichten(aus, f[1])))
         ms = (time.perf_counter() - t0) * 1000
         self.ms = 0.8 * self.ms + 0.2 * ms if self.ms else ms
         return r
@@ -280,7 +248,7 @@ class Gesichter:
             if not faces:
                 raise GesichtFehler("kein Gesicht gefunden")
             f = max(faces, key=lambda f: f[0][2] * f[0][3])
-            al = ausrichten(bgr, f[1])
+            al = self._ausrichten(bgr, f[1])
             v = self._merkmal(al)
         d = os.path.join(self.cfg.dir, name)
         os.makedirs(d, exist_ok=True)
@@ -365,7 +333,7 @@ class Gesichter:
                         best = (aus, f)
             if best is None:
                 return
-            al = ausrichten(best[0], best[1][1])
+            al = self._ausrichten(best[0], best[1][1])
             v = self._merkmal(al)
         ms = (time.perf_counter() - t0) * 1000
         self.ms = 0.8 * self.ms + 0.2 * ms if self.ms else ms

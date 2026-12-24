@@ -1424,11 +1424,11 @@
 </tr>
 <tr>
 <td>Find</td>
-<td>YuNet <code>face_detection_yunet_2023mar.onnx</code> via <code>cv2.FaceDetectorYN</code> (OpenCV ≥ 4.8, MIT), 5 landmarks; faces narrower than <code>min_face_px</code> = 40 are skipped</td>
+<td>YuNet 2023mar (MIT) via ncnn (<code>models/yunet_ncnn</code>), 5 landmarks; faces narrower than <code>min_face_px</code> = 40 are skipped</td>
 </tr>
 <tr>
 <td>Align</td>
-<td>5 points → ArcFace template, <code>cv2.estimateAffinePartial2D</code> + <code>warpAffine</code> 112×112</td>
+<td>5 points → ArcFace template 112×112, same arithmetic as <code>cv2.estimateAffinePartial2D</code> (LMEDS) + <code>warpAffine</code>, so stored features stay valid</td>
 </tr>
 <tr>
 <td>Features</td>
@@ -1464,6 +1464,7 @@
 </tr>
 </tbody>
 </table>
+<p>Find, align and features run in C++ (<code>native/sehfast.cpp</code>, <code>libxgoseh.so</code>, binding <code>sehfast.py</code>, since 2026-12-24); matching, learning and photo files stay in Python. Checked against the former <code>cv2</code>/Python-ncnn path on photos (PC): boxes identical, feature cosine ≥ 0.999999 (<code>tests/test_sehfast.py</code>). On the Rider since 2026-12-24: all 35 stored photos get the right name, boxes and features identical to the old path; not yet seen with a live person.</p>
 <h2 id="cost-on-the-cm4">Cost on the CM4<a class="headerlink" href="#cost-on-the-cm4" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -1479,11 +1480,11 @@
 </tr>
 <tr>
 <td>MobileFaceNet</td>
-<td>892 MFLOP per face; PC 9.7 ms (2 threads), CM4 estimated 70–100 ms (YOLO 256 px ≈ 1 GFLOP takes 93 ms) — <strong>not measured</strong></td>
+<td>892 MFLOP per face; CM4 86 ms (172 ms CPU, 2 threads; 2026-12-24, Python path before: 81 ms), PC 9.7 ms</td>
 </tr>
 <tr>
 <td>YuNet</td>
-<td>PC 2 ms per head crop</td>
+<td>CM4 37 ms (74 ms CPU) for a 320 px crop, align 1 ms; PC 2 ms</td>
 </tr>
 <tr>
 <td>Worst case</td>
@@ -1496,7 +1497,7 @@
 </tbody>
 </table>
 <h2 id="models">Models<a class="headerlink" href="#models" title="Permanent link">&para;</a></h2>
-<p><code>./tools/export_face.sh</code> on the PC (never on the Rider): downloads YuNet and <code>buffalo_s</code>, converts <code>w600k_mbf.onnx</code> with <code>pnnx</code> to ncnn and compares onnxruntime vs. ncnn on a test image (2026-11-27: cosine 0.999995). <code>deploy/install.sh</code> copies <code>models/*.onnx</code> and <code>models/*_ncnn</code>. Missing models or package <code>ncnn</code>: warning, recognition off.</p>
+<p><code>./tools/export_face.sh</code> on the PC (never on the Rider): downloads YuNet and <code>buffalo_s</code>, converts both with <code>pnnx</code> to ncnn (YuNet without its fixed-size tail, <code>tools/yunet_kopf.py</code>) and compares onnxruntime vs. ncnn on a test image (2026-11-27: cosine 0.999995). <code>deploy/install.sh</code> copies <code>models/*.onnx</code> and <code>models/*_ncnn</code>. Missing models or <code>libxgoseh.so</code>: warning, recognition off.</p>
 <h2 id="learning-web-card-gesichter">Learning (web card <strong>Gesichter</strong>)<a class="headerlink" href="#learning-web-card-gesichter" title="Permanent link">&para;</a></h2>
 <p>Card: table name | greeting | eyes | ✎ | ✕. ✎ and <strong>Anlernen …</strong> open a window (dialog) with learning, upload, photos, trust, rename (✎ shows an inline field, Enter applies; no <code>prompt()</code>) and extend; errors show in the window; crops are loaded only while it is open.</p>
 <table>

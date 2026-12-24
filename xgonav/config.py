@@ -298,8 +298,8 @@ class EgoCfg:
 class DetectorCfg:
     enabled: bool = True
     # NCNN-Exportordner (model.ncnn.param/.bin, metadata.yaml) oder .onnx. CM4 2026-11-05:
-    # NCNN 93 ms statt 112 ms (onnxruntime), gleiche Boxen. Fehlt das Modell oder das Paket
-    # ncnn, wird fallback_model genommen.
+    # NCNN 93 ms statt 112 ms (onnxruntime), gleiche Boxen. Gerechnet in C++ (native/sehfast.cpp).
+    # Fehlt das Modell oder libxgoseh.so, wird fallback_model genommen.
     model: str = "models/yolo11n_256_ncnn"
     fallback_model: str = "models/yolo11n_256.onnx"
     input_size: int = 256
@@ -1457,7 +1457,7 @@ class GesichtCfg:
     # Modelle: tools/export_face.sh (am PC). Fehlen sie: Warnung, aus.
     enabled: bool = True
     model: str = "models/mobilefacenet_ncnn"           # model.ncnn.param/.bin
-    det_model: str = "models/face_detection_yunet_2023mar.onnx"
+    det_model: str = "models/yunet_ncnn"               # model.ncnn.param/.bin
     dir: str = "/opt/xgonav/gesichter"                 # <Name>/NN.npy (Merkmal) + NN.jpg (ausgerichteter Ausschnitt)
     modes: list = field(default_factory=lambda: ["pet"])
     max_hz: float = 2.0                # Prüfungen je Sekunde höchstens (je Prüfung alle Personen ohne Namen)
@@ -1467,8 +1467,8 @@ class GesichtCfg:
     # Unbekannte 0,19 und 0,31; laut Nutzer sonst meist > 0,7.
     match_sim: float = 0.45
     # ncnn-Threads. Läuft im Detektor-Thread nach YOLO (nacheinander, dieselben Kerne detector_cpus), darum wie YOLO 2.
-    # MobileFaceNet hat 892 MFLOP (YOLO 256 px ~1 GFLOP, CM4 93 ms): am CM4 geschätzt 70-100 ms je Gesicht, nur wenn
-    # YuNet ein Gesicht >= min_face_px findet. Am PC (2026-11-27) 9,7 ms Merkmal, 2 ms YuNet. Am Rider nicht gemessen.
+    # MobileFaceNet hat 892 MFLOP (YOLO 256 px ~1 GFLOP, CM4 93 ms): am CM4 86 ms je Gesicht (2026-12-24), nur wenn
+    # YuNet ein Gesicht >= min_face_px findet. YuNet dazu 37 ms je Kopfausschnitt mit 320 px.
     threads: int = 2
 
 

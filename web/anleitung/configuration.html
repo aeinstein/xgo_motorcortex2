@@ -2547,7 +2547,7 @@
 <tr>
 <td><code>fallback_model</code></td>
 <td><code>models/yolo11n_256.onnx</code></td>
-<td>used if <code>model</code> or the <code>ncnn</code> package is missing</td>
+<td>used if <code>model</code> or <code>libxgoseh.so</code> is missing</td>
 </tr>
 <tr>
 <td><code>input_size</code></td>
@@ -3247,11 +3247,11 @@ Sounds: <code>sound</code> true, <code>sound_dir</code> <code>/opt/xgonav/sounds
 <tr>
 <td><code>enabled</code>, <code>dir</code></td>
 <td>true, <code>/opt/xgonav/gesichter</code></td>
-<td>off in the simulator (<code>Config.neutral()</code>); needs the detector and package <code>ncnn</code></td>
+<td>off in the simulator (<code>Config.neutral()</code>); needs the detector and <code>libxgoseh.so</code></td>
 </tr>
 <tr>
 <td><code>model</code>, <code>det_model</code></td>
-<td><code>models/mobilefacenet_ncnn</code>, <code>models/face_detection_yunet_2023mar.onnx</code></td>
+<td><code>models/mobilefacenet_ncnn</code>, <code>models/yunet_ncnn</code></td>
 <td><code>tools/export_face.sh</code></td>
 </tr>
 <tr>

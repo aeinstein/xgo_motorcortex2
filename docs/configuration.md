@@ -145,7 +145,7 @@ Must not be in `config.toml` any more (`KeyError` at load):
 | Key | Default | RiderPi |
 |---|---|---|
 | `model` | `models/yolo11n_256_ncnn` | NCNN export dir (`model.ncnn.param/.bin`, `metadata.yaml`) or `.onnx`; CM4: NCNN 96 ms vs onnxruntime 117 ms per frame, identical boxes |
-| `fallback_model` | `models/yolo11n_256.onnx` | used if `model` or the `ncnn` package is missing |
+| `fallback_model` | `models/yolo11n_256.onnx` | used if `model` or `libxgoseh.so` is missing |
 | `input_size` | 256 | |
 | `conf` / `iou` | 0.35 / 0.45 | |
 | `threads` | 2 | 2 |
@@ -307,8 +307,8 @@ All keys with comments: `PetCfg` in `xgonav/config.py`.
 ### `[gesicht]` (face recognition in `pet`, see [faces.md](faces.md))
 | Key | Default | Meaning |
 |---|---|---|
-| `enabled`, `dir` | true, `/opt/xgonav/gesichter` | off in the simulator (`Config.neutral()`); needs the detector and package `ncnn` |
-| `model`, `det_model` | `models/mobilefacenet_ncnn`, `models/face_detection_yunet_2023mar.onnx` | `tools/export_face.sh` |
+| `enabled`, `dir` | true, `/opt/xgonav/gesichter` | off in the simulator (`Config.neutral()`); needs the detector and `libxgoseh.so` |
+| `model`, `det_model` | `models/mobilefacenet_ncnn`, `models/yunet_ncnn` | `tools/export_face.sh` |
 | `modes`, `max_hz`, `threads` | `["pet"]`, 2, 2 | checks per second at most; ncnn threads (after YOLO on `detector_cpus`) |
 | `min_face_px`, `det_conf`, `match_sim` | 40, 0.7, 0.45 | smaller faces skipped; YuNet threshold; cosine for a name |
 

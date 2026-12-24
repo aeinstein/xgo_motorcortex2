@@ -15,6 +15,9 @@ OpenCV und lassen sich dort allein bauen, siehe docs/testing.md).
 Die Kamera direkt über libcamera (native/camfast.cpp + linsefast.cpp) ist eine eigene Bibliothek libxgocam.so
 (`make -C xgonav/native cam`, braucht libcamera-dev), damit libxgofast.so ohne libcamera baut; XGONAV_CAMLIB
 lädt eine andere. Fehlt sie, nimmt camera.py picamera2.
+
+Objekt- und Gesichtserkennung (native/sehfast.cpp, Anbindung sehfast.py) sind ebenso eine eigene Bibliothek
+libxgoseh.so (`make -C xgonav/native seh`, braucht ncnn aus tools/build_ncnn.sh, kein OpenCV).
 """
 from __future__ import annotations
 
@@ -26,6 +29,7 @@ log = logging.getLogger(__name__)
 
 PATH = os.environ.get("XGONAV_FASTLIB") or os.path.join(os.path.dirname(__file__), "native", "libxgofast.so")
 CAM_PATH = os.environ.get("XGONAV_CAMLIB") or os.path.join(os.path.dirname(__file__), "native", "libxgocam.so")
+SEH_PATH = os.environ.get("XGONAV_SEHLIB") or os.path.join(os.path.dirname(__file__), "native", "libxgoseh.so")
 _cache: dict = {}
 
 
@@ -55,7 +59,7 @@ def check_abi(lib, func: str, want: int, path: str | None = None) -> bool:
     if lib is None:
         return False
     path = path or PATH
-    ziel = "cam" if path == CAM_PATH else ""
+    ziel = {CAM_PATH: "cam", SEH_PATH: "seh"}.get(path, "")
     try:
         f = getattr(lib, func)
     except AttributeError:

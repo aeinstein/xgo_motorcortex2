@@ -34,7 +34,7 @@ camera.FrameSource ─► egomotion.EgoMotion ─► tracker.Tracker ◄── d
 | `camera.py` | `PiCameraSource`: libcamera directly via `native/camfast.cpp` (`libxgocam.so`, undistorts straight from the DMA buffer, pixels never pass through Python), fallback picamera2; `OpenCVSource` (index/file) |
 | `egomotion.py` | LK optical flow + RANSAC → rotation model, sharpness, time-to-contact; C++ core `native/egofast.cpp` (ctypes, optional) |
 | `imu.py` | `ProcImu`, `ImuSync`: sign/time offset by correlation, only when not fixed in `[imu]` (default: fixed, simulator: auto); `imu_frame`: pitch, roll, heading at frame time + offset, used by geometry, floor model, maps, tilt, overlay and web (`Snapshot.imu`); image pitch only as comparison (`Snapshot.nickrate`) |
-| `detector.py` | `DetectorWorker`: YOLO via NCNN (`YoloNcnn`) or onnxruntime (`YoloOnnx`), fallback model; disabled if none is usable |
+| `detector.py` | `DetectorWorker`: YOLO via NCNN in C++ (`YoloNcnn` → `sehfast.py`, `native/sehfast.cpp`, `libxgoseh.so`) or onnxruntime (`YoloOnnx`), fallback model; disabled if none is usable |
 | `tracker.py` | Tracks, ego-motion compensation, latency compensation, Kalman distance/velocity |
 | `geometry.py` | Camera geometry, ground-plane distance |
 | `freespace.py` | FloorNet boundary rows → free fraction per column and sectors, rolled by the camera roll; `FreeSpaceWorker` runs the network in its own thread. No fallback: without the network the Rider is blind (`safety()` stops) |

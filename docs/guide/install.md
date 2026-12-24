@@ -36,6 +36,7 @@ sudo reboot                             # driver and rc.local take effect after 
 |---|---|---|
 | `xgo-drv` | `make -C kernel_module` | no hardware access |
 | C++ core `libxgofast.so` | `make -C /opt/xgonav/xgonav/native` (in `install.sh`) | **no FloorNet = blind**, Rider does not drive by itself |
+| Recognition library `libxgoseh.so` | `tools/build_ncnn.sh && make -C /opt/xgonav/xgonav/native seh` | YOLO falls back to onnxruntime, no face recognition |
 | Camera library `libxgocam.so` | `make -C /opt/xgonav/xgonav/native cam` | falls back to picamera2. Rebuild after every `apt upgrade` |
 | `st7789_server` | `make -C st7789/project/riderpi` | no eyes on the LCD |
 
