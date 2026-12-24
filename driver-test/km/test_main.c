@@ -2,6 +2,7 @@
 #include "../kshim.h"
 const char *g_serial_path;
 #include "xgo-serial.c"
+#include "tunnel.h"     /* Ring und Rahmen des Moduls xgo-bluetooth */
 #include "imu_extract.c"
 #include "xgo-vel.h"   /* Fahrrahmen 0x1a/0x1b (Firmware-Patch 08-velocity), dieselben Funktionen wie /proc/XGORider/vel */
 #include <math.h>
@@ -161,7 +162,7 @@ static void *main_like(void *a) {   /* wie loop(): Batterie/State/Yaw alle 200 m
 		if (read_addr_sync(XGO_BATTERY, 1, b, 50) >= 1) n_main_ok++; else n_main_fail++;
 		if (read_addr_sync(XGO_STATE, 1, b, 50) >= 1) n_main_ok++; else n_main_fail++;
 		if (read_addr_sync(XGO_YAW_INT, 2, b, 50) >= 2) n_main_ok++; else n_main_fail++;
-		{ char ip[4] = {192, 168, 53, 110}; write_serial_data(XGO_PI_IP, ip, 4); }   /* wie pi_ip_tick() */
+		{ char ip[4] = {192, 168, 53, 110}; write_serial_data(XGO_PI_IP, ip, 4); }   /* wie ip_melden() in xgo-bluetooth */
 		msleep(200);
 	}
 	return NULL;
@@ -179,16 +180,32 @@ static void *writer(void *a) {      /* xgonav schreibt speed_x/speed_z mit 20 Hz
 	return NULL;
 }
 
-/* BLE-Tunnel (Firmware-Patch 01-ble): wie xgo-ble jeden Datensatz holen und die Daten zurückschicken */
-static int n_tun_data, n_tun_conn, n_tun_bytes;
+/* BLE-Tunnel (Firmware-Patch 01-ble): empfangen wie das Modul xgo-bluetooth, jeden Datensatz holen und die Daten
+ * zurückschicken wie der Dienst xgo-ble */
+static int n_tun_data, n_tun_conn, n_tun_bytes, n_tun_drop, n_tun_tx;
+static struct tunnel_ring g_ring;
+static DEFINE_SPINLOCK(g_ring_lock);
+static void tunnel_rein(const u8 *satz, size_t n) {
+	spin_lock(&g_ring_lock);
+	if (!ring_rein(&g_ring, satz, n)) n_tun_drop++;
+	spin_unlock(&g_ring_lock);
+}
 static void *tunnel_echo(void *a) {
 	(void)a;
 	while (!atomic_load(&g_stop_aux)) {
-		uint8_t rec[XGO_TUNNEL_MAX];
-		int n = ble_rx_pop(rec);
+		uint8_t rec[XGO_TUNNEL_MAX], out[XGO_TUNNEL_MAX];
+		spin_lock(&g_ring_lock);
+		size_t n = ring_raus(&g_ring, rec);
+		spin_unlock(&g_ring_lock);
 		if (!n) { msleep(2); continue; }
-		if (rec[0] == 0) { n_tun_data++; n_tun_bytes += n - 1; ble_tx(rec + 1, n - 1); }
-		else n_tun_conn++;
+		if (rec[0] != 0) { n_tun_conn++; continue; }
+		n_tun_data++; n_tun_bytes += n - 1;
+		for (size_t off = 0; off < n - 1;) {
+			size_t k = tunnel_rahmen(rec + 1 + off, n - 1 - off, out);
+			write_serial_data(XGO_TUNNEL, (char *)out, k + 1);
+			n_tun_tx++; off += k;
+			usleep_range(4000, 5000);
+		}
 	}
 	return NULL;
 }
@@ -216,6 +233,7 @@ int main(int argc, char **argv) {
 	if (test_f32()) return 2;
 	if (test_vel()) return 2;
 
+	if (xgo_tunnel_empfang(tunnel_rein) || xgo_tunnel_empfang(tunnel_rein) != -EBUSY) { printf("Tunnel-Empfänger FEHLER\n"); return 2; }
 	if (open_serial_port()) { printf("open failed\n"); return 1; }
 	char fw[11] = {0};
 	int r = read_addr_sync(XGO_FIRMWARE_VERSION, 10, (uint8_t *)fw, 500);
@@ -295,7 +313,7 @@ int main(int argc, char **argv) {
 	printf("STREAM pakete %d luecken %d versatz_us %lld\n", atomic_read(&stat_stream),
 	       atomic_read(&stat_stream_gaps), stream_off_ok ? (long long)(stream_off_ns / 1000) : 0LL);
 	printf("TUNNEL saetze %d bytes %d meldungen %d verworfen %d gesendet %d\n", n_tun_data, n_tun_bytes, n_tun_conn,
-	       atomic_read(&stat_tunnel_drop), atomic_read(&stat_tunnel_tx));
+	       n_tun_drop, n_tun_tx);
 	filp_close(serial_file, NULL);
 	return 0;
 }

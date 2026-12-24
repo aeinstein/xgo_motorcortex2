@@ -1015,6 +1015,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#xgo-bluetooth" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        xgo-bluetooth
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#interface-for-the-modules-xgo-apih" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1553,6 +1564,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#xgo-bluetooth" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        xgo-bluetooth
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#interface-for-the-modules-xgo-apih" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1619,7 +1641,7 @@
 </tbody>
 </table>
 <div class="highlight"><pre><span></span><code>make -C kernel_module &amp;&amp; sudo make -C kernel_module install
-sudo modprobe -r xgo-buttons xgo-leds xgo-akku xgo-drv; sudo modprobe -a xgo-buttons xgo-leds xgo-akku   # loads xgo-drv too
+sudo modprobe -r xgo-buttons xgo-leds xgo-akku xgo-bluetooth xgo-drv; sudo modprobe -a xgo-buttons xgo-leds xgo-akku xgo-bluetooth   # loads xgo-drv too
 cat /proc/XGORider/serial_stats; cat /proc/XGORider/imu
 </code></pre></div>
 <h2 id="patches">Patches<a class="headerlink" href="#patches" title="Permanent link">&para;</a></h2>
@@ -1889,7 +1911,7 @@ cat /proc/XGORider/serial_stats; cat /proc/XGORider/imu
 <tr>
 <td><code>serial_stats</code></td>
 <td>r</td>
-<td><code>frames bad timeouts unsolicited imu_seq imu_hz imu_block wheels wheel_seq stream stream_gaps stream_hz stream_active stream_offset_us tunnel_rx tunnel_drop tunnel_tx pi_ip</code> (one per line)</td>
+<td><code>frames bad timeouts unsolicited imu_seq imu_hz imu_block wheels wheel_seq stream stream_gaps stream_hz stream_active stream_offset_us</code> (one per line; <code>tunnel_*</code> and <code>pi_ip</code> moved to <code>ble_stats</code>)</td>
 <td></td>
 </tr>
 <tr>
@@ -1905,9 +1927,15 @@ cat /proc/XGORider/serial_stats; cat /proc/XGORider/imu
 <td>0x19</td>
 </tr>
 <tr>
+<td><code>ble_stats</code></td>
+<td>r</td>
+<td>module <code>xgo-bluetooth</code>: <code>tunnel_rx tunnel_drop tunnel_tx pi_ip</code> (one per line): records from the ESP32, dropped (ring full), frames sent, last reported address</td>
+<td></td>
+</tr>
+<tr>
 <td><code>ble</code></td>
 <td>rw, root</td>
-<td>BLE tunnel of firmware patch 01-ble (<a href="ble.html">ble.md</a>). Blocking read (or <code>poll</code>) = one record: byte 0 kind (0 data, 1 BLE connected, 2 disconnected) + ≤ 23 bytes, buffer ≥ 24 bytes; returns 0 when the module unloads. Write = bytes to the BLE client, sent in 23-byte chunks every 4 ms. Reader: <code>xgo-ble</code></td>
+<td>own module <a href="#xgo-bluetooth"><code>xgo-bluetooth</code></a>; BLE tunnel of firmware patch 01-ble (<a href="ble.html">ble.md</a>). Blocking read (no <code>poll</code>) = one record: byte 0 kind (0 data, 1 BLE connected, 2 disconnected) + ≤ 23 bytes, buffer ≥ 24 bytes; returns 0 when the module unloads. Write = bytes to the BLE client, sent in 23-byte chunks every 4 ms. Reader: <code>xgo-ble</code></td>
 <td>0x17, frames type 0x15</td>
 </tr>
 </tbody>
@@ -1945,7 +1973,7 @@ cat /proc/XGORider/serial_stats; cat /proc/XGORider/imu
 <tr>
 <td><code>ip_dev</code></td>
 <td><code>wlan0</code></td>
-<td>network interface (name ≤ 8 characters) whose first IPv4 the driver reports to the ESP32 for BLE (firmware patch 01-ble, reg 0x18): on change and every 3 s from the main loop; <code>0.0.0.0</code> without address. Older firmware ignores it</td>
+<td>module <code>xgo-bluetooth</code>; network interface (name ≤ 15 characters) whose first IPv4 is reported to the ESP32 for BLE (firmware patch 01-ble, reg 0x18): every 3 s and at once after a write here; <code>0.0.0.0</code> without address. Older firmware ignores it</td>
 </tr>
 <tr>
 <td><code>low_batt_level</code></td>
@@ -1960,7 +1988,7 @@ cat /proc/XGORider/serial_stats; cat /proc/XGORider/imu
 <tr>
 <td><code>sleep_ms_on_loop</code></td>
 <td>200</td>
-<td>main loop sleep (state, Pi IP; yaw polling only without stream)</td>
+<td>main loop sleep (state; yaw polling only without stream)</td>
 </tr>
 <tr>
 <td><code>verbose</code></td>
@@ -2143,8 +2171,48 @@ Stream (emulator with its own ESP clock, 40 ppm, 0–8 ms send delay): 100 Hz wi
 </tr>
 </tbody>
 </table>
+<h2 id="xgo-bluetooth"><code>xgo-bluetooth</code><a class="headerlink" href="#xgo-bluetooth" title="Permanent link">&para;</a></h2>
+<p>Separate module (<code>kernel_module/xgo-bluetooth/</code>) since 2026-12-24, before that part of <code>xgo-drv</code>. On the Rider since 2026-12-24; checked lying: address read back from the ESP32 (<code>wlan0</code>, <code>lo</code>, missing interface), invalid names rejected, module unloaded and reloaded with <code>xgo-ble</code> running. Tunnel with a real BLE client and cold start not tested. Pi side of the BLE service running on the ESP32 (<a href="ble.html">ble.md</a>); does not use the Bluetooth chip of the Pi. Named differently from the service <code>xgo-ble</code>, which reads <code>/proc/XGORider/ble</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Entries</td>
+<td><code>/proc/XGORider/ble</code>, <code>settings/ip_dev</code>: same paths and formats as before; new <code>ble_stats</code> (lines <code>tunnel_*</code>, <code>pi_ip</code>, before in <code>serial_stats</code>)</td>
+</tr>
+<tr>
+<td>Depends on</td>
+<td><code>xgo-drv</code>: directories, <code>xgo_write()</code>, <code>xgo_tunnel_empfang()</code></td>
+</tr>
+<tr>
+<td>Changed</td>
+<td>address change reaches the ESP32 within 3 s (before: next main loop round, 0.2–1 s); no <code>poll</code> on <code>ble</code> (nobody used it; a waiter could outlive the module); a write after the Pi started to power off returns <code>ESHUTDOWN</code></td>
+</tr>
+<tr>
+<td>Pi cost</td>
+<td>one 12-byte frame every 3 s as before; address lookup every 3 s instead of every 200 ms</td>
+</tr>
+<tr>
+<td>Reload</td>
+<td><code>xgo-ble</code> may keep running: its read returns 0, it reopens every 2 s; <code>ip_dev</code> returns to <code>wlan0</code></td>
+</tr>
+<tr>
+<td>Without it</td>
+<td>no Wi-Fi setup or xgonav commands over BLE, BLE shows IP <code>0.0.0.0</code>; <code>CMD</code> and <code>CON</code> work (firmware only); tunnel frames count as <code>unsolicited</code></td>
+</tr>
+<tr>
+<td>Test</td>
+<td><code>tests/test_xgo_bluetooth.py</code>: record ring, chunking (<code>tunnel.h</code>) in userspace (Linux, gcc); <code>driver-test/run.sh … --tunnel</code></td>
+</tr>
+</tbody>
+</table>
 <h2 id="interface-for-the-modules-xgo-apih">Interface for the modules (<code>xgo-api.h</code>)<a class="headerlink" href="#interface-for-the-modules-xgo-apih" title="Permanent link">&para;</a></h2>
-<p><code>xgo-drv</code> is the core: serial link to the ESP32 and the directories. Topics move out one by one (buttons, LEDs, battery so far); IMU/wheels, drive and the BLE tunnel are still inside.</p>
+<p><code>xgo-drv</code> is the core: serial link to the ESP32 and the directories. Topics move out one by one (buttons, LEDs, battery, Bluetooth so far); IMU/wheels and drive are still inside.</p>
 <table>
 <thead>
 <tr>
@@ -2164,6 +2232,10 @@ Stream (emulator with its own ESP clock, 40 ppm, 0–8 ms send delay): 100 Hz wi
 <tr>
 <td><code>xgo_read(reg, data, len, timeout_ms)</code></td>
 <td>read exactly len bytes; sleeps until the reply, one request at a time; 0 or negative error (<code>-ETIMEDOUT</code>: no reply, unknown register), data then unchanged</td>
+</tr>
+<tr>
+<td><code>xgo_tunnel_empfang(f)</code></td>
+<td>receiver for BLE tunnel frames, called in the serial reader thread (short, never <code>xgo_read</code>); one at a time (<code>-EBUSY</code>), NULL = off, afterwards f no longer runs</td>
 </tr>
 </tbody>
 </table>

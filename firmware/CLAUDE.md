@@ -43,6 +43,6 @@ Davor geflasht 2026-12-01 die Serie 01–08 mit Auslauf 0,2 s vor dem Zieltempo 
 ## Schnittstelle zum Pi
 
 - Treiber `xgo-drv` liest Lage und Räder aus dem Strom (0x11) oder, ohne Strom, aus 0x0d; `/proc/XGORider/wheels` (1024 Ticks/Umdrehung, Rad 11 = links), `/proc/XGORider/lift` (0x19), Fahrrahmen über `vel`/`vel_limits` (0x1a/0x1b).
-- BLE: Der Treiber meldet die IPv4 von `wlan0` alle 3 s auf 0x18 und reicht den Tunnel als `/proc/XGORider/ble` (nur root) an `xgo-ble` weiter (`docs/ble.md`). Aktion 254 über BLE direkt geschrieben hält xgonav nicht an: vorher `nav POST /stop` über den Tunnel.
+- BLE: Das Kernelmodul `xgo-bluetooth` meldet die IPv4 von `wlan0` alle 3 s auf 0x18 und reicht den Tunnel als `/proc/XGORider/ble` (nur root) an `xgo-ble` weiter (`docs/ble.md`). Aktion 254 über BLE direkt geschrieben hält xgonav nicht an: vorher `nav POST /stop` über den Tunnel.
 - `api.php` schreibt `action` direkt nach `/proc`; wer 254 schreibt, ohne vorher `POST /stop` zu rufen, lässt ihn nach einer Ohnmacht (Modus `pet`) wieder aufspringen.
 - Körperhöhe: Nach jedem Aufstehen nimmt die Firmware ihre Mittelstellung 128 (≈ 90 mm), `/proc` zeigt dann noch den alten Wert (`robot.FW_HEIGHT_STANDUP_U8`); gefahren wird nur u8 55..200.

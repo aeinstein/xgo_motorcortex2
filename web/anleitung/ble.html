@@ -1507,7 +1507,7 @@
 <tbody>
 <tr>
 <td>Source</td>
-<td>driver <code>xgo-drv</code> writes the address of <code>wlan0</code> (<code>settings/ip_dev</code>) to register <code>0x18</code> on change and every 3 s</td>
+<td>driver module <code>xgo-bluetooth</code> writes the address of <code>wlan0</code> (<code>settings/ip_dev</code>) to register <code>0x18</code> every 3 s</td>
 </tr>
 <tr>
 <td><code>0.0.0.0</code></td>
@@ -1594,7 +1594,7 @@
 </tbody>
 </table>
 <h2 id="pi-tunnel-to-the-pi"><code>PI</code>: tunnel to the Pi<a class="headerlink" href="#pi-tunnel-to-the-pi" title="Permanent link">&para;</a></h2>
-<p>Path: <code>PI</code> ↔ ESP32 ↔ UART ↔ <code>xgo-drv</code> (<code>/proc/XGORider/ble</code>) ↔ service <code>xgo-ble</code>. Needs driver and <code>xgo-ble</code>, not xgonav (except <code>nav</code>), not a network.</p>
+<p>Path: <code>PI</code> ↔ ESP32 ↔ UART ↔ <code>xgo-drv</code> ↔ <code>xgo-bluetooth</code> (<code>/proc/XGORider/ble</code>) ↔ service <code>xgo-ble</code>. Needs driver and <code>xgo-ble</code>, not xgonav (except <code>nav</code>), not a network.</p>
 <p>Request: one UTF-8 line, <code>\n</code> terminated, ≤ 1023 bytes. <code>&lt;id&gt;</code> = token chosen by the client (≤ 16 characters), echoed in the reply. One request at a time; replies come in request order.</p>
 <div class="highlight"><pre><span></span><code>&lt;id&gt; wlan status
 &lt;id&gt; wlan scan
@@ -1693,9 +1693,9 @@
 <td>GATT service; tunnel frames type <code>0x15</code> register <code>0x17</code> (payload = kind + ≤ 23 bytes; kind 0 data, 1 connected, 2 disconnected); register <code>0x18</code></td>
 </tr>
 <tr>
-<td>Driver</td>
-<td><code>kernel_module/</code></td>
-<td><code>/proc/XGORider/ble</code> (root, blocking read = one record, write = bytes to the client), <code>settings/ip_dev</code>, IP report; <code>serial_stats</code>: <code>tunnel_rx</code>, <code>tunnel_drop</code>, <code>tunnel_tx</code>, <code>pi_ip</code></td>
+<td>Driver module <code>xgo-bluetooth</code></td>
+<td><code>kernel_module/xgo-bluetooth/</code> (<a href="driver.html#xgo-bluetooth">driver.md</a>)</td>
+<td><code>/proc/XGORider/ble</code> (root, blocking read = one record, write = bytes to the client), <code>settings/ip_dev</code>, IP report; <code>ble_stats</code>: <code>tunnel_rx</code>, <code>tunnel_drop</code>, <code>tunnel_tx</code>, <code>pi_ip</code></td>
 </tr>
 <tr>
 <td>Pi service</td>
@@ -1731,6 +1731,10 @@
 <tr>
 <td><code>driver-test/run.sh … --tunnel</code></td>
 <td>driver tunnel next to polling and stream: data from the emulator echoed completely and in order</td>
+</tr>
+<tr>
+<td><code>tests/test_xgo_bluetooth.py</code></td>
+<td>record ring and chunking of the driver module (Linux + gcc only)</td>
 </tr>
 <tr>
 <td><code>tests/test_xgo_ble.py</code></td>

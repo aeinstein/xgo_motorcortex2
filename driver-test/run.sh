@@ -5,7 +5,7 @@
 set -euo pipefail
 KM=$(realpath "$1"); shift
 HERE=$(cd "$(dirname "$0")" && pwd)
-cp "$KM/xgo-serial.c" "$KM/xgo-serial.h" "$KM/xgo-vel.h" "$HERE/km/"
+cp "$KM/xgo-serial.c" "$KM/xgo-serial.h" "$KM/xgo-vel.h" "$KM/xgo-bluetooth/tunnel.h" "$HERE/km/"
 cp "$KM/../constants.h" "$HERE/constants.h"
 cat > "$HERE/km/xgo-drv.h" <<'H'
 #pragma once

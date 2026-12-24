@@ -8,7 +8,7 @@
 | Build | `make -C kernel_module` on the Rider (kernel headers) |
 | Interface | `/proc/XGORider/*`: drive, height, action, IMU, `imu_log`, wheels, LEDs, settings |
 | Test without hardware | `driver-test/run.sh kernel_module 6 50 --wheels --combo --faults` (driver code in userspace against an ESP32 emulator) |
-| Reload | `sudo modprobe -r xgo-buttons xgo-leds xgo-akku xgo-drv; sudo modprobe -a xgo-buttons xgo-leds xgo-akku` |
+| Reload | `sudo modprobe -r xgo-buttons xgo-leds xgo-akku xgo-bluetooth xgo-drv; sudo modprobe -a xgo-buttons xgo-leds xgo-akku xgo-bluetooth` |
 
 Update order: xgonav first, then the driver. Reference: [Driver](../../driver.md).
 

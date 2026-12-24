@@ -127,10 +127,6 @@ static int serial_stats_show(struct seq_file *m, void *v) {
 		atomic_read(&stat_stream), atomic_read(&stat_stream_gaps), XGO_IMU_STREAM_HZ,
 		stream_active(ktime_get_ns()),
 		stream_off_ok ? (long long)div_s64(stream_off_ns, 1000) : 0LL);
-	// BLE-Tunnel (Firmware-Patch 01-ble): Datensätze vom ESP32, verworfene (Ring voll), gesendete Rahmen; gemeldete IP
-	seq_printf(m, "tunnel_rx %d\ntunnel_drop %d\ntunnel_tx %d\npi_ip %pI4\n",
-		atomic_read(&stat_tunnel_rx), atomic_read(&stat_tunnel_drop), atomic_read(&stat_tunnel_tx),
-		&XGO_PI_IP_SENT);
 	return 0;
 }
 
@@ -344,52 +340,6 @@ static const struct proc_ops raw_reg_ops = {
 	.proc_write = raw_reg_write,
 };
 
-/*
- * ble (nur root, Firmware-Patch 01-ble): Tunnel zum BLE-Client, den die Firmware über die Characteristic "PI"
- * durchreicht. Hier läuft das WLAN-Passwort durch, deshalb 0600.
- *   read:  blockiert, bis etwas da ist (poll geht auch), und liefert genau einen Datensatz:
- *          Byte 0 = Kennung (0 Daten, 1 BLE verbunden, 2 BLE getrennt), danach bis zu 23 Byte Daten.
- *          Der Puffer muss XGO_TUNNEL_MAX Byte fassen. 0 = Modul wird entladen.
- *   write: Bytes an den Client; kehrt zurück, wenn alles an den ESP32 gesendet ist (~5 kB/s).
- */
-static ssize_t ble_read(struct file *file, char __user *user_buf, size_t count, loff_t *ppos) {
-	uint8_t rec[XGO_TUNNEL_MAX];
-	int n;
-
-	if (count < XGO_TUNNEL_MAX) return -EINVAL;
-	for (;;) {
-		n = ble_rx_pop(rec);
-		if (n) break;
-		if (READ_ONCE(ble_closing)) return 0;
-		if (file->f_flags & O_NONBLOCK) return -EAGAIN;
-		if (wait_event_interruptible(ble_wq, READ_ONCE(ble_rx_used) || READ_ONCE(ble_closing))) return -ERESTARTSYS;
-	}
-	if (copy_to_user(user_buf, rec, n)) return -EFAULT;
-	return n;
-}
-
-static ssize_t ble_write(struct file *file, const char __user *user_buf, size_t count, loff_t *ppos) {
-	uint8_t *k;
-	int r;
-
-	if (count == 0) return 0;
-	if (count > 4096) count = 4096;
-	k = memdup_user(user_buf, count);
-	if (IS_ERR(k)) return PTR_ERR(k);
-	r = ble_tx(k, count);
-	kfree(k);
-	return r < 0 ? r : count;
-}
-
-static __poll_t ble_poll(struct file *file, poll_table *wait) {
-	poll_wait(file, &ble_wq, wait);
-	return EPOLLOUT | EPOLLWRNORM | (READ_ONCE(ble_rx_used) || READ_ONCE(ble_closing) ? EPOLLIN | EPOLLRDNORM : 0);
-}
-
-static const struct proc_ops ble_ops = {
-	.proc_read = ble_read, .proc_write = ble_write, .proc_poll = ble_poll,
-};
-
 static ssize_t yaw_read(struct file *file, char __user *user_buf, size_t count, loff_t *ppos) {
 	char decimal_buffer[7];
 	snprintf(decimal_buffer, sizeof(decimal_buffer), "%d", current_yaw);
@@ -424,9 +374,6 @@ static ssize_t settings_read(struct file *file, char __user *user_buf, size_t co
 
     } else if (strcmp(setting_name, "imu_stream_hz") == 0) {
     	len = snprintf(buffer, sizeof(buffer), "%u\n", XGO_IMU_STREAM_HZ);
-
-    } else if (strcmp(setting_name, "ip_dev") == 0) {
-    	len = scnprintf(buffer, sizeof(buffer), "%s\n", XGO_IP_DEV);
 
     } else {
         return -EINVAL; // Ungültiger Zugriff
@@ -575,13 +522,6 @@ static ssize_t settings_write(struct file *file, const char __user *user_buf, si
     	WRITE_ONCE(XGO_IMU_STREAM_HZ, v);
     	pr_info("XGORider: IMU-Strom %u Hz\n", v);
 
-    } else if (strcmp(setting_name, "ip_dev") == 0) {
-    	// Schnittstelle, deren IPv4 der ESP32 über BLE zeigt (Firmware-Patch 01-ble); Name höchstens 8 Zeichen
-    	char *name = strim(buffer);
-    	if (!*name) return -EINVAL;
-    	strscpy(XGO_IP_DEV, name, sizeof(XGO_IP_DEV));
-    	pr_info("XGORider: IP von %s\n", XGO_IP_DEV);
-
     } else {
         return -EINVAL; // Ungültiger Zugriff
     }
@@ -643,7 +583,6 @@ static int createFilesystem(){
 	proc_create("motion_timeout_ms", 0666, proc_settings, &settings_ops);
 	proc_create("imu_hz", 0666, proc_settings, &settings_ops);
 	proc_create("imu_stream_hz", 0666, proc_settings, &settings_ops);
-	proc_create("ip_dev", 0666, proc_settings, &settings_ops);
 
 
 	proc_yaw = proc_create("yaw", 0444, proc_imu, &yaw_ops);
@@ -661,7 +600,6 @@ static int createFilesystem(){
 	proc_create("lift", 0444, proc_imu, &lift_ops);
 	proc_create("vel", 0666, proc_imu, &vel_ops);
 	proc_create("vel_limits", 0666, proc_imu, &vel_limits_ops);
-	proc_create("ble", 0600, proc_imu, &ble_ops);
 	proc_create("wheels", 0444, proc_imu, &wheels_ops);
 	proc_create("wheels_log", 0444, proc_imu, &wheels_log_ops);
 	proc_create("body_height", 0444, proc_imu, &body_height_ops);
@@ -692,7 +630,6 @@ static void destroyFilesystem(){
 	remove_proc_entry("lift", proc_imu);
 	remove_proc_entry("vel", proc_imu);
 	remove_proc_entry("vel_limits", proc_imu);
-	remove_proc_entry("ble", proc_imu);
 	remove_proc_entry("wheels", proc_imu);
 	remove_proc_entry("wheels_log", proc_imu);
 	remove_proc_entry("body_height", proc_imu);
@@ -706,7 +643,6 @@ static void destroyFilesystem(){
     remove_proc_entry("motion_timeout_ms", proc_settings);
     remove_proc_entry("imu_hz", proc_settings);
     remove_proc_entry("imu_stream_hz", proc_settings);
-    remove_proc_entry("ip_dev", proc_settings);
     remove_proc_entry("settings", proc_imu);
 
 	remove_proc_entry(PROC_DIR, NULL);

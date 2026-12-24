@@ -27,7 +27,7 @@ Notifications are a byte stream cut at arbitrary points (MTU − 3 per packet): 
 
 | | |
 |---|---|
-| Source | driver `xgo-drv` writes the address of `wlan0` (`settings/ip_dev`) to register `0x18` on change and every 3 s |
+| Source | driver module `xgo-bluetooth` writes the address of `wlan0` (`settings/ip_dev`) to register `0x18` every 3 s |
 | `0.0.0.0` | no address, or nothing from the Pi for 10 s (Pi off, driver not loaded) |
 | Needs | driver only; works without `xgo-ble` and without xgonav |
 | Also | read register `0x18` over `CMD`; `pi_ip` in `!status` |
@@ -67,7 +67,7 @@ One command per line, terminated by `\n`, at most 95 characters. Same commands a
 
 ## `PI`: tunnel to the Pi
 
-Path: `PI` ↔ ESP32 ↔ UART ↔ `xgo-drv` (`/proc/XGORider/ble`) ↔ service `xgo-ble`. Needs driver and `xgo-ble`, not xgonav (except `nav`), not a network.
+Path: `PI` ↔ ESP32 ↔ UART ↔ `xgo-drv` ↔ `xgo-bluetooth` (`/proc/XGORider/ble`) ↔ service `xgo-ble`. Needs driver and `xgo-ble`, not xgonav (except `nav`), not a network.
 
 Request: one UTF-8 line, `\n` terminated, ≤ 1023 bytes. `<id>` = token chosen by the client (≤ 16 characters), echoed in the reply. One request at a time; replies come in request order.
 
@@ -120,7 +120,7 @@ Throughput (by design, not measured): Pi → phone ~4.6 kB/s, phone → Pi a lit
 | Part | File | Role |
 |---|---|---|
 | Firmware | `firmware/patches/01-ble.patch` (`ble_transport.cpp`, `pi_tunnel.h`, `main.cpp`) | GATT service; tunnel frames type `0x15` register `0x17` (payload = kind + ≤ 23 bytes; kind 0 data, 1 connected, 2 disconnected); register `0x18` |
-| Driver | `kernel_module/` | `/proc/XGORider/ble` (root, blocking read = one record, write = bytes to the client), `settings/ip_dev`, IP report; `serial_stats`: `tunnel_rx`, `tunnel_drop`, `tunnel_tx`, `pi_ip` |
+| Driver module `xgo-bluetooth` | `kernel_module/xgo-bluetooth/` ([driver.md](driver.md#xgo-bluetooth)) | `/proc/XGORider/ble` (root, blocking read = one record, write = bytes to the client), `settings/ip_dev`, IP report; `ble_stats`: `tunnel_rx`, `tunnel_drop`, `tunnel_tx`, `pi_ip` |
 | Pi service | `deploy/xgo-ble/xgo-ble.c`, `deploy/xgo-ble.service` | C program, root, blocks in `read`; runs `xgo-wlan`, talks HTTP to xgonav |
 | Wi-Fi helper | `deploy/xgo-wlan` | NetworkManager; shared with buttons C+D and `wlan.php` (`docs/wifi-setup.md`) |
 | PC tool | `tools/ble_test.py` (bleak) | check run and manual access to all four characteristics |
@@ -133,5 +133,6 @@ Cost on the Pi: idle none (sleeping process, one compare per serial frame, one 1
 |---|---|
 | `firmware/tests/test_ble_tunnel.cpp` | tunnel frames, chunking, parser for `0x17`/`0x18`, read replies, output buffer, IP timeout, console line buffer |
 | `driver-test/run.sh … --tunnel` | driver tunnel next to polling and stream: data from the emulator echoed completely and in order |
+| `tests/test_xgo_bluetooth.py` | record ring and chunking of the driver module (Linux + gcc only) |
 | `tests/test_xgo_ble.py` | `xgo-ble` against a fake `xgo-wlan` and a fake xgonav (Linux + gcc only) |
 | `python tools/ble_test.py` | on the real Rider: IP, `CMD`, `CON`, `PI` |

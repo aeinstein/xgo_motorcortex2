@@ -9,7 +9,7 @@
 
 ```
 make -C kernel_module && sudo make -C kernel_module install
-sudo modprobe -r xgo-buttons xgo-leds xgo-akku xgo-drv; sudo modprobe -a xgo-buttons xgo-leds xgo-akku   # loads xgo-drv too
+sudo modprobe -r xgo-buttons xgo-leds xgo-akku xgo-bluetooth xgo-drv; sudo modprobe -a xgo-buttons xgo-leds xgo-akku xgo-bluetooth   # loads xgo-drv too
 cat /proc/XGORider/serial_stats; cat /proc/XGORider/imu
 ```
 
@@ -78,10 +78,11 @@ cat /proc/XGORider/serial_stats; cat /proc/XGORider/imu
 | `koerper_log` | r | last 256 such samples, oldest first (2.5 s at 100 Hz; recording for the knock thresholds) | 0x11 |
 | `akku` | r | module `xgo-akku`: `mV adc_raw percent valid`, read from the ESP32 on every read (caps bit7); empty with older firmware | 0x1d |
 | `led_effekt` | w | module `xgo-leds`: `effect r g b period repeats mask` (7 numbers 0..255; effect 0 off, 1 pulse, 2 glow, 3 chase, 4 flash; period in 10 ms; repeats 0 = until effect 0; mask bit0–3, 0 = all); contract in `ARBEITSPLAN.md` | 0x13 |
-| `serial_stats` | r | `frames bad timeouts unsolicited imu_seq imu_hz imu_block wheels wheel_seq stream stream_gaps stream_hz stream_active stream_offset_us tunnel_rx tunnel_drop tunnel_tx pi_ip` (one per line) | |
+| `serial_stats` | r | `frames bad timeouts unsolicited imu_seq imu_hz imu_block wheels wheel_seq stream stream_gaps stream_hz stream_active stream_offset_us` (one per line; `tunnel_*` and `pi_ip` moved to `ble_stats`) | |
 | `raw_reg` | rw, root | write `"0x0b 16"` (addr, len), read `"0x0b 16: 00 11 .."`; read-only diagnostics | any |
 | `lift` | r | lift-guard log of firmware patch 03-diagnostics, read from the ESP32 on every open, format as `raw_reg` (`"0x19 32: .."`, layout `firmware/README.md`); old firmware: `Fehler <n>`. xgonav reads it once after a fall (`robot.lift_text`) | 0x19 |
-| `ble` | rw, root | BLE tunnel of firmware patch 01-ble ([ble.md](ble.md)). Blocking read (or `poll`) = one record: byte 0 kind (0 data, 1 BLE connected, 2 disconnected) + ≤ 23 bytes, buffer ≥ 24 bytes; returns 0 when the module unloads. Write = bytes to the BLE client, sent in 23-byte chunks every 4 ms. Reader: `xgo-ble` | 0x17, frames type 0x15 |
+| `ble_stats` | r | module `xgo-bluetooth`: `tunnel_rx tunnel_drop tunnel_tx pi_ip` (one per line): records from the ESP32, dropped (ring full), frames sent, last reported address | |
+| `ble` | rw, root | own module [`xgo-bluetooth`](#xgo-bluetooth); BLE tunnel of firmware patch 01-ble ([ble.md](ble.md)). Blocking read (no `poll`) = one record: byte 0 kind (0 data, 1 BLE connected, 2 disconnected) + ≤ 23 bytes, buffer ≥ 24 bytes; returns 0 when the module unloads. Write = bytes to the BLE client, sent in 23-byte chunks every 4 ms. Reader: `xgo-ble` | 0x17, frames type 0x15 |
 
 ### `/proc/XGORider/settings`
 
@@ -91,10 +92,10 @@ cat /proc/XGORider/serial_stats; cat /proc/XGORider/imu
 | `imu_hz` | 50 | 0..200, 0 = off; polling rate of 0x0d, used only without stream |
 | `imu_stream_hz` | 0 | 0..250; > 0 = firmware stream (02-pi-interface), polling only as fallback |
 | `led_brightness` | −1 (never written) | module `xgo-leds`; 0..255: global LED multiplier n/256 of firmware patch 06-leds (reg 0x12; firmware default 32). Sent once on write; the firmware forgets it on an ESP restart, the file then still shows the last written value. Older firmware ignores it |
-| `ip_dev` | `wlan0` | network interface (name ≤ 8 characters) whose first IPv4 the driver reports to the ESP32 for BLE (firmware patch 01-ble, reg 0x18): on change and every 3 s from the main loop; `0.0.0.0` without address. Older firmware ignores it |
+| `ip_dev` | `wlan0` | module `xgo-bluetooth`; network interface (name ≤ 15 characters) whose first IPv4 is reported to the ESP32 for BLE (firmware patch 01-ble, reg 0x18): every 3 s and at once after a write here; `0.0.0.0` without address. Older firmware ignores it |
 | `low_batt_level` | 8 | module `xgo-akku`; 0..100 %, 0 = never |
 | `shutdown_on_low_batt` | 1 | module `xgo-akku`; battery < level → `orderly_poweroff` |
-| `sleep_ms_on_loop` | 200 | main loop sleep (state, Pi IP; yaw polling only without stream) |
+| `sleep_ms_on_loop` | 200 | main loop sleep (state; yaw polling only without stream) |
 | `verbose` | 0 | bitmask: 1 serial, 4 proc, 8 main |
 | `calibration` | — | write 1 = start leg calibration (motors limp), 0 = **save** zero points to flash |
 | `pitch_calibration` | — | write 1: firmware balances in place, stores pitch trim (reg 0x09); Rider must balance |
@@ -180,15 +181,30 @@ Separate module (`kernel_module/xgo-akku/`) since 2026-12-23, before that part o
 | Reload | level and switch return to 8 / 1, `battery` reads 100 until the first answer |
 | Test | `tests/test_xgo_akku.py`: reply → text, level, power-off decision (`akku-text.h`) in userspace (Linux, gcc) |
 
+## `xgo-bluetooth`
+
+Separate module (`kernel_module/xgo-bluetooth/`) since 2026-12-24, before that part of `xgo-drv`. On the Rider since 2026-12-24; checked lying: address read back from the ESP32 (`wlan0`, `lo`, missing interface), invalid names rejected, module unloaded and reloaded with `xgo-ble` running. Tunnel with a real BLE client and cold start not tested. Pi side of the BLE service running on the ESP32 ([ble.md](ble.md)); does not use the Bluetooth chip of the Pi. Named differently from the service `xgo-ble`, which reads `/proc/XGORider/ble`.
+
+| Item | Value |
+|---|---|
+| Entries | `/proc/XGORider/ble`, `settings/ip_dev`: same paths and formats as before; new `ble_stats` (lines `tunnel_*`, `pi_ip`, before in `serial_stats`) |
+| Depends on | `xgo-drv`: directories, `xgo_write()`, `xgo_tunnel_empfang()` |
+| Changed | address change reaches the ESP32 within 3 s (before: next main loop round, 0.2–1 s); no `poll` on `ble` (nobody used it; a waiter could outlive the module); a write after the Pi started to power off returns `ESHUTDOWN` |
+| Pi cost | one 12-byte frame every 3 s as before; address lookup every 3 s instead of every 200 ms |
+| Reload | `xgo-ble` may keep running: its read returns 0, it reopens every 2 s; `ip_dev` returns to `wlan0` |
+| Without it | no Wi-Fi setup or xgonav commands over BLE, BLE shows IP `0.0.0.0`; `CMD` and `CON` work (firmware only); tunnel frames count as `unsolicited` |
+| Test | `tests/test_xgo_bluetooth.py`: record ring, chunking (`tunnel.h`) in userspace (Linux, gcc); `driver-test/run.sh … --tunnel` |
+
 ## Interface for the modules (`xgo-api.h`)
 
-`xgo-drv` is the core: serial link to the ESP32 and the directories. Topics move out one by one (buttons, LEDs, battery so far); IMU/wheels, drive and the BLE tunnel are still inside.
+`xgo-drv` is the core: serial link to the ESP32 and the directories. Topics move out one by one (buttons, LEDs, battery, Bluetooth so far); IMU/wheels and drive are still inside.
 
 | Symbol | Meaning |
 |---|---|
 | `xgo_proc_dir`, `xgo_proc_settings` | `/proc/XGORider`, `/proc/XGORider/settings` |
 | `xgo_write(reg, data, len)` | write an ESP32 register; may sleep, not acknowledged; 0 or negative error |
 | `xgo_read(reg, data, len, timeout_ms)` | read exactly len bytes; sleeps until the reply, one request at a time; 0 or negative error (`-ETIMEDOUT`: no reply, unknown register), data then unchanged |
+| `xgo_tunnel_empfang(f)` | receiver for BLE tunnel frames, called in the serial reader thread (short, never `xgo_read`); one at a time (`-EBUSY`), NULL = off, afterwards f no longer runs |
 
 ## `xgonav-proc`: `/proc/xgonav`
 
