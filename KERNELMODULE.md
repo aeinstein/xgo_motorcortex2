@@ -49,7 +49,7 @@ Noch in `xgo-drv`:
 
 | Datei | Funktion |
 |---|---|
-| `camfast` | Kamera direkt über libcamera |
+| `camfast` | Kamera direkt über libcamera, schaltet die Verstärkung um |
 | `linsefast` | Bild entzerren |
 | `egofast` | Eigenbewegung aus dem Bild |
 | `floornet` | Bodennetz |
@@ -74,7 +74,7 @@ Noch in `xgo-drv`:
 | Verhalten und Sicherheit | `behaviors`, `pet`, `innen`, `gedaechtnis`, `dunkel` |
 | Ansteuerung | `robot`, `fahrrahmen` |
 | Lage und Weg | `imu`, `wheels`, `odomfusion`, `geometry` |
-| Sehen | `tracker`, `detector`*, `gesicht`*, `freespace`, `verstaerkung` |
+| Sehen | `tracker`, `detector`*, `gesicht`*, `freespace` |
 | Karte | `gridmap`*, `route`, `reloc`, `startbild`, `wandlinien`, `wiedersehen` |
 | Ton und Ausdruck | `ortung` (schaltet und liest `xgo-ortung`), `stimme`*, `babbel`, `emotion`, `augen`, `lcd` |
 | Dienste | `web`, `wlan`, `rawrec` |

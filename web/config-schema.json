@@ -360,7 +360,7 @@
        "key": "gain_switch",
        "typ": "bool",
        "default": true,
-       "hilfe": "Verstärkung umschalten (xgonav/verstaerkung.py, Nutzer 2026-11-24): bei analogue_gain zu hell (mehr als gain_bright_frac der Pixel mit einem Kanal >= gain_sat_level ODER Mittel > gain_bright_mean) -> Automatik; hängt die Automatik am Anschlag (gemeldet >= gain_auto_max - 0,5) und ist das Mittel < gain_dark_mean -> wieder analogue_gain. Bedingung gain_dwell_s lang, danach gain_hold_s Sperre; ein Handwert im Web lässt es ruhen. Kosten am Pi: 4x je Sekunde 80x60 Pixel (< 0,1 ms), set_gain nur beim Wechsel."
+       "hilfe": "Verstärkung umschalten (native/verstaerkung.h, nur mit libxgocam.so, Nutzer 2026-11-24): bei analogue_gain zu hell (mehr als gain_bright_frac der Pixel mit einem Kanal >= gain_sat_level ODER Mittel > gain_bright_mean) -> Automatik; hängt die Automatik am Anschlag (gemeldet >= gain_auto_max - 0,5) und ist das Mittel < gain_dark_mean -> wieder analogue_gain. Bedingung gain_dwell_s lang, danach gain_hold_s Sperre; ein Handwert im Web lässt es ruhen. Kosten am Pi: 4x je Sekunde 80x60 Pixel in C++ im Kamera-Faden, Python nur beim Wechsel (Log)."
       },
       {
        "key": "gain_bright_mean",

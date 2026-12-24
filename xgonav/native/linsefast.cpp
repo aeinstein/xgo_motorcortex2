@@ -9,6 +9,9 @@
 //   t0 = (32-bx) p00 + bx p01,  t1 = (32-bx) p10 + bx p11,  Ziel = ((32-by) t0 + by t1 + 512) >> 10
 // Quellpixel außerhalb des Bilds zählen 0 (BORDER_CONSTANT). camera.py prüft beim Start gegen cv2.remap und
 // nimmt diese Fassung nur, wenn sie am Gerät bitgleich ist. Braucht kein OpenCV.
+//
+// Dazu bild_werte: Helligkeit und ausgefressene Pixel des fertigen Bilds für die Verstärkung (verstaerkung.h), eigene
+// kleine Schleife über jeden 8. Pixel statt einer Abfrage je Pixel in lens_remap.
 
 #include <cstddef>
 #include <cstdint>
@@ -147,6 +150,22 @@ int lens_remap(const uint8_t* src, int w, int h, int stride, int cn, const int16
         }
     }
     return 0;
+}
+
+// Mittlere Helligkeit 0..255 über alle Kanäle und Anteil der Pixel mit einem Kanal >= sat, aus jedem 8. Pixel jeder
+// 8. Zeile (wie numpy img[::8, ::8]). img: h Zeilen mit stride Bytes, BGR.
+void bild_werte(const uint8_t* img, int w, int h, int stride, int sat, double* mittel, double* anteil) {
+    uint32_t summe = 0, voll = 0, n = 0;
+    for (int y = 0; y < h; y += 8) {
+        const uint8_t* p = img + static_cast<size_t>(y) * stride;
+        for (int x = 0; x < w; x += 8, p += 24) {
+            summe += static_cast<uint32_t>(p[0]) + p[1] + p[2];
+            voll += p[0] >= sat || p[1] >= sat || p[2] >= sat;
+            ++n;
+        }
+    }
+    *mittel = n ? static_cast<double>(summe) / (3.0 * n) : 0.0;
+    *anteil = n ? static_cast<double>(voll) / n : 0.0;
 }
 
 }  // extern "C"

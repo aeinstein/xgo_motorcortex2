@@ -10,6 +10,9 @@
 // älteres sofort wieder eingestellt (nur der neueste Frame zählt). cam_get läuft im Kamera-Faden von Python (ctypes
 // gibt das GIL frei), entzerrt, liest die Metadaten und stellt den Request wieder ein. cam_get, cam_start und
 // cam_stop kommen alle aus diesem einen Faden (camera.FrameSource._run), nie gleichzeitig.
+//
+// Die Verstärkung schaltet cam_get selbst um (verstaerkung.h): alle mess_s das fertige Bild messen, der neue Wert geht
+// mit demselben Request zurück an die Kamera. Python bekommt nur Helligkeit und Wechsel gemeldet.
 
 #include <libcamera/libcamera.h>
 #include <libcamera/version.h>
@@ -32,8 +35,11 @@
 #include <type_traits>
 #include <vector>
 
+#include "verstaerkung.h"
+
 extern "C" int lens_remap(const uint8_t* src, int w, int h, int stride, int cn, const int16_t* map1,
                           const uint16_t* map2, uint8_t* dst, int dw, int dh, int dstride);
+extern "C" void bild_werte(const uint8_t* img, int w, int h, int stride, int sat, double* mittel, double* anteil);
 
 #define XGO_LC_AB(maj, min) (LIBCAMERA_VERSION_MAJOR > (maj) || \
                              (LIBCAMERA_VERSION_MAJOR == (maj) && LIBCAMERA_VERSION_MINOR >= (min)))
@@ -41,7 +47,7 @@ extern "C" int lens_remap(const uint8_t* src, int w, int h, int stride, int cn, 
 using namespace libcamera;
 
 namespace {
-constexpr int kCamAbi = 4;   // bei Änderung von Funktionen oder CamMeta erhöhen (camera.py prüft das)
+constexpr int kCamAbi = 5;   // bei Änderung von Funktionen oder CamMeta erhöhen (camera.py prüft das)
 
 struct CamMeta {             // gleiche Reihenfolge wie camera._CamMeta
     int64_t ts_ns;           // SensorTimestamp (CLOCK_MONOTONIC wie bisher), 0 = fehlt
@@ -53,8 +59,12 @@ struct CamMeta {             // gleiche Reihenfolge wie camera._CamMeta
     int32_t crop[4];         // ScalerCrop x, y, w, h
     int32_t has_crop;
     int64_t dropped;         // seit dem Start verworfene fertige Bilder (Python war noch beschäftigt)
+    float luma;              // mittlere Helligkeit 0..255 der letzten Messung, -1 = noch keine
+    float hell;              // Anteil ausgefressener Pixel der letzten Messung
+    int32_t wechsel;         // 1 = Verstärkung mit diesem Bild umgeschaltet (neuer Wert: cam_gain_soll)
+    int32_t frei;
 };
-static_assert(sizeof(CamMeta) == 64 && offsetof(CamMeta, crop) == 36 && offsetof(CamMeta, dropped) == 56,
+static_assert(sizeof(CamMeta) == 80 && offsetof(CamMeta, crop) == 36 && offsetof(CamMeta, dropped) == 56,
               "CamMeta passt nicht zu camera._CamMeta");
 
 struct Mapped {
@@ -92,6 +102,10 @@ struct Cam {
     ControlList cur{controls::controls};       // alle gesetzten Werte, gehen bei jedem Start mit
     ControlList pending{controls::controls};   // Änderungen für den nächsten eingestellten Request
     int64_t dropped = 0;
+    float gain_soll = 0.0f;      // gesetzte Verstärkung, 0 = Automatik (unter mu)
+    GainSwitch umschalter;       // nur cam_get und vor dem Start
+    double t_mess = -1e9;        // Bildzeit der letzten Messung (s)
+    double luma = -1.0, hell = 0.0;
     // Zeitmessung je Abschnitt in cam_get (ns, aufsummiert; cam_zeiten liest und setzt zurück), nur der Kamera-Faden
     int64_t t_sync = 0, t_kopie = 0, t_remap = 0, t_meta = 0, n_bilder = 0;
 
@@ -120,6 +134,16 @@ struct Cam {
     void set(const Control<T>& id, const V& v) {   // unter mu
         cur.set(id, v);
         pending.set(id, v);
+    }
+
+    void setze_gain(float g) {   // unter mu
+        gain_soll = std::max(0.0f, g);
+#if XGO_LC_AB(0, 5)
+        set(controls::AnalogueGainMode, g > 0 ? controls::AnalogueGainModeManual : controls::AnalogueGainModeAuto);
+        if (g > 0) set(controls::AnalogueGain, g);
+#else
+        set(controls::AnalogueGain, gain_soll);
+#endif
     }
 
     ~Cam() {
@@ -255,6 +279,8 @@ int cam_start(void* hdl) {
     std::lock_guard<std::mutex> lk(c->mu);
     if (c->running) return 0;
     c->pending.clear();
+    c->umschalter.seit = -1.0;   // die Zeit angehaltener Kamera zählt nicht als „zu hell“ oder „zu dunkel“
+    c->t_mess = -1e9;
     if (c->cam->start(&c->cur)) return -1;
     c->running = true;
     c->ready = nullptr;
@@ -295,12 +321,20 @@ int cam_set_exposure(void* hdl, int us) {
 int cam_set_gain(void* hdl, float gain) {
     Cam* c = static_cast<Cam*>(hdl);
     std::lock_guard<std::mutex> lk(c->mu);
-#if XGO_LC_AB(0, 5)
-    c->set(controls::AnalogueGainMode, gain > 0 ? controls::AnalogueGainModeManual : controls::AnalogueGainModeAuto);
-    if (gain > 0) c->set(controls::AnalogueGain, gain);
-#else
-    c->set(controls::AnalogueGain, std::max(0.0f, gain));
-#endif
+    c->setze_gain(gain);
+    return 0;
+}
+
+// Zuletzt gesetzte Verstärkung (von außen oder umgeschaltet), 0 = Automatik.
+float cam_gain_soll(void* hdl) {
+    Cam* c = static_cast<Cam*>(hdl);
+    std::lock_guard<std::mutex> lk(c->mu);
+    return c->gain_soll;
+}
+
+// Messen und Umschalten einrichten (verstaerkung.h), vor cam_start.
+int cam_set_umschalten(void* hdl, const GainCfg* g) {
+    static_cast<Cam*>(hdl)->umschalter.cfg = *g;
     return 0;
 }
 
@@ -361,6 +395,8 @@ int cam_get(void* hdl, int timeout_ms, uint8_t* out, int ostride, CamMeta* meta)
         ++c->n_bilder;
     }
     const int64_t tm = jetzt_ns();
+    float gain_ist = 0.0f;
+    if (auto v = r->metadata().get(controls::AnalogueGain)) gain_ist = *v;
     if (meta) {
         std::memset(meta, 0, sizeof(*meta));
         meta->frame_us = -1;
@@ -369,7 +405,7 @@ int cam_get(void* hdl, int timeout_ms, uint8_t* out, int ostride, CamMeta* meta)
         if (auto v = md.get(controls::SensorTimestamp)) meta->ts_ns = *v;
         if (auto v = md.get(controls::FrameDuration)) meta->frame_us = *v;
         if (auto v = md.get(controls::ExposureTime)) meta->exp_us = *v;
-        if (auto v = md.get(controls::AnalogueGain)) meta->gain = *v;
+        meta->gain = gain_ist;
         if (auto v = md.get(controls::ColourGains)) {
             meta->awb[0] = (*v)[0];
             meta->awb[1] = (*v)[1];
@@ -383,9 +419,24 @@ int cam_get(void* hdl, int timeout_ms, uint8_t* out, int ostride, CamMeta* meta)
             meta->has_crop = 1;
         }
     }
+    double t_bild = 1e-9 * static_cast<double>(tm);
+    if (auto v = r->metadata().get(controls::SensorTimestamp)) t_bild = 1e-9 * static_cast<double>(*v);
+    const bool messen = rc == 1 && t_bild - c->t_mess >= c->umschalter.cfg.mess_s;
+    if (messen) {
+        c->t_mess = t_bild;
+        bild_werte(out, c->w, c->h, ostride, c->umschalter.cfg.sat, &c->luma, &c->hell);
+    }
     c->t_meta += jetzt_ns() - tm;
     std::lock_guard<std::mutex> lk(c->mu);
-    if (meta) meta->dropped = c->dropped;
+    double ziel = 0.0;
+    const bool wechsel = messen && c->umschalter.schritt(t_bild, c->luma, c->hell, gain_ist, c->gain_soll, &ziel);
+    if (wechsel) c->setze_gain(static_cast<float>(ziel));   // geht mit requeue(r) unten gleich mit
+    if (meta) {
+        meta->dropped = c->dropped;
+        meta->luma = static_cast<float>(c->luma);
+        meta->hell = static_cast<float>(c->hell);
+        meta->wechsel = wechsel;
+    }
     if (c->running) c->requeue(r);
     return rc;
 }
@@ -399,7 +450,8 @@ int cam_info(void* hdl, int32_t* out3) {
     return 0;
 }
 
-// Mittlere Zeiten je Bild seit dem letzten Aufruf in µs: [sync, kopie, remap, meta], Rückgabe Anzahl Bilder.
+// Mittlere Zeiten je Bild seit dem letzten Aufruf in µs: [sync, kopie, remap, meta samt Helligkeit], Rückgabe Anzahl
+// Bilder.
 // Ohne Linsenmodell steht das zeilenweise Kopieren unter remap. Aus demselben Faden wie cam_get aufrufen.
 int cam_zeiten(void* hdl, double* out4) {
     Cam* c = static_cast<Cam*>(hdl);

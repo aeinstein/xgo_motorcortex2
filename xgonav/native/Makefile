@@ -21,8 +21,8 @@ floornet.o: floornet.cpp floornet_kern.h
 # Fehlt sie, nimmt camera.py picamera2.
 cam: libxgocam.so
 
-libxgocam.so: camfast.cpp linsefast.cpp
-	$(CXX) $(CXXFLAGS) -std=c++20 $(shell pkg-config --cflags libcamera) -shared -o $@.tmp $^ $(shell pkg-config --libs libcamera) && mv -f $@.tmp $@
+libxgocam.so: camfast.cpp linsefast.cpp verstaerkung.h
+	$(CXX) $(CXXFLAGS) -std=c++20 $(shell pkg-config --cflags libcamera) -shared -o $@.tmp $(filter-out %.h,$^) $(shell pkg-config --libs libcamera) && mv -f $@.tmp $@
 
 # Objekt- und Gesichtserkennung über ncnn, eigene Bibliothek: make -C xgonav/native seh
 # Braucht nur ncnn (statisch, tools/build_ncnn.sh), kein OpenCV. NCNN = Ordner mit include/ncnn und lib/libncnn.a

@@ -40,6 +40,8 @@ class FrameSource:
         self.eof = False
         self._paused = threading.Event()
         self._device_suspended = False
+        self.mess_hz = 4.0                   # Helligkeit messen (App: [dunkel] check_hz), nur mit libxgocam.so
+        self._gain_lock = threading.Lock()   # Sollwert der Verstärkung: Web-Faden und Kamera-Faden (Umschalten)
 
     def start(self) -> None:
         self._open()
@@ -143,8 +145,9 @@ class FrameSource:
         gain = round(float(gain), 2)
         if gain != 0 and not (self.GAIN_MIN <= gain <= self.GAIN_MAX):
             raise ValueError(f"Verstärkung {gain} außerhalb {self.GAIN_MIN:g}..{self.GAIN_MAX:g} (0 = Auto)")
-        self.cfg.analogue_gain = gain
-        self._apply_gain(gain)
+        with self._gain_lock:
+            self.cfg.analogue_gain = gain
+            self._apply_gain(gain)
         log.info("Verstärkung -> %s", f"{gain:g}" if gain else "Automatik")
         return gain
 
@@ -254,7 +257,7 @@ def lens_maps(cfg: CameraCfg):
 
 
 _LENS_ABI = 1
-_CAM_ABI = 4
+_CAM_ABI = 5
 
 
 def _lens_kern(lib, m1: np.ndarray, m2: np.ndarray):
@@ -319,7 +322,23 @@ class _CamMeta(ctypes.Structure):
     """Wie CamMeta in native/camfast.cpp."""
     _fields_ = [("ts_ns", ctypes.c_int64), ("frame_us", ctypes.c_int64), ("exp_us", ctypes.c_int32),
                 ("gain", ctypes.c_float), ("awb", ctypes.c_float * 2), ("has_awb", ctypes.c_int32),
-                ("crop", ctypes.c_int32 * 4), ("has_crop", ctypes.c_int32), ("dropped", ctypes.c_int64)]
+                ("crop", ctypes.c_int32 * 4), ("has_crop", ctypes.c_int32), ("dropped", ctypes.c_int64),
+                ("luma", ctypes.c_float), ("hell", ctypes.c_float), ("wechsel", ctypes.c_int32),
+                ("frei", ctypes.c_int32)]
+
+
+class _GainCfg(ctypes.Structure):
+    """Wie GainCfg in native/verstaerkung.h."""
+    _fields_ = [(n, ctypes.c_double) for n in ("auto_max", "dark_mean", "bright_frac", "bright_mean", "dwell_s",
+                                               "hold_s", "fest", "mess_s")] + [("sat", ctypes.c_int32),
+                                                                               ("an", ctypes.c_int32)]
+
+
+def gain_cfg(cfg: CameraCfg, mess_hz: float) -> _GainCfg:
+    return _GainCfg(auto_max=cfg.gain_auto_max, dark_mean=cfg.gain_dark_mean, bright_frac=cfg.gain_bright_frac,
+                    bright_mean=cfg.gain_bright_mean, dwell_s=cfg.gain_dwell_s, hold_s=cfg.gain_hold_s,
+                    fest=float(cfg.analogue_gain) or 16.0, mess_s=1.0 / max(0.1, mess_hz), sat=cfg.gain_sat_level,
+                    an=int(cfg.gain_switch))
 
 
 def _cam_lib():
@@ -336,6 +355,10 @@ def _cam_lib():
                        ("cam_zeiten", [vp, vp]), ("cam_set_bild", [vp, ctypes.c_float, ctypes.c_float, ctypes.c_float])):
         getattr(lib, name).restype = i
         getattr(lib, name).argtypes = args
+    lib.cam_set_umschalten.restype = i
+    lib.cam_set_umschalten.argtypes = [vp, ctypes.POINTER(_GainCfg)]
+    lib.cam_gain_soll.restype = ctypes.c_float
+    lib.cam_gain_soll.argtypes = [vp]
     lib.cam_close.restype = None
     lib.cam_close.argtypes = [vp]
     return lib
@@ -344,7 +367,8 @@ def _cam_lib():
 class PiCameraSource(FrameSource):
     """OV5647 über libcamera. Kurze feste Belichtung, AGC regelt nur Gain (beides zur Laufzeit umstellbar, siehe
     set_exposure/set_gain). Mit libxgocam.so ([camera] capture_native) direkt aus C++: das Bild wird aus dem
-    DMA-Puffer heraus entzerrt und kommt fertig in Python an; sonst über picamera2."""
+    DMA-Puffer heraus entzerrt und kommt fertig in Python an, auch die Verstärkung schaltet dort um ([camera]
+    gain_switch, native/verstaerkung.h); sonst über picamera2, dort bleibt die Verstärkung fest."""
 
     _nat = None      # Handle in libxgocam.so, None = picamera2
     ZEITEN_S = 60.0  # Abstand der Zeitmessung im Log (libcamera direkt)
@@ -396,6 +420,7 @@ class PiCameraSource(FrameSource):
         self._meta = _CamMeta()
         self._zeiten = (ctypes.c_double * 4)()
         self._zeiten_t = time.monotonic()
+        lib.cam_set_umschalten(h, ctypes.byref(gain_cfg(self.cfg, self.mess_hz)))
         self._apply_exposure(int(self.cfg.exposure_us))
         self._apply_gain(float(self.cfg.analogue_gain))
         self._apply_bild(*self.bild)
@@ -426,11 +451,16 @@ class PiCameraSource(FrameSource):
             z = self._zeiten
             log.info("Kamera je Bild (%d Bilder): Cache %.2f ms, Kopie %.2f ms, Entzerren %.2f ms, Metadaten %.2f ms, "
                      "verworfen %d", n, z[0] / 1e3, z[1] / 1e3, z[2] / 1e3, z[3] / 1e3, md.dropped)
+        if md.wechsel:
+            with self._gain_lock:            # Sollwert nachziehen (Web, Neustart der Kamera); ein Handwert von eben bleibt
+                g = self.cfg.analogue_gain = round(float(self._nlib.cam_gain_soll(self._nat)), 2)
+            log.info("Verstärkung: Bild %s (Mittel %.0f, ausgefressen %.1f %%, ist %.2f) -> %s",
+                     "zu dunkel" if g else "zu hell", md.luma, 100 * md.hell, md.gain, f"{g:g}" if g else "Automatik")
         t = md.ts_ns / 1e9 if md.ts_ns else time.monotonic()
         exp = int(md.exp_us) if md.exp_us >= 0 else None
         self._publish(out, t, exp,
                       {"awb": [round(float(v), 3) for v in md.awb] if md.has_awb else None,
-                       "gain": round(float(md.gain), 2),
+                       "gain": round(float(md.gain), 2), "luma": round(float(md.luma), 1),
                        "exp_us": exp, "frame_us": int(md.frame_us) if md.frame_us >= 0 else None,
                        "crop": tuple(int(v) for v in md.crop) if md.has_crop else None,
                        "contrast": self.cfg.contrast, "saturation": self.cfg.saturation, "brightness": self.cfg.brightness,
@@ -460,6 +490,8 @@ class PiCameraSource(FrameSource):
         self._apply_gain(float(self.cfg.analogue_gain))
         self._apply_bild(*self.bild)
         self.cam.start()
+        if self.cfg.gain_switch:
+            log.warning("Verstärkung schaltet nur mit libxgocam.so um – bleibt fest")
         log.info("PiCamera gestartet %dx%d@%d (Sensor %s), Belichtung %s µs, Verstärkung %s",
                  self.cfg.width, self.cfg.height, self.cfg.fps,
                  "x".join(map(str, self.cam.camera_configuration()["raw"]["size"])),
