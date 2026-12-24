@@ -1322,13 +1322,12 @@ class Home(Behavior):
         return not self.done and self.phase in ("messen", "fein", "ende")
 
     def karte_korrigiert(self, k: tuple) -> None:
-        """Raumkarte neu gezeichnet, Pose um k gesprungen: neu planen. Auf der Schlussfahrt noch einmal zum Vorpunkt."""
+        """Raumkarte neu gezeichnet, Pose um k gesprungen: neu planen. Auf der Schlussfahrt geht es
+        von der neuen Pose geradeaus weiter zum Start: Zurück zum Vorpunkt fand er keinen Weg (Rider 2026-12-24, eine
+        Bremsstelle sperrte ihn) und blieb 3 cm vor dem Start stehen."""
         self.f.versetzt(k)
         self.pending, self.t_plan = False, -1e9
         self.an.reset()
-        if self.phase in ("dreh", "gerade"):
-            self.f.clear()
-            self.phase = "weg"
 
     def _mit_sb(self, w: World) -> bool:
         return self.sb is not None and not self.ohne_sb and (w.anker or self.phase != "weg")

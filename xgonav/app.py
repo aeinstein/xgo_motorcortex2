@@ -257,6 +257,8 @@ class App:
             from .nachzeichnen import Nachzeichner
             self.gridmap.nach = Nachzeichner(cfg.wiedersehen, self.gridmap)
             self.wiedersehen.bei_leer = self.gridmap.nach.neu_beginnen
+        self._nz_t: float | None = None     # Neuzeichnen: Zeit des letzten Regelschritts, längster Abstand (nur Log)
+        self._nz_max = 0.0
         self._karte_pause = 0.0             # bis dahin keine Beobachtungen in die Raumkarte (eben neu gezeichnet)
         self._sb_tiefen: list = []          # Graubilder der geraden Schlussfahrt (home)
         # Startpunkt = Pose beim Aufspringen (sobald er danach still steht) oder beim Absetzen (Nutzer 2026-11-22)
@@ -1680,17 +1682,23 @@ class App:
             with gm._lock:
                 nach.messung(erg)
         if gm.locked or gm.route or gm.zones or b.name == "patrol" or getattr(b, "_bahn", None) is not None:
-            nach.lauf = None
+            nach.lauf = self._nz_t = None
             return
+        t0 = time.monotonic()
         if nach.lauf is None:
+            self._nz_t, self._nz_max = None, 0.0
             with gm._lock:
                 if not nach.anfangen():
                     return
         if self.grid_worker is None:
             while nach.zeichne():
                 pass
+        if self._nz_t is not None:
+            self._nz_max = max(self._nz_max, t0 - self._nz_t)
+        self._nz_t = t0
         if not nach.fertig() or getattr(b, "karte_halt", False):
             return
+        t0 = time.monotonic()
         with gm._lock:
             k = nach.tauschen()
             w.pose, w.goal = gm.pose(), gm.start
@@ -1704,8 +1712,9 @@ class App:
         self._start_still = None
         self.wiedersehen.versetzt(nach.pose_bei, f.t, w.pose)
         z = nach.letztes
-        log.info("Karte neu gezeichnet: Kurs %+.1f°, Pose %.2f m versetzt (%d Messungen, %d Beobachtungen, %d ms)",
-                 z["kurs_deg"], z["sprung_m"], z["messungen"], z["beobachtungen"], z["ms"])
+        log.info("Karte neu gezeichnet: Kurs %+.1f°, Pose %.2f m versetzt (%d Messungen, %d Beobachtungen, %d ms; "
+                 "Tausch %.0f ms, Regelschritte höchstens %.0f ms auseinander)", z["kurs_deg"], z["sprung_m"],
+                 z["messungen"], z["beobachtungen"], z["ms"], 1000 * (time.monotonic() - t0), 1000 * self._nz_max)
 
     KARTE_PAUSE_S = 0.4          # Bodengrenzen aus Bildern vor dem Tausch kommen bis zu 3 Bilder später noch an
 

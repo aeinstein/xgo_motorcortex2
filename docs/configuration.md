@@ -413,7 +413,7 @@ All keys with comments: `PetCfg` in `xgonav/config.py`.
 
 ### `[wiedersehen]` (recognised places, `xgonav/wiedersehen.py`)
 
-Stage 1 measures the heading error of the room map and changes nothing (on on the Rider since 2026-12-23, driven 2026-12-24). Stage 2 (`zeichnen`) redraws the map; **not deployed, not driven**.
+Stage 1 measures the heading error of the room map and changes nothing (on on the Rider since 2026-12-23, driven 2026-12-24). Stage 2 (`zeichnen`) redraws the map (on on the Rider since 2026-12-24).
 
 | Key | Default | Meaning |
 |---|---|---|

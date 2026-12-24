@@ -139,20 +139,20 @@ Stage 1: measures and reports only; map, pose and driving are untouched. Off by 
 
 #### Redraw (stage 2, `xgonav/nachzeichnen.py`, `[wiedersehen] zeichnen`)
 
-Off by default, **not on the Rider**; unit tests, simulator and replay of three recordings only.
+Off by default, on on the Rider since 2026-12-24. First run 20261224-122401 (explore, home, 75 s): redrawn three times (+0.9°, −2.4°, −2.1°), about 1° left at the end according to the replay; a swap during the final straight left him standing 3 cm before the start (fixed since, not driven again).
 
 | Item | Value |
 |---|---|
 | Log | every observation and every other map change with time and raw pose, plus the raw track; standing: every 8th observation. The map as it was before stays as the base |
 | Distribution | the heading drifts like a random walk per metre driven, 90° of turning counts like `dreh_m`; all measurements together give the most likely error over time. A measurement that does not fit is rejected |
-| Redraw | track integrated again with the corrected heading, all observations drawn into a second map, in the map thread in portions of 12 between the live observations; the old map stays valid until then |
+| Redraw | track integrated again with the corrected heading, all observations drawn into a second map, in the map thread in portions of 12 between the live observations, with a pause as long as the portion; the old map stays valid until then |
 | Swap | main loop: grid, pose, track, wall lines at once. The beginning of the run stays in place, the Rider jumps. Path, goals, blocked places and dark zones move along, then a new plan |
 | Not done | locked map, route or no-go zones present, mode `patrol`, fixed test track, while measuring at the start image |
 | Starts over | confirmed or unknown pose, start image correction, new map, set-down, log full (`max_beob`) |
 | Output | log line `Karte neu gezeichnet: …`, `/status` `wiedersehen.karte` |
 | Offline | `tools/wiedersehen_replay.py DIR --config rider.toml --netz floornet.bin --karte OUT.png` (left as driven, right redrawn). Run 152221: −3.6°, next comparison +0.2°; 153453: −2.7°; turn test 160705: +1.6° after turning left, −1.4° after turning back |
 | Simulator | `explore 65`, IMU heading 1 % too large: error at the end 6.3° → 2.7°, position 0.47 → 0.20 m (one run each) |
-| Cost on the Pi | drawing ~0.34 ms per observation (measured 2026-12-22) + wall lines ~1 ms (from 2.8 ms, every 3rd), so ~1.5 s per 1000 observations, spread over the map thread; main loop at the swap ≤ 8 observations plus copying the grid (estimated 10–15 ms, not measured); ~1 KB memory per observation |
+| Cost on the Pi | drawing ~0.34 ms per observation (measured 2026-12-22) + wall lines ~1 ms (from 2.8 ms, every 3rd), so ~1.5 s per 1000 observations, spread over the map thread; main loop at the swap ≤ 8 observations plus copying the grid (estimated 10–15 ms, written to the log since 2026-12-24); measured in the first run: 0.5 s for 293, 2.5 s for 850 observations; ~1 KB memory per observation |
 
 ### Route and patrol (`xgonav/route.py`, mode `patrol`)
 

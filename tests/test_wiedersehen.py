@@ -370,6 +370,17 @@ def test_nachzeichnen_voller_speicher():
     assert gm.nach.voll and len(gm.nach.buch) <= 50
 
 
+def test_heimfahrt_schlussfahrt_nach_tausch():
+    """Karte springt auf der Schlussfahrt: geradeaus weiter zum Start, nicht zurück zum Vorpunkt (Rider 2026-12-24)."""
+    from xgonav.behaviors import Home
+    cfg = Config.neutral()
+    for phase in ("dreh", "gerade"):
+        h = Home(cfg.behavior, cfg.robot, cfg.home)
+        h.phase, h.pending = phase, True
+        h.karte_korrigiert((0.02, 0.01, 0.04))
+        assert h.phase == phase and not h.pending
+
+
 def test_app_erste_stelle_und_neuzeichnen():
     """Nach dem Aufspringen erst merken, wenn er ausgeschwungen hat; nach dem Tausch springt der Weg des Verhaltens mit,
     bei gesperrter Karte bleibt alles."""

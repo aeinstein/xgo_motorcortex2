@@ -2083,7 +2083,7 @@ Status JSON <code>grid</code>: <code>pose [x m, y m, yaw °]</code>, <code>start
 </tbody>
 </table>
 <h4 id="redraw-stage-2-xgonavnachzeichnenpy-wiedersehen-zeichnen">Redraw (stage 2, <code>xgonav/nachzeichnen.py</code>, <code>[wiedersehen] zeichnen</code>)<a class="headerlink" href="#redraw-stage-2-xgonavnachzeichnenpy-wiedersehen-zeichnen" title="Permanent link">&para;</a></h4>
-<p>Off by default, <strong>not on the Rider</strong>; unit tests, simulator and replay of three recordings only.</p>
+<p>Off by default, on on the Rider since 2026-12-24. First run 20261224-122401 (explore, home, 75 s): redrawn three times (+0.9°, −2.4°, −2.1°), about 1° left at the end according to the replay; a swap during the final straight left him standing 3 cm before the start (fixed since, not driven again).</p>
 <table>
 <thead>
 <tr>
@@ -2102,7 +2102,7 @@ Status JSON <code>grid</code>: <code>pose [x m, y m, yaw °]</code>, <code>start
 </tr>
 <tr>
 <td>Redraw</td>
-<td>track integrated again with the corrected heading, all observations drawn into a second map, in the map thread in portions of 12 between the live observations; the old map stays valid until then</td>
+<td>track integrated again with the corrected heading, all observations drawn into a second map, in the map thread in portions of 12 between the live observations, with a pause as long as the portion; the old map stays valid until then</td>
 </tr>
 <tr>
 <td>Swap</td>
@@ -2130,7 +2130,7 @@ Status JSON <code>grid</code>: <code>pose [x m, y m, yaw °]</code>, <code>start
 </tr>
 <tr>
 <td>Cost on the Pi</td>
-<td>drawing ~0.34 ms per observation (measured 2026-12-22) + wall lines ~1 ms (from 2.8 ms, every 3rd), so ~1.5 s per 1000 observations, spread over the map thread; main loop at the swap ≤ 8 observations plus copying the grid (estimated 10–15 ms, not measured); ~1 KB memory per observation</td>
+<td>drawing ~0.34 ms per observation (measured 2026-12-22) + wall lines ~1 ms (from 2.8 ms, every 3rd), so ~1.5 s per 1000 observations, spread over the map thread; main loop at the swap ≤ 8 observations plus copying the grid (estimated 10–15 ms, written to the log since 2026-12-24); measured in the first run: 0.5 s for 293, 2.5 s for 850 observations; ~1 KB memory per observation</td>
 </tr>
 </tbody>
 </table>

@@ -839,10 +839,13 @@ class GridWorker:
         while not self._stop.is_set():
             # Neuzeichnen (nachzeichnen.py) in kleinen Portionen, die laufenden Beobachtungen kommen dazwischen dran
             n = self.grid.nach
+            t0 = time.perf_counter()
             weiter = n is not None and n.zeichne()
             with self._cond:
-                if not self._q and not self._stop.is_set() and not weiter:
-                    self._cond.wait(0.2)
+                if not self._q and not self._stop.is_set():
+                    # nach jeder Portion so lange Pause, wie sie gedauert hat: ohne Pause fehlten in der Aufnahme
+                    # reihenweise Bilder (Rider 2026-12-24, 2,5 s am Stück)
+                    self._cond.wait(min(0.2, time.perf_counter() - t0) if weiter else 0.2)
                 if self._stop.is_set():
                     return
                 job = self._q.popleft() if self._q else None
