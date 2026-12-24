@@ -2076,6 +2076,78 @@
        "hilfe": "1 m Weg zählt so viel wie 90° rechts"
       },
       {
+       "key": "ort_max",
+       "typ": "int",
+       "default": 200,
+       "hilfe": "Position aus gemerkten Stellen (orten.py): Modus orten (irgendwo in der Karte abgesetzt) und Drift bei gesperrter Karte. Die Stellen bleiben beim Absetzen und Sperren erhalten und liegen neben der Karte (<grid.file>.orte.npz, ~0,15 MB je Stelle). Schwellen aus sieben Fahrten vom 2026-12-24: ab 25 stimmigen Punkten keine von 227 Lagen über 0,6 m daneben Stellen im Archiv"
+      },
+      {
+       "key": "ort_treffer",
+       "typ": "int",
+       "default": 25,
+       "hilfe": "so viele stimmige Punkte genügen für sich allein"
+      },
+      {
+       "key": "ort_schwach",
+       "typ": "int",
+       "default": 14,
+       "hilfe": "ab hier nur, wenn ein zweites Bild dieselbe Lage ergibt"
+      },
+      {
+       "key": "ort_lage_deg",
+       "typ": "float",
+       "default": 1.5,
+       "hilfe": "höchster Nick-/Roll-Rest gegen die IMU"
+      },
+      {
+       "key": "ort_schritt_deg",
+       "typ": "float",
+       "default": 30.0,
+       "hilfe": "Modus orten: nichts erkannt, so weit weiterdrehen, höchstens eine Umdrehung"
+      },
+      {
+       "key": "ort_laufend",
+       "typ": "bool",
+       "default": true,
+       "hilfe": "bei gesperrter Karte (Streife) die Pose an den Stellen nachführen"
+      },
+      {
+       "key": "ort_takt_s",
+       "typ": "float",
+       "default": 4.0,
+       "hilfe": "höchstens so oft (je Bild ~1 s Rechenzeit am CM4, geschätzt)"
+      },
+      {
+       "key": "ort_nahe_m",
+       "typ": "float",
+       "default": 1.5,
+       "hilfe": "laufend nur Stellen so nah an der Pose und so gleich schauend"
+      },
+      {
+       "key": "ort_nahe_deg",
+       "typ": "float",
+       "default": 35.0,
+       "hilfe": ""
+      },
+      {
+       "key": "ort_sprung_m",
+       "typ": "float",
+       "default": 1.0,
+       "hilfe": "laufend: weiter weg gilt als Fehlmessung"
+      },
+      {
+       "key": "ort_sprung_deg",
+       "typ": "float",
+       "default": 20.0,
+       "hilfe": ""
+      },
+      {
+       "key": "ort_anteil",
+       "typ": "float",
+       "default": 0.5,
+       "hilfe": "so viel der gemessenen Abweichung je Bild übernehmen (Bilder streuen um ~13 cm)"
+      },
+      {
        "key": "max_beob",
        "typ": "int",
        "default": 12000,

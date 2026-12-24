@@ -736,6 +736,7 @@ input.vertrauen{width:4.5em}
       <p class="karte-auflage" id="karte-pose-warn" hidden>
         <span><strong>Pose unbekannt</strong><span id="karte-pose-grund"></span>. Die Karte wird nicht beschrieben, „Zum Start“, Streife und Erkunden sind gesperrt;
         Sperrzonen gelten an falscher Stelle.</span>
+        <button onclick="modus('orten')" title="Der Rider wurde versetzt: Er vergleicht, was er sieht, mit den beim Kartieren gemerkten Bildern und dreht sich dazu höchstens einmal um sich selbst">Position bestimmen</button>
         <button onclick="poseBestaetigen('start')" title="Die Pose springt auf den Startpunkt">Steht am Startpunkt</button>
         <button onclick="poseBestaetigen('hier')" title="Der Rider wurde nicht versetzt">Pose stimmt</button>
       </p>
@@ -752,6 +753,7 @@ input.vertrauen{width:4.5em}
     <fieldset id="karte-gruppen">
       <div class="gruppe"><span class="g-name">Start · Pose</span><div class="knoepfe">
         <button onclick="befehl('map_start')" title="Startpunkt = aktuelle Pose">Start hier</button>
+        <button data-modus="orten" onclick="modus('orten')" title="Der Rider wurde versetzt: Er vergleicht, was er sieht, mit den beim Kartieren gemerkten Bildern und dreht sich dazu höchstens einmal um sich selbst">Position bestimmen</button>
         <button id="karte-pose-weg" hidden onclick="befehl('map_pose', {aktion: 'verwerfen'})" title="Der Rider wurde versetzt: Die Karte wird nicht mehr beschrieben, bis der Standort bestätigt ist">Pose verwerfen</button>
       </div></div>
       <div class="gruppe"><span class="g-name">Route · Zonen</span><div class="knoepfe">
@@ -943,6 +945,10 @@ const EN = {
   'Start · Pose': 'Start · Pose', 'Startpunkt = aktuelle Pose': 'Start point = current pose', 'Start hier': 'Start here',
   'Der Rider wurde versetzt: Die Karte wird nicht mehr beschrieben, bis der Standort bestätigt ist':
     'The Rider was moved: the map is not written until the position is confirmed',
+  'Der Rider wurde versetzt: Er vergleicht, was er sieht, mit den beim Kartieren gemerkten Bildern und dreht sich dazu höchstens einmal um sich selbst':
+    'The Rider was moved: it compares what it sees with the images remembered while mapping and turns around once at most',
+  'Position bestimmen': 'Find position',
+  'Der Rider hat seine Position bestimmt. Streife von hier aus beginnen?': 'The Rider has found its position. Start the patrol from here?',
   'Pose verwerfen': 'Discard pose', 'Route · Zonen': 'Route · Zones', 'Startbild': 'Start image',
   'Bild am Startpunkt (Anker des Abgleichs); nach dem Absetzen weg, neu nach dem Aufspringen':
     'Image at the start point (anchor of the start image check); gone after setting down, new after standing up',
@@ -1260,11 +1266,11 @@ const felder = [
 ];
 const ERKUNDEN = {scan: 'Rundumblick', ziel: 'fährt zu einer Stelle', face: 'schaut', settle: 'schaut', backup: 'setzt zurück',
   wander: 'befreit sich', heim: 'fährt zum Start', fertig: 'fertig'};
-const MODI = {idle: 'Idle', manual: 'Hand', follow: 'Folgen', explore: 'Erkunden', approach: 'Anfahren', home: 'Zum Start', patrol: 'Streife', pet: 'Haustier', anlernen: 'Anlernen'};
+const MODI = {idle: 'Idle', manual: 'Hand', follow: 'Folgen', explore: 'Erkunden', approach: 'Anfahren', home: 'Zum Start', patrol: 'Streife', pet: 'Haustier', anlernen: 'Anlernen', orten: 'Position bestimmen'};
 const STREIFE = {fahrt: 'fährt', schau: 'schaut', backup: 'setzt zurück', heim: 'fährt zum Start', fertig: 'fertig'};
 const esc = t => String(t ?? '-').replace(/[<&]/g, c => c === '<' ? '&lt;' : '&amp;');
 const $ = id => document.getElementById(id);
-let aktModus = null, aktPipeline = null;
+let aktModus = null, aktPipeline = null, aktGeortet = false;
 function zeige(text) { $('meldung').textContent = tr(text || ''); }
 // Pille der Kopfleiste setzen: Wert und Bewertung (gut / warn / schlecht / neutral)
 function pille(id, wert, art = '') {
@@ -1598,6 +1604,10 @@ async function bodenmodellAktivieren() {
 }
 $('ziel').addEventListener('change', e => { try { localStorage.setItem('xgonav.ziel', e.target.value); } catch (x) {} });
 function streife() {
+  if (aktGeortet) {                                      // Pose stimmt schon: nicht auf den Startpunkt setzen
+    if (!confirm(tr('Der Rider hat seine Position bestimmt. Streife von hier aus beginnen?'))) return;
+    return befehl('mode', {name: 'patrol', target: 'person'});
+  }
   if (!confirm(tr('Steht der Rider (aufgestanden) am Startpunkt, in Startrichtung? Die Pose springt dann dorthin. Sind Treppen und Kanten abgesperrt?'))) return;
   return befehl('mode', {name: 'patrol', target: 'person', bestaetigt: 1});
 }
@@ -1731,6 +1741,7 @@ function statusZeigen(s, fehler) {
     bildSoll(!s.ruhe && s.pipeline === 'läuft');
     aktModus = s.mode;
     aktPipeline = s.pipeline;
+    aktGeortet = !!(s.grid && s.grid.geortet);
     if (s.start != null && s.start !== zieleStart) { zieleStart = s.start; zieleLaden(); bodenmodellLaden(); }   // nach Neustart neu
     window.letzterStatus = s;
     if (s.cam_h_gerade) kamGerade = s.cam_h_gerade;

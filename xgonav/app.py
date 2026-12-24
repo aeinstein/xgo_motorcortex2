@@ -29,6 +29,7 @@ from .gridmap import GridMap, GridWorker
 from .mathe import pose_compose, to_world, w_to_yaw_rate, wrap
 from .planner import PlannerWorker
 from .geometry import CamGeometry
+from .reloc import korrektur
 from .wheels import WheelOdom, make_wheels
 from .odomfusion import OdomFusion
 from . import startbild as sbm
@@ -345,7 +346,7 @@ class App:
     # ------------------------------------------------------------------
     # Diese Modi fahren auf Freiraum zu und verlassen sich auf Bodenmodell + Merkkarte.
     # Ohne Freiraum-Erkennung hielten sie alles für frei und stoppten nur per TTC.
-    NEEDS_FREESPACE = {"explore", "approach", "home", "patrol"}
+    NEEDS_FREESPACE = {"explore", "approach", "home", "patrol", "orten"}       # orten dreht nur, blind hielte safety() an
 
     # Diese Modi fahren nach der Raumkarte: Mit unbekannter Pose führen sie irgendwohin.
     NEEDS_POSE = {"home", "patrol", "explore"}
@@ -409,7 +410,7 @@ class App:
             return
         if aktion not in ("start", "hier"):
             raise KeyError(aktion)
-        if self.behavior.name in self.NEEDS_POSE:
+        if self.behavior.name in self.NEEDS_POSE or self.behavior.name == "orten":
             raise ModeNotAllowed("nicht während der Fahrt nach der Karte")
         if not self.robot.state.balancing:
             raise ModeNotAllowed("erst aufstehen: beim Aufstehen rollt er noch vor")
@@ -440,6 +441,14 @@ class App:
             # target = angelernter Name: erweitern; neuer Name: neue Person so nennen
             if target and not GESICHT_NAME_RE.match(target):
                 raise ModeNotAllowed("Name ungültig (Buchstaben, Ziffern, _ und -, höchstens 32)")
+        if name == "orten":
+            ws, gm = getattr(self, "wiedersehen", None), getattr(self, "gridmap", None)
+            if ws is None:
+                raise ModeNotAllowed("Position bestimmen braucht die Raumkarte und [wiedersehen] enabled")
+            if ws.rechner.fehler is not None:
+                raise ModeNotAllowed("Position bestimmen geht nicht: " + ws.rechner.fehler)
+            if gm.empty():
+                raise ModeNotAllowed("Raumkarte ist leer: Es gibt noch nichts wiederzuerkennen")
         if name == "home" and getattr(self, "gridmap", None) is None:
             raise ModeNotAllowed("Modus home braucht die Raumkarte ([grid] enabled)")
         gm = getattr(self, "gridmap", None)
@@ -464,7 +473,8 @@ class App:
     def _make(self, name: str, target: str | None = None) -> Behavior:
         b = make_behavior(name, self.cfg.behavior, self.cfg.robot, target, self.cfg.home, self.cfg.explore,
                           has_map=getattr(self, "gridmap", None) is not None, pcfg=self.cfg.patrol,
-                          petcfg=self.cfg.pet, sbcfg=self.cfg.startbild if getattr(self, "startbild", None) else None)
+                          petcfg=self.cfg.pet, sbcfg=self.cfg.startbild if getattr(self, "startbild", None) else None,
+                          ort_schritt_deg=self.cfg.wiedersehen.ort_schritt_deg)
         if name == "patrol" and getattr(self, "gridmap", None) is not None:
             b.set_route(self.gridmap.route, self.gridmap.route_loop)
         if name == "pet":                                    # Begrüßung je Person (Web); Gesichter erst in run()
@@ -663,6 +673,7 @@ class App:
         self._pet_leave()
         with self._mode_lock:
             self._pending_mode = None
+            self._orten_ende()
             self.behavior = self._make("idle")
         self.robot.stop()
         if self.emotions is not None:
@@ -815,6 +826,7 @@ class App:
         with self._mode_lock:
             self._pending_mode = None
         self._pet_leave()
+        self._orten_ende()
         self.behavior = self._make("idle")
         self.robot.stop()
         self._cmd = Command(0.0, 0.0, None, "WLAN-Einrichtung")
@@ -1032,14 +1044,15 @@ class App:
         self._make(name, target)  # validiert (KeyError)
         self._check_mode(name, confirmed, target)
         self.lade.vergessen()                         # Modus von Hand (auch der Ladewächter, nach seinem Wecken)
-        if name == "patrol" and not confirmed:
+        if name == "patrol" and not confirmed and not self.geortet:
             raise ModeNotAllowed("Streife: bitte bestätigen, dass der Rider am Startpunkt steht")
         if name == "patrol":
             self.gridmap.lock()
-            self.gridmap.relocate_to_start()
-            if getattr(self, "wiedersehen", None) is not None:
-                self.wiedersehen.vergessen("Pose bestätigt")
-            self.pose_grund = ""
+            if confirmed:                             # sonst eben geortet: Er steht, wo ihn die Karte zeigt
+                self.gridmap.relocate_to_start()
+                if getattr(self, "wiedersehen", None) is not None:
+                    self.wiedersehen.vergessen("Pose bestätigt")
+                self.pose_grund = ""
         if self.ruhe and name != "idle":
             raise ModeNotAllowed("Ruhemodus: erst wecken")
         if not self.pipeline_on and name not in self.NO_CAMERA:
@@ -1229,6 +1242,7 @@ class App:
             return
         with self._mode_lock:
             self._pending_mode = None
+            self._orten_ende()
             self.behavior = self._make("idle")
             if self.gridmap is not None:
                 self.gridmap.plan = []
@@ -1242,6 +1256,9 @@ class App:
                 self._pending_mode = None
                 alt = self.behavior.name
                 self._pet_leave()
+                self._orten_ende()
+                if name == "orten":
+                    self._orten_beginn()
                 if name == "anlernen" and self.gesichter is not None:
                     if alt != "anlernen":
                         self._lern_zurueck = (alt, getattr(self.behavior, "cls", None)
@@ -1324,6 +1341,10 @@ class App:
         self._liegt_idle()
         self._pose_watch(time.monotonic())
         self._start_tick(time.monotonic())
+        if self.wiedersehen is not None:             # abgesetzt und gleich die Bildverarbeitung aus: Stellen trotzdem ins Archiv
+            self.wiedersehen.antwort()
+            if self.wiedersehen.stellen and not self.robot.state.balancing:
+                self.wiedersehen.leer("liegt", behalten=not self.gridmap.locked)
         if self.ruhe:
             self._cmd = Command(0.0, 0.0, None, "Ruhemodus")
             time.sleep(self.cfg.ruhe.tick_s)
@@ -1332,6 +1353,7 @@ class App:
         self._paused_odom()
         if self.behavior.name not in self.NO_CAMERA:
             self._pet_leave()
+            self._orten_ende()
             self.behavior = self._make("idle")
         if self.behavior.name != "manual":
             # Drehaktion 5 der Firmware geht auch ohne Bild; fahrende lehnt fw_action hier schon ab
@@ -1582,6 +1604,7 @@ class App:
                                "grid": None if self.gridmap is None else {
                                    **self.gridmap.stats(),
                                    "reloc": self.cfg.reloc.enabled, "pose_grund": self.pose_grund,
+                                   "geortet": self.geortet,
                                    "ms": round(self.grid_worker.ms, 1) if self.grid_worker else None,
                                    "verworfen": self.grid_worker.dropped if self.grid_worker else 0,
                                    "linien": None if self.gridmap.linien is None else self.gridmap.linien.info(),
@@ -1627,11 +1650,34 @@ class App:
         vergessen, er kann getragen worden sein."""
         ws, gm, c = self.wiedersehen, self.gridmap, self.cfg.wiedersehen
         nach = gm.nach
+        if w.balancing:
+            ws.karte_setzen(gm.map_id, self.cfg.grid.file + ".orte.npz" if self.cfg.grid.file else "")
+        rate = abs(math.degrees(dyaw)) / dt if dt > 0 else 0.0
+
+        def bild():
+            if float(f.bgr[::8, ::8].mean()) < c.hell:
+                return None
+            fr, g = self._imu_frame, self.geo
+            roll = fr.roll_deg if fr is not None and fr.frisch else 0.0
+            return cv2.cvtColor(f.bgr, cv2.COLOR_BGR2GRAY), wsm.Blick(
+                f.t, tuple(float(v) for v in w.pose), float(pitch_dev), float(roll), g.f, g.cx, g.H / 2, g.tilt_deg,
+                self.cfg.freespace.rand_rechts_px, g.cam_h, g.cam_fwd)
+        lage = ws.antwort()
+        if self.behavior.name == "orten":
+            self._orten_tick(f, w, lage, bild)
+            return
         if not w.balancing or not gm.pose_ok:
             if nach is not None:
                 nach.neu_beginnen()
             if ws.stellen:
-                ws.leer("liegt" if not w.balancing else "Pose unbekannt")
+                ws.leer("liegt" if not w.balancing else "Pose unbekannt", behalten=not gm.locked)
+            return
+        if gm.locked != self._ort_gesperrt:
+            self._ort_gesperrt = gm.locked
+            if gm.locked and ws.stellen:             # bis eben kartiert: ab hier das Archiv
+                ws.leer("Karte gesperrt")
+        if gm.locked and c.ort_laufend and ws.archiv_n:
+            self._ort_laufend(f, w, lage, rate, bild)
             return
         if nach is not None:
             if nach.voll:
@@ -1644,18 +1690,131 @@ class App:
         cmd = self.robot.command
         if self._start_due is not None and abs(cmd[0]) < 0.01 and abs(cmd[1]) < 0.01:
             return
-
-        def bild():
-            if float(f.bgr[::8, ::8].mean()) < c.hell:
-                return None
-            fr, g = self._imu_frame, self.geo
-            roll = fr.roll_deg if fr is not None and fr.frisch else 0.0
-            return cv2.cvtColor(f.bgr, cv2.COLOR_BGR2GRAY), wsm.Blick(
-                f.t, tuple(float(v) for v in w.pose), float(pitch_dev), float(roll), g.f, g.cx, g.H / 2, g.tilt_deg,
-                self.cfg.freespace.rand_rechts_px)
-        erg = ws.schritt(f.t, w.pose, abs(math.degrees(dyaw)) / dt if dt > 0 else 0.0, gm.map_id, bild)
+        erg = ws.schritt(f.t, w.pose, rate, gm.map_id, bild)
         if nach is not None:
             self._nachzeichnen_tick(f, w, erg)
+
+    # ---- Position aus gemerkten Stellen (orten.py) --------------------------------------------------------------
+    geortet = False                                  # Pose aus Bildern bestimmt, seitdem nicht abgesetzt
+    _ort_gesperrt = None                             # Karte war beim letzten Regelschritt gesperrt
+    _ort_t, _ort_wo = -1e9, None                     # letzte laufende Lagebestimmung
+    _auf_pose = None                                 # Pose, an der er nach dem Aufspringen stand (Startpunkt)
+    _orten_vor = None                                # Modus orten läuft: war die Pose vorher bestätigt?
+
+    def _orten_beginn(self) -> None:
+        """Modus orten: Die Pose gilt nicht mehr, die Karte wird nicht beschrieben, bis er weiß, wo er ist."""
+        gm, ws = self.gridmap, self.wiedersehen
+        self._orten_vor, self._orten_schwach, self._orten_warte = (gm.pose_ok, self.pose_grund), [], False
+        self._orten_kurz = len(ws.stellen) < 5       # eben erst aufgesprungen: Bisheriges entstand am falschen Ort
+        if ws.stellen:
+            ws.leer("Position wird bestimmt", behalten=not gm.locked and not self._orten_kurz)
+        gm.set_pose_ok(False)
+        self.geortet, self.pose_grund = False, "Position wird bestimmt"
+
+    def _orten_ende(self) -> None:
+        """Modus orten endet anders als mit einem Ergebnis (Stopp, abgesetzt): alles wie vorher."""
+        if self._orten_vor is not None:
+            ok, self.pose_grund = self._orten_vor
+            self._orten_vor = None
+            self.gridmap.set_pose_ok(ok)
+
+    def _orten_tick(self, f, w: World, lage, bild) -> None:
+        """Je Regelschritt im Modus orten: Bild rechnen lassen, Ergebnis übernehmen. Kosten: ein Graubild je Blick."""
+        b, ws, c = self.behavior, self.wiedersehen, self.cfg.wiedersehen
+        if b.ende is not None or self._orten_vor is None:
+            return
+        if lage is not None and self._orten_warte:
+            self._orten_warte = False
+            log.info("Orten: Bild %d: %s (%d Stellen, %.0f ms)", b.n + 1, lage.grund, lage.archiv, lage.ms)
+            if not lage.archiv:
+                log.warning("Orten: keine gemerkten Stellen zu dieser Karte, Pose bleibt wie vorher")
+                self._orten_schluss()
+                return
+            if lage.schwach:
+                k = korrektur(lage.alt, lage.pose)
+                if not lage.ok:                      # zu wenig Punkte: Ein zweites Bild muss dieselbe Lage ergeben
+                    p = pose_compose(k, w.pose)
+                    for k2, n in self._orten_schwach:
+                        q = pose_compose(k2, w.pose)
+                        if math.hypot(p[0] - q[0], p[1] - q[1]) < 0.3 and abs(wrap(p[2] - q[2])) < math.radians(6.0):
+                            lage.ok, k = True, k if lage.treffer >= n else k2
+                            break
+                    self._orten_schwach.append((k, lage.treffer))
+                if lage.ok:
+                    self._orten_setzen(k, w, lage)
+                    b.ergebnis(True)
+                    self._orten_schluss()
+                    return
+            b.ergebnis(False)
+            if b.ende is not None:
+                self._orten_vor = None               # Pose bleibt unbekannt
+                self.pose_grund = "Position nicht gefunden"
+                log.warning("Orten: nach einer Umdrehung nichts sicher erkannt, Pose unbekannt")
+                self._orten_schluss()
+                return
+        # erst ausgeschwungen und nivelliert (wie der Startpunkt), sonst taugt das Bild nicht
+        if b.want_bild and self._start_due is None and getattr(self.robot, "levelled", True):
+            z = bild()
+            if z is not None and ws.orten(z[0], z[1], None):
+                b.want_bild, self._orten_warte = False, True
+
+    def _orten_schluss(self) -> None:
+        self._orten_ende()
+        with self._mode_lock:
+            if self._pending_mode is None:
+                self._pending_mode = ("idle", None)
+
+    def _orten_setzen(self, k: tuple, w: World, lage) -> None:
+        """Gefunden: Pose springt, Startpunkt = wo er aufgesprungen ist (gesperrte Karte: Startpunkt der Karte bleibt)."""
+        gm = self.gridmap
+        vor, neu = w.pose, pose_compose(k, w.pose)
+        weit = math.hypot(neu[0] - vor[0], neu[1] - vor[1]) > 0.3 or abs(wrap(k[2])) > math.radians(10.0)
+        with gm._lock:
+            if weit and self._orten_kurz and not gm.locked and gm.nach is not None and gm.nach.zuruecknehmen():
+                log.info("Orten: Einträge seit dem Aufspringen aus der Karte genommen")
+            gm.shift_pose(k)
+            if not gm.locked and self._auf_pose is not None:
+                gm.start = pose_compose(k, self._auf_pose)
+        self.yaw += k[2]
+        w.pose, w.goal = gm.pose(), gm.start
+        self._orten_vor = None
+        gm.set_pose_ok(True)
+        self.geortet, self.pose_grund, self._auf_pose = True, "", None
+        self._ort_t, self._ort_wo = w.t, None
+        log.info("Orten: Position gefunden: x %.2f m, y %.2f m, %.0f° (%d Punkte, %.2f m neben der alten Pose)", w.pose[0],
+                 w.pose[1], math.degrees(wrap(w.pose[2])), lage.treffer, math.hypot(w.pose[0] - vor[0], w.pose[1] - vor[1]))
+
+    def _ort_laufend(self, f, w: World, lage, rate: float, bild) -> None:
+        """Gesperrte Karte (Streife): Pose an den gemerkten Stellen nachführen, ein Teil der Abweichung je Bild. Kosten je
+        Regelschritt: ein paar Vergleiche, höchstens alle ort_takt_s ein Graubild (~1 ms). Nicht auf der Schlussfahrt
+        von home (dort misst das Startbild) und nicht auf fester Bahn."""
+        c, gm, b = self.cfg.wiedersehen, self.gridmap, self.behavior
+        h = b if b.name == "home" else getattr(b, "home_drive", None)
+        if getattr(b, "_bahn", None) is not None or h is not None and getattr(h, "phase", "") not in ("", "weg"):
+            return
+        if lage is not None and lage.ok:
+            d = math.hypot(lage.pose[0] - lage.alt[0], lage.pose[1] - lage.alt[1])
+            g = wrap(lage.pose[2] - lage.alt[2])
+            if d > c.ort_sprung_m or abs(g) > math.radians(c.ort_sprung_deg):
+                log.warning("Orte: Lage %.2f m, %+.1f° neben der Pose, verworfen", d, math.degrees(g))
+            else:
+                a, p = c.ort_anteil, lage.alt
+                k = korrektur(p, (p[0] + a * (lage.pose[0] - p[0]), p[1] + a * (lage.pose[1] - p[1]), p[2] + a * g))
+                gm.shift_pose(k)
+                self.yaw += k[2]
+                w.pose = gm.pose()
+                log.info("Orte: Pose %.0f cm, %+.1f° daneben (%d Punkte, %.0f ms), zu %.0f %% korrigiert", 100 * d,
+                         -math.degrees(g), lage.treffer, lage.ms, 100 * a)
+        wo = self._ort_wo
+        if (rate > c.max_rate_dps or f.t - self._ort_t < c.ort_takt_s or self.wiedersehen.ort_offen
+                or self._start_due is not None or wo is not None
+                and math.hypot(w.pose[0] - wo[0], w.pose[1] - wo[1]) < c.weg_m
+                and abs(wrap(w.pose[2] - wo[2])) < math.radians(c.weg_deg)):
+            return
+        self._ort_t = f.t
+        z = bild()
+        if z is not None and self.wiedersehen.orten(z[0], z[1], (c.ort_nahe_m, c.ort_nahe_deg)):
+            self._ort_wo = w.pose
 
     def _nachzeichnen_tick(self, f, w: World, erg) -> None:
         """Kursfehler verteilen, Karte neu zeichnen ([wiedersehen] zeichnen, nachzeichnen.py). Kosten je
@@ -1728,7 +1887,7 @@ class App:
                 self.yaw += erg.k[2]
                 pose = gm.pose()
                 if self.wiedersehen is not None:
-                    self.wiedersehen.leer("Pose am Startbild korrigiert")
+                    self.wiedersehen.leer("Pose am Startbild korrigiert", behalten=not gm.locked)
                 log.info("Startbild: Pose korrigiert um %.0f cm, %+.1f° (%s)", 100 * erg.info.get("schub_m", 0.0),
                          math.degrees(erg.k[2]), erg.grund)
             if hasattr(b, "messung"):
@@ -1933,7 +2092,9 @@ class App:
         if bal != self._start_bal:
             self._start_bal = bal
             self._start_due, self._start_still = (now, None) if bal else (None, None)
+            self._auf_pose = None
             if not bal:
+                self.geortet = False
                 # Abgesetzt = kann getragen werden (Nutzer 2026-11-22): Startbild weg, ein neues erst nach dem Aufspringen
                 if getattr(self, "startbild", None) is not None:
                     self.startbild.anker_weg("abgesetzt oder gefallen")
@@ -1952,6 +2113,7 @@ class App:
             self._start_still = (now, x, y, th)
         elif now - ref[0] >= self.START_RUHE_S and getattr(self.robot, "levelled", True):
             self._start_due = None                    # erst nach der Roll-Kalibrierung (Nivellier-Impuls)
+            self._auf_pose = (x, y, th)
             self._start_setzen("Aufspringen")
 
     def _start_setzen(self, why: str) -> None:

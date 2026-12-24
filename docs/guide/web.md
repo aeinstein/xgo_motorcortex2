@@ -82,7 +82,7 @@ Manual (Anleitung), Diagram (Schaubild), ESP restart (only while lying), Shut do
 |---|---|
 | Map | occupancy grid (grey unknown, light free, dark occupied, green path, cyan plan, blue start, red Rider); drag to pan, wheel to zoom, double-click follows the Rider |
 | Above the map | Save, Lock map, Reset; view 3 / 6 / 10 / 16 / 24 m |
-| Start · Pose | Start here (set the start point), discard pose |
+| Start · Pose | Start here (set the start point), find position (after he was moved: looks around until he recognises a place), discard pose |
 | Route · Zones | Set route (click patrol points), No-go zone, Delete zones |
 
 No-go zones drift with the pose: **no replacement for a physical barrier.**

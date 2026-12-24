@@ -1854,7 +1854,7 @@ works without xgonav.</p>
 <tr>
 <td><code>POST ?a=mode&amp;name=..&amp;target=..</code></td>
 <td>xgonav <code>/mode</code></td>
-<td>name ∈ idle, manual, follow, explore, approach, home, patrol, pet; target <code>[a-z ]{1,30}</code></td>
+<td>name ∈ idle, manual, follow, explore, approach, home, patrol, pet, orten; target <code>[a-z ]{1,30}</code></td>
 </tr>
 <tr>
 <td><code>POST ?a=stop</code></td>
@@ -2600,7 +2600,11 @@ With full processing, the charging dock current is insufficient to charge.</p>
 </tr>
 <tr>
 <td>Streife</td>
-<td>mode <code>patrol</code> after a confirmation dialog (<code>bestaetigt=1</code>)</td>
+<td>mode <code>patrol</code> after a confirmation dialog (<code>bestaetigt=1</code>: pose jumps to the start point); after <em>Position bestimmen</em> without it, from where he stands</td>
+</tr>
+<tr>
+<td>Position bestimmen</td>
+<td>mode <code>orten</code>: find the pose after he was moved (<a href="mapping.html">mapping.md</a>)</td>
 </tr>
 </tbody>
 </table>

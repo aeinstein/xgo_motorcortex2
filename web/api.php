@@ -68,7 +68,7 @@ declare(strict_types=1);
 // Am Rider ohne Umgebungsvariablen. Virtueller Rider (tools/sim_rider.py, php-fpm-Pool auf kimmy): XGO_NAV =
 // xgonav des Simulators, XGO_PROC = Verzeichnis statt /proc, XGO_SIM=1 sperrt alles, was den Rechner selbst träfe.
 define('XGONAV', getenv('XGO_NAV') ?: 'http://127.0.0.1:8088');
-const MODES = ['idle', 'manual', 'follow', 'explore', 'approach', 'home', 'patrol', 'pet'];
+const MODES = ['idle', 'manual', 'follow', 'explore', 'approach', 'home', 'patrol', 'pet', 'orten'];
 define('PROC', getenv('XGO_PROC') ?: '/proc/XGORider');
 define('SIM', getenv('XGO_SIM') === '1');
 const EMOTION = '/opt/xgonav/tools/emotion.sh';         // schickt "ausdruck NAME" an den Augengenerator des Display-Daemons

@@ -142,6 +142,7 @@ class Nachzeichner:
         self._Tinv = (0.0, 0.0, 0.0)
         self.buch: list = []
         self._basis = None               # Karte vor dem ersten Eintrag
+        self.n_getauscht = 0             # Neuzeichnungen seit Beginn des Mitschnitts
         self._pfad = list(gm.path)
         self._spur = np.empty((256, 6))  # t, x, y, th, Gewicht, Bewegung (beide aufsummiert)
         self._th_ref = 0.0               # Kurs, dem th um höchstens DREH_TOT vorausläuft
@@ -197,6 +198,21 @@ class Nachzeichner:
         c, s = math.cos(k[2]), math.sin(k[2])
         p = np.asarray(pts, float)
         self.buch.append(("h", self.t, np.column_stack([k[0] + c * p[:, 0] - s * p[:, 1], k[1] + s * p[:, 0] + c * p[:, 1]])))
+
+    def zuruecknehmen(self) -> bool:
+        """Alles seit Beginn des Mitschnitts aus der Karte nehmen: Er stand woanders als gedacht (Modus orten).
+        Aufrufer hält das Lock der Karte."""
+        b, gm = self._basis, self.gm
+        if b is None or self.n_getauscht:
+            return False
+        gm.lo = b["lo"].copy()
+        if gm.conf is not None:
+            gm.rmin, gm.rmax, gm.conf = (b[k].copy() for k in ("rmin", "rmax", "conf"))
+        if gm.linien is not None:
+            gm.linien.laden(b["linien"])
+        self._basis = None
+        self.neu_beginnen()
+        return True
 
     def startpunkt(self, start: tuple) -> None:
         if not self._neu:
@@ -319,6 +335,7 @@ class Nachzeichner:
             gm.linien = z.linien
         gm.x, gm.y, gm.th = pose_compose(k, (gm.x, gm.y, gm.th))
         self.T, self._Tinv, self._verl = T, umkehr(T), v
+        self.n_getauscht += 1
         # Weg aus der korrigierten Bahn, danach der starre Rest
         s = self._spur[:self._ns]
         rest = s[s[:, 0] > v.t[-1]]

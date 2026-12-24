@@ -3806,6 +3806,51 @@ Sounds: <code>sound</code> true, <code>sound_dir</code> <code>/opt/xgonav/sounds
 <td>90° turned left / 1 m driven count this much of 90° turned right (<code>dreh_m</code> until 2026-12-24)</td>
 </tr>
 <tr>
+<td><code>ort_max</code></td>
+<td>200</td>
+<td>remembered places kept with the map (<code>&lt;grid.file&gt;.orte.npz</code>, ~0.15 MB each), oldest go first</td>
+</tr>
+<tr>
+<td><code>ort_treffer</code> / <code>ort_schwach</code></td>
+<td>25 / 14</td>
+<td>consistent 3D points: enough alone / only if a second image gives the same position</td>
+</tr>
+<tr>
+<td><code>ort_lage_deg</code></td>
+<td>1.5</td>
+<td>largest pitch/roll residual against the IMU</td>
+</tr>
+<tr>
+<td><code>ort_schritt_deg</code></td>
+<td>30</td>
+<td>mode <code>orten</code>: turn this far when nothing is recognised, one full turn at most</td>
+</tr>
+<tr>
+<td><code>ort_laufend</code></td>
+<td><code>true</code></td>
+<td>locked map (patrol): keep correcting the pose at the remembered places</td>
+</tr>
+<tr>
+<td><code>ort_takt_s</code></td>
+<td>4.0</td>
+<td>at most this often</td>
+</tr>
+<tr>
+<td><code>ort_nahe_m</code> / <code>ort_nahe_deg</code></td>
+<td>1.5 / 35</td>
+<td>running correction: only places this close to the pose</td>
+</tr>
+<tr>
+<td><code>ort_sprung_m</code> / <code>ort_sprung_deg</code></td>
+<td>1.0 / 20</td>
+<td>running correction: larger deviations are rejected</td>
+</tr>
+<tr>
+<td><code>ort_anteil</code></td>
+<td>0.5</td>
+<td>share of the deviation applied per image</td>
+</tr>
+<tr>
 <td><code>max_beob</code></td>
 <td>12000</td>
 <td>observations kept (~1 KB each); full: start over, the map stays</td>

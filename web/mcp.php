@@ -35,7 +35,7 @@ const AUGEN_NAMEN = '/tmp/lcd0.augen.namen';            // Ausdrücke, die der D
 const SPERRE = '/tmp/xgonav-mcp.lock';                  // eine Bewegung zur Zeit
 const PROTOKOLLE = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const STUFEN = ['schauen' => 0, 'drehen' => 1, 'fahren' => 2];
-const MODES = ['idle', 'manual', 'follow', 'explore', 'approach', 'home', 'patrol', 'pet'];
+const MODES = ['idle', 'manual', 'follow', 'explore', 'approach', 'home', 'patrol', 'pet', 'orten'];
 const MIN_AKKU = 20;                                    // darunter keine Bewegung
 const HEIGHT_MIN = 61;                                  // u8 wie api.php: Minimum + 10 mm (+ Ausrichten)
 const HEIGHT_MAX = 200;                                 // xgonav fährt 55..200
@@ -311,7 +311,7 @@ function kurzstatus(array $s): array
         'objekte' => $s['tracks'] ?? [],                           // nur in follow/approach/pet
         'ziel' => $s['target'] ?? null,
         'karte' => !is_array($g) ? null : [
-            'pose_x_y_grad' => $g['pose'] ?? null, 'pose_bekannt' => $g['pose_ok'] ?? null,
+            'pose_x_y_grad' => $g['pose'] ?? null, 'pose_bekannt' => $g['pose_ok'] ?? null, 'geortet' => $g['geortet'] ?? null,
             'start_x_y_grad' => $g['start'] ?? null, 'zum_start_m' => $g['zum_start_m'] ?? null,
             'frei_m2' => $g['frei_m2'] ?? null, 'belegt_m2' => $g['belegt_m2'] ?? null,
             'gesperrt' => $g['gesperrt'] ?? null, 'routenpunkte' => $g['route'] ?? null, 'sperrzonen' => $g['zonen'] ?? null,
@@ -449,7 +449,8 @@ function werkzeuge(): array
                     'bogen' => $ja('Abschnitte mit v ≠ 0 als Kreisbogen mit Krümmung w/v fahren (Standard false)'),
                     'bild' => $ja('Danach das Kamerabild mitliefern (Standard true)')], ['abschnitte']), false],
         'modus' => ['fahren', 'Verhalten von xgonav wählen: idle (steht), follow (einem Ziel folgen), approach (Ziel suchen und anfahren), '
-            . 'explore (Raum selbstständig erkunden und kartieren), home (zurück zum Start), patrol (Route abfahren, braucht bestaetigt), '
+            . 'explore (Raum selbstständig erkunden und kartieren), home (zurück zum Start), patrol (Route abfahren, braucht bestaetigt oder vorher orten), '
+            . 'orten (Position in der Karte aus gemerkten Bildern bestimmen, nachdem er versetzt wurde; dreht sich dazu höchstens einmal, endet in idle), '
             . 'pet (Haustier: reagiert auf Menschen und Geräusche). Autonome Modi fahren von selbst weiter, bis du „stopp“ rufst: '
             . 'zwischendurch „status“ und „bild“ ansehen.',
             schema(['name' => ['type' => 'string', 'enum' => MODES],

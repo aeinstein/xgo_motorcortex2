@@ -48,6 +48,7 @@ camera.FrameSource ─► egomotion.EgoMotion ─► tracker.Tracker ◄── d
 | `gridmap.py` | Room occupancy grid in world frame, start point, save/load; entering an observation (rays, free rays, hits) optionally in C++ (`native/gridfast.cpp`) |
 | `startbild.py` | start image check: anchor image at the start, measurement of the pose against it at the end of `home`, own thread |
 | `wiedersehen.py` | recognised places: measures the heading error of the room map from two images of the same place; computes in its own process, changes nothing (stage 1, off) |
+| `orten.py` | position in the room map from one image and the remembered places (mode `orten`, running correction on a locked map); computes in the process of `wiedersehen.py` |
 | `nachzeichnen.py` | stage 2 (off): distributes that error over the run and redraws the room map in the map thread |
 | `planner.py` | A* on the room map for `home`, own thread (`PlannerWorker`); A* and shortening optionally in C++ (`native/navfast.cpp`) |
 | `behaviors.py` | `idle`, `manual`, `follow`, `explore` (`MapExplore`, reactive `Explore` without room map), `approach`, `home`; `PathFollower`, `dreh_w`, `safety()` |

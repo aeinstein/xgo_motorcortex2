@@ -1072,6 +1072,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#position-from-remembered-places-xgonavortenpy-mode-orten" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Position from remembered places (xgonav/orten.py, mode orten)
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1548,6 +1559,17 @@
     <span class="md-ellipsis">
       
         Redraw (stage 2, xgonav/nachzeichnen.py, [wiedersehen] zeichnen)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#position-from-remembered-places-xgonavortenpy-mode-orten" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Position from remembered places (xgonav/orten.py, mode orten)
       
     </span>
   </a>
@@ -2054,7 +2076,7 @@ Status JSON <code>grid</code>: <code>pose [x m, y m, yaw °]</code>, <code>start
 </tr>
 <tr>
 <td>Place</td>
-<td>grey image with pose, pitch and roll where none is stored yet; after getting up only once he has levelled and stands still (or drives off); dropped on set-down, unknown or confirmed pose, new map, start image correction</td>
+<td>grey image with pose, pitch and roll where none is stored yet; after getting up only once he has levelled and stands still (or drives off); dropped on set-down, unknown or confirmed pose, new map, start image correction (kept for <code>orten</code> below, except on a new map)</td>
 </tr>
 <tr>
 <td>Measurement</td>
@@ -2131,6 +2153,66 @@ Status JSON <code>grid</code>: <code>pose [x m, y m, yaw °]</code>, <code>start
 <tr>
 <td>Cost on the Pi</td>
 <td>drawing ~0.34 ms per observation (measured 2026-12-22) + wall lines ~1 ms (from 2.8 ms, every 3rd), so ~1.5 s per 1000 observations, spread over the map thread; main loop at the swap ≤ 8 observations plus copying the grid (9–16 ms, in the log); measured in the first run: 0.5 s for 293, 2.5 s for 850 observations; ~1 KB memory per observation</td>
+</tr>
+</tbody>
+</table>
+<h4 id="position-from-remembered-places-xgonavortenpy-mode-orten">Position from remembered places (<code>xgonav/orten.py</code>, mode <code>orten</code>)<a class="headerlink" href="#position-from-remembered-places-xgonavortenpy-mode-orten" title="Permanent link">&para;</a></h4>
+<p>Since 2026-12-24, <strong>not run on the Rider</strong>; unit tests, simulator, offline on recorded drives.</p>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Purpose</td>
+<td>set down anywhere he has driven before: find the pose in the map. Locked map (patrol): keep the pose from drifting</td>
+</tr>
+<tr>
+<td>Archive</td>
+<td>the places of a drive are kept on set-down and when the map is locked: SIFT features and 3D points triangulated between places 0.1–1.2 m apart. Newer places replace older ones at the same spot. File <code>&lt;grid.file&gt;.orte.npz</code>, bound to <code>map_id</code>; maps from before have none</td>
+</tr>
+<tr>
+<td>Taking over</td>
+<td>the first 3 images of a drive are checked against the archive: surely recognised somewhere else (&gt; 0.6 m / 15°) = he was carried without being told, the drive is not taken over</td>
+</tr>
+<tr>
+<td>Measurement</td>
+<td>image against all places, best 4: free pose (<code>solvePnPRansac</code>), then planar with fixed camera height. Accepted with ≥ 25 consistent points and if pitch, roll and height of the free pose fit the IMU and the body height; 14–24 points only if a second image agrees (0.3 m, 6°)</td>
+</tr>
+<tr>
+<td>Mode <code>orten</code></td>
+<td>web <em>Position bestimmen</em>, MCP <code>modus</code>: stands, looks, turns <code>ort_schritt_deg</code> if nothing is recognised, one turn at most, ends in <code>idle</code>. The map is not written meanwhile. Found: pose jumps, map entries made at the wrong place since getting up are removed, start point = where he got up (locked map: unchanged). Not found: pose stays unknown. Cancelled: everything as before</td>
+</tr>
+<tr>
+<td>Afterwards</td>
+<td><code>/status</code> <code>grid.geortet</code>; patrol may start from there without standing on the start point (until set-down)</td>
+</tr>
+<tr>
+<td>Locked map</td>
+<td>every <code>ort_takt_s</code> an image against the places nearby, half of the deviation is applied. Not on the final straight of <code>home</code>, not on the test track</td>
+</tr>
+<tr>
+<td>Not done</td>
+<td>no running correction while the map is still being written (there the redraw works); no automatic search after getting up</td>
+</tr>
+<tr>
+<td>Limits</td>
+<td>only where he has looked in a similar direction before. <strong>Light matters</strong>: midday drive against evening drive ~5 % of single images instead of 45–60 %</td>
+</tr>
+<tr>
+<td>Offline 2026-12-24</td>
+<td>images of one drive located in another one without prior knowledge, same evening: 125 of 283 surely, median 13–15 cm (including the distortion between both maps), worst 41 cm. Patrol 20261224-180203 with the places of its first 90 s: heading error of the rest median 3.1° → 0.6°, last minute 3.5° → 0.2°, position 32 → 16 cm</td>
+</tr>
+<tr>
+<td>Simulator</td>
+<td>explore 60 s, set down, moved 2.1 m / 169°: found after 11 s (8 images), 0.23 m / 2.3° left</td>
+</tr>
+<tr>
+<td>Cost on the Pi</td>
+<td>main loop: a few comparisons, one grey image (~1 ms) per measurement. Own process (lowest priority): per image ~1–2 s estimated (0.13 s on the GPU host), not measured; after set-down once ~0.5 s per new place for features and 3D points</td>
 </tr>
 </tbody>
 </table>
@@ -2402,7 +2484,7 @@ room-map thread, per observation, before the observation is entered.</p>
 </tr>
 <tr>
 <td>Valid again</td>
-<td>web "Steht am Startpunkt" (pose jumps to the start point), "Pose stimmt" (shown pose kept), patrol start with confirmation, <code>/map/reset</code>. Only while balancing: standing up rolls ~24 cm</td>
+<td>web "Steht am Startpunkt" (pose jumps to the start point), "Pose stimmt" (shown pose kept), mode <code>orten</code> (works without <code>[reloc]</code>), patrol start with confirmation, <code>/map/reset</code>. Only while balancing: standing up rolls ~24 cm</td>
 </tr>
 <tr>
 <td>Not done</td>

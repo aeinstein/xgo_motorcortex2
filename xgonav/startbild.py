@@ -98,29 +98,37 @@ def _paare(da, db, ratio: float = 0.8):
             if m.distance < ratio * n.distance]
 
 
-def tiefe(ende: Ansicht, tiefen: list[Ansicht]) -> dict[int, np.ndarray]:
-    """3D-Punkte (Karten-KS) je Merkmal des Endbildes, trianguliert gegen jedes Tiefenbild; Median je Merkmal."""
-    K, R0, C0 = kamera(ende)
-    P0 = K @ np.hstack([R0, (-R0 @ C0)[:, None]])
-    pts: dict[int, list] = {}
-    for b in tiefen:
-        _, R1, C1 = kamera(b)
-        P1 = K @ np.hstack([R1, (-R1 @ C1)[:, None]])
-        m10 = _paare(b.desc, ende.desc)
-        if len(m10) < 20:
-            continue
-        p1 = np.float32([b.kp[m.queryIdx].pt for m in m10]).T
-        p0 = np.float32([ende.kp[m.trainIdx].pt for m in m10]).T
-        X = cv2.triangulatePoints(P1, P0, p1, p0)
+def triangulieren(b, a, uvb: np.ndarray, uva: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """3D-Punkte (Karten-KS, N x 3) aus Bildpunkten derselben Merkmale in den Ansichten b und a, dazu welche taugen
+    (Rückprojektion < 2 px, 0,2..8 m vor der Kamera, Parallaxe > 1°)."""
+    pq = []
+    for v, uv in ((b, uvb), (a, uva)):
+        K, R, C = kamera(v)
+        pq.append((K @ np.hstack([R, (-R @ C)[:, None]]), np.float32(uv).T, R, C))
+    X = cv2.triangulatePoints(pq[0][0], pq[1][0], pq[0][1], pq[1][1])
+    with np.errstate(divide="ignore", invalid="ignore"):
         X = (X[:3] / X[3]).T
-        ok = np.ones(len(X), bool)
-        for P, pp, R, C in ((P1, p1, R1, C1), (P0, p0, R0, C0)):
+        ok = np.isfinite(X).all(1)
+        X = np.where(ok[:, None], X, 0.0)
+        for P, pp, R, C in pq:
             xh = P @ np.hstack([X, np.ones((len(X), 1))]).T
             z = (R @ (X - C).T)[2]
             ok &= (np.linalg.norm(xh[:2] / xh[2] - pp, axis=0) < 2.0) & (z > 0.2) & (z < 8.0)
-        v1, v0 = X - C1, X - C0
+        v1, v0 = X - pq[0][3], X - pq[1][3]
         cosw = np.sum(v1 * v0, 1) / (np.linalg.norm(v1, axis=1) * np.linalg.norm(v0, axis=1))
         ok &= np.degrees(np.arccos(np.clip(cosw, -1, 1))) > 1.0          # zu wenig Parallaxe: Tiefe unsicher
+    return X, ok
+
+
+def tiefe(ende: Ansicht, tiefen: list[Ansicht]) -> dict[int, np.ndarray]:
+    """3D-Punkte (Karten-KS) je Merkmal des Endbildes, trianguliert gegen jedes Tiefenbild; Median je Merkmal."""
+    pts: dict[int, list] = {}
+    for b in tiefen:
+        m10 = _paare(b.desc, ende.desc)
+        if len(m10) < 20:
+            continue
+        X, ok = triangulieren(b, ende, np.float32([b.kp[m.queryIdx].pt for m in m10]),
+                              np.float32([ende.kp[m.trainIdx].pt for m in m10]))
         for i in np.flatnonzero(ok):
             pts.setdefault(m10[i].trainIdx, []).append(X[i])
     return {k: np.median(np.array(v), 0) for k, v in pts.items()}

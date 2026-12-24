@@ -168,6 +168,55 @@ class Anlernen(Behavior):
         return Command(0.0, 0.0, None, "Anlernen")
 
 
+class Orten(Behavior):
+    """Position in der Raumkarte bestimmen (orten.py), nachdem er irgendwo abgesetzt wurde: stehen, schauen, wenn nichts
+    sicher erkannt ist ort_schritt_deg weiterdrehen, höchstens eine Umdrehung. Er fährt nicht. Die Rechnung und das
+    Setzen der Pose macht die App (_orten_tick): want_bild -> ergebnis(True/False)."""
+    name = "orten"
+    RUHE_S = 0.6                      # so lange still vor dem Bild
+    ANTWORT_S = 40.0
+
+    def __init__(self, cfg, rcfg, hcfg: HomeCfg | None = None, schritt_deg: float = 30.0):
+        super().__init__(cfg, rcfg)
+        self.h = hcfg or HomeCfg()
+        self.schritt = math.radians(schritt_deg)
+        self.n_max = max(1, int(round(360.0 / schritt_deg)))
+        self.phase, self.t0, self.n = "ruhe", None, 0
+        self.want_bild = False
+        self.ende: str | None = None  # "gefunden" | "nicht gefunden"
+        self.ziel = 0.0
+
+    def ergebnis(self, gefunden: bool) -> None:
+        self.want_bild = False
+        self.n += 1
+        if gefunden or self.n >= self.n_max:
+            self.ende = "gefunden" if gefunden else "nicht gefunden"
+        elif self.phase == "schaut":
+            self.phase, self.t0 = "dreht", None
+
+    def step(self, w: World) -> Command:
+        hmm = self.cfg.height_cruise_mm
+        if self.ende is not None:
+            return Command(0.0, 0.0, hmm, "Position %s" % self.ende)
+        txt = "Position bestimmen: Bild %d/%d" % (min(self.n + 1, self.n_max), self.n_max)
+        if self.t0 is None:
+            self.t0 = w.t
+            if self.phase == "dreht":
+                self.ziel = w.yaw + self.schritt
+        if self.phase == "dreht":
+            v = dreh_auf_kurs(self.ziel - w.yaw, 4.0, w.t - self.t0, 6.0, self.h.kp_turn, self.h.turn_w_max,
+                              self.rcfg)
+            if v is not None:
+                return Command(0.0, v, hmm, txt + ", drehe weiter",
+                               kurs=(self.ziel - w.yaw, self.rcfg.w_of(self.h.turn_w_max)))
+            self.phase, self.t0 = "ruhe", w.t
+        if self.phase == "ruhe" and w.t - self.t0 >= self.RUHE_S:
+            self.phase, self.t0, self.want_bild = "schaut", w.t, True
+        if self.phase == "schaut" and w.t - self.t0 > self.ANTWORT_S:
+            self.ergebnis(False)
+        return Command(0.0, 0.0, hmm, txt)
+
+
 class Manual(Behavior):
     """Handsteuerung aus der Weboberfläche. Der Browser schickt Sollwerte, solange eine
     Fahrtaste gedrückt ist; bleiben sie länger als HOLD_S aus (Verbindung weg, Taste los),
@@ -2103,7 +2152,7 @@ class Patrol(Behavior):
 
 def make_behavior(name: str, cfg: BehaviorCfg, rcfg: RobotCfg, target: str | None = None,
                   hcfg: HomeCfg | None = None, ecfg: ExploreCfg | None = None, has_map: bool = True,
-                  pcfg: PatrolCfg | None = None, petcfg=None, sbcfg=None) -> Behavior:
+                  pcfg: PatrolCfg | None = None, petcfg=None, sbcfg=None, ort_schritt_deg: float = 30.0) -> Behavior:
     """has_map: Raumkarte vorhanden; sonst erkundet explore nur reaktiv."""
     def pet():
         from .pet import Pet          # pet.py importiert dieses Modul
@@ -2112,6 +2161,7 @@ def make_behavior(name: str, cfg: BehaviorCfg, rcfg: RobotCfg, target: str | Non
             "pet": pet,
             "manual": lambda: Manual(cfg, rcfg),
             "anlernen": lambda: Anlernen(cfg, rcfg),
+            "orten": lambda: Orten(cfg, rcfg, hcfg, ort_schritt_deg),
             "follow": lambda: Follow(cfg, rcfg, target, hcfg=hcfg, seek=has_map),
             "explore": lambda: MapExplore(cfg, rcfg, hcfg, ecfg) if has_map else Explore(cfg, rcfg),
             "approach": lambda: Approach(cfg, rcfg, target),

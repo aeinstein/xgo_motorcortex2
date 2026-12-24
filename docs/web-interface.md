@@ -86,7 +86,7 @@ Environment (unset on the Rider; set by the php-fpm pool of the virtual Rider, `
 | `GET ?a=detector` | xgonav `/detector` | JSON `on`, `geladen`, `backend`, `classes`, `modes`, `default` |
 | `GET ?a=floornet` | xgonav `/floornet` | JSON `modelle` (`name`, `kb`, `zeit`), `aktiv` (symlink target), `geladen`, `ist_link`, `ordner`, `blind`, `modes` |
 | `POST ?a=floornet&name=x.bin` | xgonav `/floornet` (timeout 20 s) | name `[A-Za-z0-9_.+-]{1,80}\.bin` |
-| `POST ?a=mode&name=..&target=..` | xgonav `/mode` | name ∈ idle, manual, follow, explore, approach, home, patrol, pet; target `[a-z ]{1,30}` |
+| `POST ?a=mode&name=..&target=..` | xgonav `/mode` | name ∈ idle, manual, follow, explore, approach, home, patrol, pet, orten; target `[a-z ]{1,30}` |
 | `POST ?a=stop` | xgonav `/stop` | |
 | `POST ?a=pipeline&on=0\|1` | xgonav `/pipeline` | |
 | `POST ?a=ruhe&on=0\|1` | xgonav `/ruhe` + emotion `sleep` (on only) + `sudo -n /usr/local/sbin/xgo-ruhe on\|off` | always 200; JSON `ok`, `ruhe`, `xgonav`, `system`, `fehler` (both parts are tried even if one fails) |
@@ -299,6 +299,7 @@ Automatically (since 2026-12-05, `[ruhe] auto_s`, default 300 s): lying for 5 mi
 | Sperrzone | click at least 3 corners, added to the existing zones (`zones=x,y;x,y;x,y\|...`) |
 | Zonen löschen | `nozones=1` |
 | Karte sperren | `POST api.php?a=map_lock&on=0\|1` |
-| Streife | mode `patrol` after a confirmation dialog (`bestaetigt=1`) |
+| Streife | mode `patrol` after a confirmation dialog (`bestaetigt=1`: pose jumps to the start point); after *Position bestimmen* without it, from where he stands |
+| Position bestimmen | mode `orten`: find the pose after he was moved ([mapping.md](mapping.md)) |
 
 Coordinates are metres in the map frame (top = +x, left = +y). `GET api.php?a=route` returns points, loop, zones, `map_id`.

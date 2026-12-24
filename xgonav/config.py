@@ -735,6 +735,21 @@ class WiedersehenCfg:
     drift_deg: float = 1.0             # so weit läuft der Kurs je Wurzel aus 90° Rechtsdrehung weg (1 sigma)
     links_anteil: float = 0.1          # 90° links zählen so viel wie 90° rechts
     weg_anteil: float = 0.01           # 1 m Weg zählt so viel wie 90° rechts
+    # Position aus gemerkten Stellen (orten.py): Modus orten (irgendwo in der Karte abgesetzt) und Drift bei gesperrter Karte.
+    # Die Stellen bleiben beim Absetzen und Sperren erhalten und liegen neben der Karte (<grid.file>.orte.npz, ~0,15 MB je
+    # Stelle). Schwellen aus sieben Fahrten vom 2026-12-24: ab 25 stimmigen Punkten keine von 227 Lagen über 0,6 m daneben
+    ort_max: int = 200                 # Stellen im Archiv
+    ort_treffer: int = 25              # so viele stimmige Punkte genügen für sich allein
+    ort_schwach: int = 14              # ab hier nur, wenn ein zweites Bild dieselbe Lage ergibt
+    ort_lage_deg: float = 1.5          # höchster Nick-/Roll-Rest gegen die IMU
+    ort_schritt_deg: float = 30.0      # Modus orten: nichts erkannt, so weit weiterdrehen, höchstens eine Umdrehung
+    ort_laufend: bool = True           # bei gesperrter Karte (Streife) die Pose an den Stellen nachführen
+    ort_takt_s: float = 4.0            # höchstens so oft (je Bild ~1 s Rechenzeit am CM4, geschätzt)
+    ort_nahe_m: float = 1.5            # laufend nur Stellen so nah an der Pose und so gleich schauend
+    ort_nahe_deg: float = 35.0
+    ort_sprung_m: float = 1.0          # laufend: weiter weg gilt als Fehlmessung
+    ort_sprung_deg: float = 20.0
+    ort_anteil: float = 0.5            # so viel der gemessenen Abweichung je Bild übernehmen (Bilder streuen um ~13 cm)
     max_beob: int = 12000              # Mitschnitt, ~1 KB je Beobachtung; voll: von vorn, die Karte bleibt (~15 min Fahrt)
 
 

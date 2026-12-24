@@ -39,6 +39,7 @@ import cv2
 import numpy as np
 
 from .mathe import wrap
+from .orten import Archiv, Lage
 
 log = logging.getLogger(__name__)
 
@@ -61,6 +62,8 @@ class Blick:
     cy: float
     tilt_deg: float
     rand_px: int = 0                 # rechter Bildrand, der nicht zählt ([freespace] rand_rechts_px)
+    cam_h: float = 0.12              # Kamera über dem Boden und vor der Radachse (m), nur für orten.py
+    cam_fwd: float = 0.0
 
 
 @dataclass
@@ -170,12 +173,31 @@ class Rechner:
     def __init__(self, cfg):
         self.cfg = cfg
         self._st: dict[int, list] = {}       # Nummer -> [Blick, Graubild | None, Punkte, Deskriptoren]
+        self.archiv = Archiv(cfg)            # Stellen früherer Fahrten auf dieser Karte (orten.py)
 
     def merken(self, nr: int, gray: np.ndarray, b: Blick) -> None:
         self._st[nr] = [b, gray, None, None]
 
     def leer(self) -> None:
         self._st.clear()
+
+    def karte(self, map_id: str, datei: str) -> Lage:
+        self.archiv.karte(map_id, datei)
+        return Lage("archiv", True, archiv=len(self.archiv.orte))
+
+    def uebernehmen(self, posen: dict) -> Lage:
+        """Die Fahrt ist zu Ende oder die Karte gesperrt: Stellen ins Archiv, mit ihrer letzten Pose."""
+        self.posen(posen)
+        neu = [tuple(self._st[nr]) for nr in sorted(posen) if nr in self._st]
+        self._st.clear()
+        grund = self.archiv.uebernehmen(neu)
+        return Lage("archiv", not grund, grund=grund, treffer=len(neu), archiv=len(self.archiv.orte))
+
+    def orten(self, gray: np.ndarray, b: Blick, nahe) -> Lage:
+        return self.archiv.orten(gray, b, nahe)
+
+    def arbeit(self) -> bool:
+        return self.archiv.arbeit()
 
     def posen(self, neu: dict) -> None:
         """Die Karte wurde neu gezeichnet: neue Pose je Stelle (nur Vorgabe der Suche)."""
@@ -215,6 +237,9 @@ class Rechner:
         return m
 
 
+ANTWORT = ("vergleich", "karte", "uebernehmen", "orten")      # diese Aufträge liefern eine Messung oder Lage
+
+
 # ---------------------------------------------------------------- Anbindung an xgonav
 class Prozess:
     """Rechner im eigenen Prozess. Ein Faden reicht Aufträge durch, die Bildschleife wartet nie. Der Prozess startet
@@ -225,6 +250,7 @@ class Prozess:
         self.fehler: str | None = None
         self._q: queue.Queue = queue.Queue(maxsize=4)
         self._out: queue.Queue = queue.Queue()
+        self._orte: queue.Queue = queue.Queue()
         self._p: subprocess.Popen | None = None
         self._th: threading.Thread | None = None
         self._zu = False
@@ -247,6 +273,12 @@ class Prozess:
         except queue.Empty:
             return None
 
+    def poll_ort(self) -> Lage | None:
+        try:
+            return self._orte.get_nowait()
+        except queue.Empty:
+            return None
+
     def _run(self) -> None:
         try:
             wurzel = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -261,8 +293,9 @@ class Prozess:
                 if job is None:
                     break
                 _senden(p.stdin, job)
-                if job[0] == "vergleich":
-                    self._out.put(pickle.load(p.stdout))
+                if job[0] in ANTWORT:
+                    e = pickle.load(p.stdout)
+                    (self._out if isinstance(e, Messung) else self._orte).put(e)
         except (OSError, EOFError, ValueError, pickle.PickleError) as e:
             if not self._zu:
                 self.fehler = "Rechenprozess beendet (%s)" % (e or type(e).__name__)
@@ -296,16 +329,19 @@ class Direkt:
     fehler = None
 
     def __init__(self, cfg):
-        self.r, self._out = Rechner(cfg), []
+        self.r, self._out, self._orte = Rechner(cfg), [], []
 
     def auftrag(self, art: str, *args) -> bool:
         e = getattr(self.r, art)(*args)
         if e is not None:
-            self._out.append(e)
+            (self._out if isinstance(e, Messung) else self._orte).append(e)
         return True
 
     def poll(self) -> Messung | None:
         return self._out.pop(0) if self._out else None
+
+    def poll_ort(self) -> Lage | None:
+        return self._orte.pop(0) if self._orte else None
 
     def close(self) -> None:
         pass
@@ -339,12 +375,59 @@ class Wiedersehen:
         self._gen = 0
         self._gen_offen = 0
         self._voll = False
+        self.archiv_n = 0                    # Stellen im Archiv (orten.py), laut letzter Antwort
+        self.ort_offen = False               # Lagebestimmung läuft
+        self._archiv_karte: str | None = None
+        self._nachholen: list = []           # Aufträge, für die in der Warteschlange kein Platz war
 
-    def leer(self, grund: str) -> None:
-        """Alle Stellen vergessen: Ihre Posen passen nicht mehr zu den künftigen."""
+    # ---- Archiv (orten.py) -------------------------------------------------------------------------------------
+    def _sicher(self, *job) -> None:
+        """Auftrag, der nicht verloren gehen darf: sonst beim nächsten antwort()."""
+        if self._nachholen or not self.rechner.auftrag(*job):
+            self._nachholen.append(job)
+
+    def karte_setzen(self, map_id: str, datei: str) -> None:
+        """Je Regelschritt (ein Vergleich): Das Archiv gehört zu genau dieser Karte."""
+        if map_id != self._archiv_karte:
+            if self._karte is not None and self._karte != map_id:
+                self.leer("andere Karte", behalten=False)
+                self._karte = map_id
+            self._archiv_karte, self.archiv_n = map_id, 0
+            self._sicher("karte", map_id, datei)
+
+    def orten(self, gray, blick, nahe) -> bool:
+        if self.ort_offen or self._nachholen or not self.rechner.auftrag("orten", gray, blick, nahe):
+            return False
+        self.ort_offen = True
+        return True
+
+    def antwort(self) -> Lage | None:
+        """Je Regelschritt: Nachgeholtes abschicken; fertige Lagebestimmung oder None."""
+        while self._nachholen and self.rechner.auftrag(*self._nachholen[0]):
+            self._nachholen.pop(0)
+        l = self.rechner.poll_ort()
+        if l is None:
+            return None
+        self.archiv_n = l.archiv
+        if l.art == "ort":
+            self.ort_offen = False
+            return l
+        if not l.ok:
+            log.warning("Orte: %d Stellen nicht ins Archiv übernommen: %s", l.treffer, l.grund)
+        else:
+            log.info("Orte: %d Stellen im Archiv%s", l.archiv, ", %d neu" % l.treffer if l.treffer else "")
+        return None
+
+    def leer(self, grund: str, behalten: bool = True) -> None:
+        """Die Stellen dieser Fahrt sind vorbei: Ihre Posen passen nicht mehr zu den künftigen. behalten: In der Karte
+        stimmen sie noch, ab ins Archiv."""
         if self.stellen:
-            log.info("Wiedersehen: %d Stellen verworfen (%s)", len(self.stellen), grund)
-            self._leeren_offen = not self.rechner.auftrag("leer")
+            behalten = behalten and self._archiv_karte is not None
+            log.info("Wiedersehen: %d Stellen %s (%s)", len(self.stellen), "ins Archiv" if behalten else "verworfen", grund)
+            if behalten:
+                self._sicher("uebernehmen", {s.nr: s.pose for s in self.stellen})
+            else:
+                self._leeren_offen = not self.rechner.auftrag("leer")
         self.stellen, self._verglichen, self._voll = [], None, False
         if self.bei_leer is not None:
             self.bei_leer()
@@ -397,7 +480,7 @@ class Wiedersehen:
             grund, self._vergessen = self._vergessen, None
             self.leer(grund)
         if self._karte != karte:
-            self.leer("andere Karte")
+            self.leer("andere Karte", behalten=False)
             self._karte = karte
         # Sprung = mehr, als er in der Zeit seit dem letzten Schritt gefahren sein kann (Schritte können aussetzen:
         # Fahrt 20261222-152221, 2,4 s Lücke mit 133° Drehung)
@@ -455,7 +538,7 @@ class Wiedersehen:
 
     def info(self) -> dict:
         m = self.letzte_ok
-        return {"stellen": len(self.stellen), "voll": self._voll, "vergleiche": self.n, "gut": self.n_ok,
+        return {"stellen": len(self.stellen), "archiv": self.archiv_n, "voll": self._voll, "vergleiche": self.n, "gut": self.n_ok,
                 "fehler": self.rechner.fehler, "grund": None if self.letzte is None else self.letzte.grund,
                 "ms": None if self.letzte is None else round(self.letzte.ms),
                 "letztes": None if m is None else {
@@ -485,19 +568,42 @@ def main() -> int:
         except OSError:
             pass
     r = Rechner(cfg)
+    q: queue.Queue = queue.Queue()
+
+    def lesen() -> None:
+        while True:
+            try:
+                q.put(pickle.load(ein))
+            except (EOFError, OSError):
+                q.put(None)
+                return
+    threading.Thread(target=lesen, daemon=True).start()
+    fehler = (cv2.error, np.linalg.LinAlgError, ValueError, IndexError)     # ein schlechtes Bild beendet nichts
+    zu_tun = True
     while True:
         try:
-            art, *args = pickle.load(ein)
-        except EOFError:
-            return 0
-        if art == "vergleich":
+            job = q.get(block=not zu_tun)
+        except queue.Empty:                          # nichts gefragt: Vorarbeit am Archiv, ein Stück (< 1 s) nach dem anderen
             try:
-                m = r.vergleich(*args)
-            except (cv2.error, np.linalg.LinAlgError, ValueError) as e:     # ein schlechtes Bild beendet nichts
-                m = Messung(False, "Fehler: %s" % e, args[2].t)
-            _senden(aus, m)
-        else:
-            getattr(r, art)(*args)
+                zu_tun = r.arbeit()
+            except fehler as e:
+                print("Orte: Vorarbeit abgebrochen: %s" % e, file=sys.stderr, flush=True)
+                zu_tun = False
+            continue
+        if job is None:
+            return 0
+        art, *args = job
+        zu_tun = zu_tun or art in ("karte", "uebernehmen")
+        try:
+            e = getattr(r, art)(*args)
+        except fehler as x:
+            if art not in ANTWORT:
+                raise
+            e = Messung(False, "Fehler: %s" % x, args[2].t) if art == "vergleich" else \
+                Lage("ort" if art == "orten" else "archiv", grund="Fehler: %s" % x, archiv=len(r.archiv.orte),
+                     t=args[1].t if art == "orten" else 0.0, alt=tuple(args[1].pose) if art == "orten" else None)
+        if art in ANTWORT:
+            _senden(aus, e)
 
 
 if __name__ == "__main__":

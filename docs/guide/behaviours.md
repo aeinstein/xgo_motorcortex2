@@ -13,6 +13,7 @@ A mode is picked in the web UI (mode bar) or with `--mode` on the command line. 
 | Explore / Erkunden | `explore` | maps the room: full turn, then drives to the borders between known floor and unknown (frontiers), returns to the start | three runs 2026-11-06, map not usable yet; **no fall protection** |
 | Home / Zum Start | `home` | plans a path over the room map back to the start point; at the end measures the pose against the start image | yes (2026-11-19: end ~1 cm from start) |
 | Patrol / Streife | `patrol` | drives the route drawn on the room map, lap after lap; back to start at 30 % battery | **no** |
+| Find position / Position bestimmen | `orten` | set down somewhere on the map: looks around (turns once at most) until it recognises a place | **no** |
 | Pet / Haustier | `pet` | reacts to people, cats and dogs with eyes, sounds and gestures; can search, roam and listen | **no**, simulator and unit tests only |
 
 Details: [Odometry and maps](../mapping.md) (explore, home, patrol), [Display and emotions](../display-emotions.md) (pet), [Limitations](../limitations.md).

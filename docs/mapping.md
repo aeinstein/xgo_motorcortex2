@@ -129,7 +129,7 @@ Stage 1: measures and reports only; map, pose and driving are untouched. Off by 
 | Item | Value |
 |---|---|
 | Purpose | the heading drifts while driving (~3.5° after 80 s in run 20261222-152221); seeing the same place again shows how much |
-| Place | grey image with pose, pitch and roll where none is stored yet; after getting up only once he has levelled and stands still (or drives off); dropped on set-down, unknown or confirmed pose, new map, start image correction |
+| Place | grey image with pose, pitch and roll where none is stored yet; after getting up only once he has levelled and stands still (or drives off); dropped on set-down, unknown or confirmed pose, new map, start image correction (kept for `orten` below, except on a new map) |
 | Measurement | SIFT on both images, rays levelled with IMU pitch/roll, planar motion: heading difference, direction of travel and a small pitch/roll residual (0.4°), robust Gauss-Newton. Error = heading difference of the map − of the images, + = map turned too far left |
 | Output | log line `Wiedersehen: …` per comparison, `/status` `wiedersehen` (`stellen`, `vergleiche`, `gut`, `letztes`) |
 | Limits | needs a similar viewing direction (≤ 20°): on the way back it recognises nothing until it looks the old way again. In run 152221 the first comparison came after 92 s |
@@ -153,6 +153,25 @@ Off by default, on on the Rider since 2026-12-24. First run 20261224-122401 (exp
 | Offline | `tools/wiedersehen_replay.py DIR --config rider.toml --netz floornet.bin --karte OUT.png` (left as driven, right redrawn). Run 152221: −3.6°, next comparison +0.2°; 153453: −2.7°; turn test 160705: +1.6° after turning left, −1.4° after turning back |
 | Simulator | `explore 65`, IMU heading 1 % too large: error at the end 6.3° → 2.7°, position 0.47 → 0.20 m (one run each) |
 | Cost on the Pi | drawing ~0.34 ms per observation (measured 2026-12-22) + wall lines ~1 ms (from 2.8 ms, every 3rd), so ~1.5 s per 1000 observations, spread over the map thread; main loop at the swap ≤ 8 observations plus copying the grid (9–16 ms, in the log); measured in the first run: 0.5 s for 293, 2.5 s for 850 observations; ~1 KB memory per observation |
+
+#### Position from remembered places (`xgonav/orten.py`, mode `orten`)
+
+Since 2026-12-24, **not run on the Rider**; unit tests, simulator, offline on recorded drives.
+
+| Item | Value |
+|---|---|
+| Purpose | set down anywhere he has driven before: find the pose in the map. Locked map (patrol): keep the pose from drifting |
+| Archive | the places of a drive are kept on set-down and when the map is locked: SIFT features and 3D points triangulated between places 0.1–1.2 m apart. Newer places replace older ones at the same spot. File `<grid.file>.orte.npz`, bound to `map_id`; maps from before have none |
+| Taking over | the first 3 images of a drive are checked against the archive: surely recognised somewhere else (> 0.6 m / 15°) = he was carried without being told, the drive is not taken over |
+| Measurement | image against all places, best 4: free pose (`solvePnPRansac`), then planar with fixed camera height. Accepted with ≥ 25 consistent points and if pitch, roll and height of the free pose fit the IMU and the body height; 14–24 points only if a second image agrees (0.3 m, 6°) |
+| Mode `orten` | web *Position bestimmen*, MCP `modus`: stands, looks, turns `ort_schritt_deg` if nothing is recognised, one turn at most, ends in `idle`. The map is not written meanwhile. Found: pose jumps, map entries made at the wrong place since getting up are removed, start point = where he got up (locked map: unchanged). Not found: pose stays unknown. Cancelled: everything as before |
+| Afterwards | `/status` `grid.geortet`; patrol may start from there without standing on the start point (until set-down) |
+| Locked map | every `ort_takt_s` an image against the places nearby, half of the deviation is applied. Not on the final straight of `home`, not on the test track |
+| Not done | no running correction while the map is still being written (there the redraw works); no automatic search after getting up |
+| Limits | only where he has looked in a similar direction before. **Light matters**: midday drive against evening drive ~5 % of single images instead of 45–60 % |
+| Offline 2026-12-24 | images of one drive located in another one without prior knowledge, same evening: 125 of 283 surely, median 13–15 cm (including the distortion between both maps), worst 41 cm. Patrol 20261224-180203 with the places of its first 90 s: heading error of the rest median 3.1° → 0.6°, last minute 3.5° → 0.2°, position 32 → 16 cm |
+| Simulator | explore 60 s, set down, moved 2.1 m / 169°: found after 11 s (8 images), 0.23 m / 2.3° left |
+| Cost on the Pi | main loop: a few comparisons, one grey image (~1 ms) per measurement. Own process (lowest priority): per image ~1–2 s estimated (0.13 s on the GPU host), not measured; after set-down once ~0.5 s per new place for features and 3D points |
 
 ### Route and patrol (`xgonav/route.py`, mode `patrol`)
 
@@ -252,7 +271,7 @@ Built 2026-11-11, simulator and unit tests only; not installed on the Rider.
 |---|---|
 | Pose becomes unknown | xgonav start with a loaded map; balancing -> not balancing (set down, fall, rest mode); balancing > `blind_s` (2 s) without fresh wheel data; web "Pose verwerfen". Never on an empty map |
 | While unknown | nothing is entered into the map, driven path not recorded, driven ground not cleared; pose keeps integrating (display, hollow triangle). `home`, `patrol`, `explore` refuse to start and end if running. `manual`, `follow`, `approach`, `pet`, `idle` stay allowed |
-| Valid again | web "Steht am Startpunkt" (pose jumps to the start point), "Pose stimmt" (shown pose kept), patrol start with confirmation, `/map/reset`. Only while balancing: standing up rolls ~24 cm |
+| Valid again | web "Steht am Startpunkt" (pose jumps to the start point), "Pose stimmt" (shown pose kept), mode `orten` (works without `[reloc]`), patrol start with confirmation, `/map/reset`. Only while balancing: standing up rolls ~24 cm |
 | Not done | keep-out zones are checked at the wrong place while the pose is unknown (web shows a note); buttons are not greyed out, xgonav answers 409 |
 | Cost on the Pi | two comparisons per control step |
 

@@ -1842,6 +1842,10 @@
 <td>since 2026-11-19 one heading for behaviors and both maps (behaviors used wheel heading before). Not driven. Replayed offline on 66 raw runs 2026-11-10..19 (<code>tools/odom_replay.py</code>): wheels minus IMU per 1 s p95 ~2°, p99 ~3.5°; ~2 contradictions per run (mostly 4–6° at 0.6 m/s, slip rule then moves the pose by a few mm); 2 camera verdicts, one clearly right (IMU −143° while tipping over, wheels +12°, image +3°), one unclear (wheels spun 200°, IMU 140°, image without ego-motion). The slip rule (smaller wheel) is not checked against ground truth; calibration suggestion display only</td>
 </tr>
 <tr>
+<td>Position from remembered places (<code>orten.py</code>, mode <code>orten</code>)</td>
+<td>since 2026-12-24, unit tests, simulator and recorded drives only, <strong>not run on the Rider</strong>. Needs similar light and a viewing direction he has had there before; maps made before have no remembered places</td>
+</tr>
+<tr>
 <td><code>patrol</code></td>
 <td>since 2026-11-06, first driven 2026-12-24 (6-point loop, stop at every point); a chair leg beside the path made him skip a point. Driving through the points (<code>pause_s = 0</code>) <strong>not driven yet</strong>. The map is locked: the heading drifts and is only measured, not corrected. No alarm yet</td>
 </tr>

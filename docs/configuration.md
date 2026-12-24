@@ -436,6 +436,15 @@ Stage 1 measures the heading error of the room map and changes nothing (on on th
 | `zeichnen_ab_deg` | 0.7 | redraw only if the heading changes by this much somewhere |
 | `drift_deg` | 1.0 | heading drift (1 sigma) per square root of 90° turned right |
 | `links_anteil` / `weg_anteil` | 0.1 / 0.01 | 90° turned left / 1 m driven count this much of 90° turned right (`dreh_m` until 2026-12-24) |
+| `ort_max` | 200 | remembered places kept with the map (`<grid.file>.orte.npz`, ~0.15 MB each), oldest go first |
+| `ort_treffer` / `ort_schwach` | 25 / 14 | consistent 3D points: enough alone / only if a second image gives the same position |
+| `ort_lage_deg` | 1.5 | largest pitch/roll residual against the IMU |
+| `ort_schritt_deg` | 30 | mode `orten`: turn this far when nothing is recognised, one full turn at most |
+| `ort_laufend` | `true` | locked map (patrol): keep correcting the pose at the remembered places |
+| `ort_takt_s` | 4.0 | at most this often |
+| `ort_nahe_m` / `ort_nahe_deg` | 1.5 / 35 | running correction: only places this close to the pose |
+| `ort_sprung_m` / `ort_sprung_deg` | 1.0 / 20 | running correction: larger deviations are rejected |
+| `ort_anteil` | 0.5 | share of the deviation applied per image |
 | `max_beob` | 12000 | observations kept (~1 KB each); full: start over, the map stays |
 
 ### `[home]` (return to start)

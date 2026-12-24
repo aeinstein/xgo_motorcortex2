@@ -103,6 +103,9 @@ class Falsch:
     def poll(self):
         return self.out.pop(0) if self.out else None
 
+    def poll_ort(self):
+        return None
+
 
 def _auswahl(**kw):
     f = Falsch()
