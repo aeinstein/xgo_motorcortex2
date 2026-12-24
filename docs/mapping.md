@@ -156,7 +156,7 @@ Off by default, on on the Rider since 2026-12-24. First run 20261224-122401 (exp
 
 #### Position from remembered places (`xgonav/orten.py`, mode `orten`)
 
-Since 2026-12-24. On the Rider: running correction after `explore` 21 → 10 cm; first `orten` (kitchen) found nothing because the places there had 0–22 3D points. Outline search since then, not run on the Rider.
+Since 2026-12-24. On the Rider: running correction after `explore` 21 → 10 cm; first `orten` (kitchen) found nothing because the places there had 0–22 3D points. With the outline search the same place was found (20:11, 445 supporting pairs, outline on the map's corner, 68 s). Faster since then (preselection of places, USAC instead of RANSAC, turning while computing), not run on the Rider.
 
 | Item | Value |
 |---|---|
@@ -166,14 +166,14 @@ Since 2026-12-24. On the Rider: running correction after `explore` 21 → 10 cm;
 | Measurement | image against all places, best 4: free pose (`solvePnPRansac`), then planar with fixed camera height. Accepted with ≥ 25 consistent points and if pitch, roll and height of the free pose fit the IMU and the body height; 14–24 points only if a second image agrees (0.3 m, 6°) |
 | Outline | nothing sure after the turn: floor boundary of the whole turn searched in the whole map (`reloc.suche_global`). The shape alone often fits two places; accepted is the one supported by the images (≥ 60 pairs on places within 1.5 m, same relative heading ±15° and same side ±45°, needs no 3D points), another place at most 30 % of that, at most 0.2 m of play along the walls |
 | Outline offline 2026-12-24 | 20 s windows of one drive in the map of another: 249 accepted, none > 0.6 m off, median 18 cm; 44 of 168 windows where no single image was enough. Thresholds were chosen on the same drives. Shape alone: up to 4 of 21 wrong. Kitchen turn at 19:18 (not found on the Rider before this was added): found |
-| Mode `orten` | web *Position bestimmen*, MCP `modus`: stands, looks, turns `ort_schritt_deg` if nothing is recognised, one turn at most, ends in `idle`. The map is not written meanwhile. Found: pose jumps, map entries made at the wrong place since getting up are removed, start point = where he got up (locked map: unchanged). Not found: pose stays unknown. Cancelled: everything as before |
+| Mode `orten` | web *Position bestimmen*, MCP `modus`: stands, looks, turns on by `ort_schritt_deg` while the image is computed, one turn at most, ends in `idle`. The map is not written meanwhile. Found: pose jumps, map entries made at the wrong place since getting up are removed, start point = where he got up (locked map: unchanged). Not found: pose stays unknown. Cancelled: everything as before |
 | Afterwards | `/status` `grid.geortet`; patrol may start from there without standing on the start point (until set-down) |
 | Locked map | every `ort_takt_s` an image against the places nearby, half of the deviation is applied. Not on the final straight of `home`, not on the test track |
 | Not done | no running correction while the map is still being written (there the redraw works); no automatic search after getting up |
 | Limits | only where he has looked in a similar direction before. **Light matters**: midday drive against evening drive ~5 % of single images instead of 45–60 % |
 | Offline 2026-12-24 | images of one drive located in another one without prior knowledge, same evening: 125 of 283 surely, median 13–15 cm (including the distortion between both maps), worst 41 cm. Patrol 20261224-180203 with the places of its first 90 s: heading error of the rest median 3.1° → 0.6°, last minute 3.5° → 0.2°, position 32 → 16 cm |
 | Simulator | explore 60 s, set down, moved 2.1 m / 169°: found after 11 s (8 images), 0.23 m / 2.3° left |
-| Cost on the Pi | main loop: a few comparisons, one grey image (~1 ms) per measurement. Own process (lowest priority): 0.13 s per image on the GPU host; after set-down once ~0.5 s per new place for features and 3D points. Measured 2026-12-24: 1.8–2.5 s per image in mode `orten` (51 places), 1.4 s for the running correction. Outline: once ~0.4 s (measured 2026-11-11); while turning ~1 ms per floor boundary |
+| Cost on the Pi | main loop: a few comparisons, one grey image (~1 ms) per measurement. Own process (lowest priority): 0.13 s per image on the GPU host; after set-down once ~0.5 s per new place for features and 3D points. Measured 2026-12-24 with 51 places: 1.6 s per image in mode `orten` (alone on the CPU, lying; 3.2–4.7 s in the first successful run before the speed-up), 1.4 s for the running correction. Outline: once 1.1 s; while turning ~1 ms per floor boundary |
 
 ### Route and patrol (`xgonav/route.py`, mode `patrol`)
 

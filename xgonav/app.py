@@ -1775,10 +1775,12 @@ class App:
                     self._orten_schluss()
                 return
         # erst ausgeschwungen und nivelliert (wie der Startpunkt), sonst taugt das Bild nicht
-        if b.want_bild and self._start_due is None and getattr(self.robot, "levelled", True):
+        if b.want_bild and not ws.ort_offen and self._start_due is None and getattr(self.robot, "levelled", True):
             z = bild()
+            b.dunkel = z is None
             if z is not None and ws.orten(z[0], z[1], None):
-                b.want_bild, self._orten_warte = False, True
+                b.bild_da()
+                self._orten_warte = True
 
     def _orten_nichts(self) -> None:
         self._orten_vor = None                       # Pose bleibt unbekannt

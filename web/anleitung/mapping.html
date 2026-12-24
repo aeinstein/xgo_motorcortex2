@@ -2157,7 +2157,7 @@ Status JSON <code>grid</code>: <code>pose [x m, y m, yaw °]</code>, <code>start
 </tbody>
 </table>
 <h4 id="position-from-remembered-places-xgonavortenpy-mode-orten">Position from remembered places (<code>xgonav/orten.py</code>, mode <code>orten</code>)<a class="headerlink" href="#position-from-remembered-places-xgonavortenpy-mode-orten" title="Permanent link">&para;</a></h4>
-<p>Since 2026-12-24. On the Rider: running correction after <code>explore</code> 21 → 10 cm; first <code>orten</code> (kitchen) found nothing because the places there had 0–22 3D points. Outline search since then, not run on the Rider.</p>
+<p>Since 2026-12-24. On the Rider: running correction after <code>explore</code> 21 → 10 cm; first <code>orten</code> (kitchen) found nothing because the places there had 0–22 3D points. With the outline search the same place was found (20:11, 445 supporting pairs, outline on the map's corner, 68 s). Faster since then (preselection of places, USAC instead of RANSAC, turning while computing), not run on the Rider.</p>
 <table>
 <thead>
 <tr>
@@ -2192,7 +2192,7 @@ Status JSON <code>grid</code>: <code>pose [x m, y m, yaw °]</code>, <code>start
 </tr>
 <tr>
 <td>Mode <code>orten</code></td>
-<td>web <em>Position bestimmen</em>, MCP <code>modus</code>: stands, looks, turns <code>ort_schritt_deg</code> if nothing is recognised, one turn at most, ends in <code>idle</code>. The map is not written meanwhile. Found: pose jumps, map entries made at the wrong place since getting up are removed, start point = where he got up (locked map: unchanged). Not found: pose stays unknown. Cancelled: everything as before</td>
+<td>web <em>Position bestimmen</em>, MCP <code>modus</code>: stands, looks, turns on by <code>ort_schritt_deg</code> while the image is computed, one turn at most, ends in <code>idle</code>. The map is not written meanwhile. Found: pose jumps, map entries made at the wrong place since getting up are removed, start point = where he got up (locked map: unchanged). Not found: pose stays unknown. Cancelled: everything as before</td>
 </tr>
 <tr>
 <td>Afterwards</td>
@@ -2220,7 +2220,7 @@ Status JSON <code>grid</code>: <code>pose [x m, y m, yaw °]</code>, <code>start
 </tr>
 <tr>
 <td>Cost on the Pi</td>
-<td>main loop: a few comparisons, one grey image (~1 ms) per measurement. Own process (lowest priority): 0.13 s per image on the GPU host; after set-down once ~0.5 s per new place for features and 3D points. Measured 2026-12-24: 1.8–2.5 s per image in mode <code>orten</code> (51 places), 1.4 s for the running correction. Outline: once ~0.4 s (measured 2026-11-11); while turning ~1 ms per floor boundary</td>
+<td>main loop: a few comparisons, one grey image (~1 ms) per measurement. Own process (lowest priority): 0.13 s per image on the GPU host; after set-down once ~0.5 s per new place for features and 3D points. Measured 2026-12-24 with 51 places: 1.6 s per image in mode <code>orten</code> (alone on the CPU, lying; 3.2–4.7 s in the first successful run before the speed-up), 1.4 s for the running correction. Outline: once 1.1 s; while turning ~1 ms per floor boundary</td>
 </tr>
 </tbody>
 </table>

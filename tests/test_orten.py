@@ -261,20 +261,53 @@ def test_modus_dreht_weiter():
     cfg = Config.neutral()
     b = Orten(cfg.behavior, cfg.robot, cfg.home, 30.0)
     t = yaw = 0.0
-    bilder = 0
+    bilder = offen = 0
+    gedreht = set()
     for _ in range(24 * 120):
         t += 1 / 24
         c = b.step(SimpleNamespace(t=t, yaw=yaw))
         assert c.v == 0.0
         yaw += 2.0 * c.w / 24 * cfg.robot.vyaw_limit_dps / 57.3
-        if b.want_bild:
+        if b.want_bild and not offen:                # wie die App: erst wenn die vorige Antwort da ist
             assert c.w == 0.0
             bilder += 1
-            b.want_bild = False
-            b.ergebnis(False)
+            b.bild_da()
+            offen = 40                               # die Antwort kommt 1,7 s später, er dreht schon
+        if offen:
+            offen -= 1
+            gedreht.add(bilder if c.w > 0 else 0)
+            if not offen:
+                b.ergebnis(False)
         if b.ende:
             break
-    assert b.ende == "nicht gefunden" and bilder == 12 and math.degrees(yaw) == pytest.approx(330, abs=45)
+    assert b.ende == "nicht gefunden" and bilder == 12 and len(gedreht - {0}) == 11 and math.degrees(yaw) == pytest.approx(330, abs=45)
+
+
+def test_modus_im_dunkeln():
+    """Kein helles Bild: je Blick nur kurz warten, am Ende nicht gefunden."""
+    from xgonav.behaviors import Orten
+    cfg = Config.neutral()
+    b = Orten(cfg.behavior, cfg.robot, cfg.home, 30.0)
+    t = yaw = 0.0
+    while b.ende is None and t < 200:
+        t += 1 / 24
+        c = b.step(SimpleNamespace(t=t, yaw=yaw))
+        yaw += 2.0 * c.w / 24 * cfg.robot.vyaw_limit_dps / 57.3
+        b.dunkel = b.want_bild
+    assert b.ende == "nicht gefunden" and t < 80
+
+
+def test_vorauswahl(monkeypatch):
+    """Viele Stellen: Die richtigen kommen durch die Vorauswahl."""
+    r, a = Raum(), orten.Archiv(WiedersehenCfg())
+    a.karte("k")
+    a.uebernehmen(fahrt(r))
+    a.uebernehmen([(blick((50.0 + 3 * i, 0.0, 0.0), 9 + i), Raum(saat=30 + i).bild(blick((0.0, 0.0, 0.0))), None, None)
+                   for i in range(6)])
+    monkeypatch.setattr(orten, "VORWAHL_N", 5)
+    p = (0.5, 0.25, 0.1)
+    l = a.orten(r.bild(blick(p)), blick((0, 0, 0)))
+    assert l.ok and l.pose[:2] == pytest.approx(p[:2], abs=0.05) and l.archiv == 11
 
 
 class Antworten:
@@ -355,7 +388,7 @@ def test_app_findet_sich(app):
     a.lauf(100)
     assert a.mode == "idle" and gm.pose_ok and a.geortet
     x, y, th = gm.pose()
-    assert (x, y) == pytest.approx((2.0, -1.0), abs=0.01) and math.degrees(wrap(th)) == pytest.approx(90, abs=1)
+    assert (x, y) == pytest.approx((2.0, -1.0), abs=0.01) and 90 <= math.degrees(wrap(th)) < 100     # dreht während der Rechnung
     # Startpunkt: dort, wo er aufgesprungen ist (vor dem Weiterdrehen um 30°), in der richtigen Lage
     assert gm.start[:2] == pytest.approx((2.0, -1.0), abs=0.01) and math.degrees(wrap(gm.start[2])) == pytest.approx(60, abs=8)
 

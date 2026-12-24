@@ -41,6 +41,7 @@ from .mathe import pose_compose, wrap
 log = logging.getLogger(__name__)
 
 KANDIDATEN = 4                   # so viele Stellen je Bild genau nachrechnen
+VORWAHL_N, VORWAHL_SCHRITT = 16, 3 # mehr Stellen: erst mit jedem 3. Merkmal vergleichen, die besten 16 ganz
 NACHBARN = 6                     # 3D-Punkte einer Stelle aus höchstens so vielen anderen
 BASIS_M = (0.1, 1.2)             # Abstand zweier Stellen fürs Triangulieren
 BASIS_DEG = 30.0
@@ -237,9 +238,13 @@ class Archiv:
                 and abs(wrap(o.blick.pose[2] - p[2])) < math.radians(nahe[1])]
 
     def _suchen(self, b, uv: np.ndarray, f: np.ndarray, nahe: tuple | None) -> Lage:
-        c, kand = self.cfg, []
-        for i, o in enumerate(self._auswahl(b, nahe)):
+        c, kand, orte = self.cfg, [], self._auswahl(b, nahe)
+        for o in orte:
             self._merkmale(o)
+        if len(orte) > 1.5 * VORWAHL_N:
+            n = [len(paare(_norm(o.d[::VORWAHL_SCHRITT]), f)[0]) for o in orte]
+            orte = [orte[i] for i in np.argsort(-np.array(n), kind="stable")[:VORWAHL_N]]
+        for i, o in enumerate(orte):
             ia, ib = paare(_norm(o.d), f)
             if len(ia) >= MIN_PAARE:
                 kand.append((len(ia), i, o, ia, ib))
@@ -268,8 +273,8 @@ class Archiv:
             q = o.blick
             pa = np.column_stack([(o.uv[ia][:, 0] - q.cx) / q.f, (o.uv[ia][:, 1] - q.cy) / q.f])
             pb = np.column_stack([(uv[ib][:, 0] - b.cx) / b.f, (uv[ib][:, 1] - b.cy) / b.f])
-            E, m = cv2.findEssentialMat(pa, pb, np.eye(3), cv2.RANSAC, 0.999, 1.5 / b.f)
-            n = 0 if m is None else int(m.sum())
+            E, m = cv2.findEssentialMat(pa, pb, np.eye(3), cv2.USAC_DEFAULT, 0.999, 1.5 / b.f)
+            n = 0 if m is None or E is None else int(m.sum())   # USAC: am CM4 ~40 ms statt 300-550 mit RANSAC
             if n >= STUETZE_N and n >= STUETZE_ANTEIL * len(ia) and E.shape == (3, 3):
                 _, R, t, _ = cv2.recoverPose(E, pa, pb, np.eye(3), mask=m)
                 c, v = -R.T @ t.ravel(), R[2]        # Weg und Blick im Kamera-KS der Stelle (x rechts, z vorn)
