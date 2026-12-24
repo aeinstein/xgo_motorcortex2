@@ -8,6 +8,8 @@ modprobe xgo-drv
 modprobe xgo-buttons || true
 # LEDs (leds/, led_effekt, settings/led_brightness), vor der Helligkeit unten
 modprobe xgo-leds || true
+# Akku (battery, akku); ohne das Modul fährt der Pi bei leerem Akku nicht von selbst herunter
+modprobe xgo-akku || true
 # /proc/xgonav (Augen); ohne das Modul fährt er auch, nur das Display zeigt keine Augen
 modprobe xgonav-proc || true
 # LED-Helligkeit aus dem Web (Firmware-Patch 06-leds vergisst sie beim ESP-Neustart), sonst 51 = 20 %.

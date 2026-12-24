@@ -30,8 +30,6 @@ static int verbose = 0x00;
 
 
 // Settings
-static uint8_t XGO_LOW_BATT = 8;
-static bool XGO_SHUTDOWN_ON_LOW_BATT = true;
 static int XGO_MS_SLEEP_ON_LOOP = 200;
 // Motion-Watchdog: setzt speed_x/speed_z auf 128, wenn so lange kein neuer
 // Sollwert kam. 0 = aus (Default, damit der bestehende RC-Client unverändert läuft).
@@ -47,7 +45,6 @@ static u32 XGO_PI_IP_SENT;                      // zuletzt gemeldete Adresse (Ne
 
 static struct task_struct *thread;
 
-static void batteryCheck(void);
 static void checkState(void);
 static int16_t readYaw(void);
 static int createFilesystem(void);

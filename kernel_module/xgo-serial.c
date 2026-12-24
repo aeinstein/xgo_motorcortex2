@@ -3,7 +3,7 @@
 //
 // Lesepfad (2026-11): synchrone Requests mit completion statt msleep(200),
 // Reader liest blockweise und läuft ohne Pausen durch. IMU und Räder kommen als Strom der
-// Firmware (Typ 0x14, stream_frame); abgefragt werden nur noch Zustand, Akku und, ohne Strom, 0x0d und der Kurs.
+// Firmware (Typ 0x14, stream_frame); abgefragt werden nur noch Zustand, Akku (Modul xgo-akku) und, ohne Strom, 0x0d und der Kurs.
 //
 
 #include "xgo-serial.h"

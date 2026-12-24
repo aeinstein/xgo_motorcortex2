@@ -47,6 +47,7 @@ python3 -m venv .venv && .venv/bin/pip install "opencv-python-headless>=4.6" "nu
 | `driver-test/run.sh kernel_module 6 50 --wheels --combo --faults` | driver code vs ESP32 emulator (without `--wheels --combo` the driver does not poll IMU/wheels) | ~6 s |
 | `python -m pytest -q tests/test_xgonav_proc.py` | state and command stream of module `xgonav-proc` in userspace (`augen-zustand.h`); needs Linux with gcc (kimmy) | ~1 s |
 | `python -m pytest -q tests/test_xgo_leds.py` | text → bytes of module `xgo-leds` in userspace (`leds-text.h`); needs Linux with gcc (kimmy) | ~1 s |
+| `python -m pytest -q tests/test_xgo_akku.py` | reply → text, level, power-off decision of module `xgo-akku` in userspace (`akku-text.h`); needs Linux with gcc (kimmy) | ~1 s |
 | `driver-test/run.sh kernel_module 6 50 --wheels --combo --vel` | drive frame (firmware patch 08-velocity): `VELPARSE` = text ↔ bytes of `xgo-vel.h` (valid/invalid inputs, state text), `VELTEST` = limits + 3 frames reach the emulator byte for byte with checksum, state read back; needs Linux (kimmy) | ~6 s |
 
 Simulator floor boundary: `sim.SimFloorNet` takes it from the ground truth of each rendered frame (walls, boxes, person); FloorNet only knows real frames. `--phantoms n` adds false alarms. Maps and control are tested against the truth, FloorNet itself only on recordings (`docs/floornet.md`).

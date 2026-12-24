@@ -6,12 +6,14 @@ all:
 	make -C /lib/modules/$(shell uname -r)/build M=$(CURDIR) modules
 	$(MAKE) -C xgo-buttons
 	$(MAKE) -C xgo-leds
+	$(MAKE) -C xgo-akku
 	$(MAKE) -C xgonav-proc
 
 clean:
 	make -C /lib/modules/$(shell uname -r)/build M=$(CURDIR) clean
 	$(MAKE) -C xgo-buttons clean
 	$(MAKE) -C xgo-leds clean
+	$(MAKE) -C xgo-akku clean
 	$(MAKE) -C xgonav-proc clean
 
 install:
@@ -20,11 +22,13 @@ install:
 		depmod -a
 		$(MAKE) -C xgo-buttons install
 		$(MAKE) -C xgo-leds install
+		$(MAKE) -C xgo-akku install
 		$(MAKE) -C xgonav-proc install
 
 uninstall:
 		rm $(KERNEL_DRIVERS)/xgo/xgo-drv.ko
 		$(MAKE) -C xgo-buttons uninstall
 		$(MAKE) -C xgo-leds uninstall
+		$(MAKE) -C xgo-akku uninstall
 		$(MAKE) -C xgonav-proc uninstall
 		rmdir $(KERNEL_DRIVERS)/xgo

@@ -16,6 +16,15 @@ int xgo_write(u8 reg, const void *daten, size_t len) {
 }
 EXPORT_SYMBOL_GPL(xgo_write);
 
+int xgo_read(u8 reg, void *daten, size_t len, unsigned int timeout_ms) {
+	int r;
+
+	if (len > MAX_DATA_LEN) return -EINVAL;
+	r = read_addr_sync(reg, len, daten, timeout_ms);
+	return r < 0 ? r : 0;
+}
+EXPORT_SYMBOL_GPL(xgo_read);
+
 // Erste IPv4 der Schnittstelle XGO_IP_DEV, 0 wenn sie fehlt, nicht läuft oder keine Adresse hat.
 static u32 pi_ip_read(void) {
 	struct net_device *dev;
@@ -49,12 +58,9 @@ static void pi_ip_tick(void) {
 }
 
 static int loop(void *data) {
-	unsigned int n = 0;
 	pr_info("XGORider: loop start");
 
 	while (!kthread_should_stop()) {
-	    // Batterie ändert sich langsam: ~alle 2 s statt jede Runde
-	    if (n++ % 10 == 0) batteryCheck();
         checkState();
         pi_ip_tick();
 
@@ -228,21 +234,6 @@ static int16_t readYaw(void){
     }
 
     return 0;
-}
-
-static void batteryCheck(void) {
-    uint8_t b;
-    if(read_addr_sync(XGO_BATTERY, 1, &b, 50) >= 1) {
-        battery = b;
-
-        if(verbose & VERBOSE_MAIN) pr_info("XGORider: Battery: %d", battery);
-
-        // vorher wurde shutdown_on_low_batt ignoriert
-        if (XGO_SHUTDOWN_ON_LOW_BATT && battery < XGO_LOW_BATT) {
-          	pr_warn("XGORider: Battery: %d, force shutdown", battery);
-            orderly_poweroff(true);
-        }
-    }
 }
 
 static void checkState(void) {

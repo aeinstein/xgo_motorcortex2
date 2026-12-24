@@ -337,9 +337,9 @@ ul.k li { margin:3px 0; }
 <text x="29" y="1058" class="bt">Thread xgo_main · 200 ms</text>
 <rect x="276.0" y="1046" width="18.0" height="16" rx="8" class="tag tag-cpp"/>
 <text x="285.0" y="1058" class="tagt" text-anchor="middle">C</text>
-<text x="29" y="1076.0" class="bl" xml:space="preserve">Taster je Runde (A–D)</text>
+<text x="29" y="1076.0" class="bl" xml:space="preserve">Taster per Interrupt (xgo-buttons)</text>
 <text x="29" y="1091.5" class="bl" xml:space="preserve">Zustand 0x02 je Runde</text>
-<text x="29" y="1107.0" class="bl" xml:space="preserve">Akku 0x01 alle 10 Runden (~2 s)</text>
+<text x="29" y="1107.0" class="bl" xml:space="preserve">Akku 0x01 alle 2 s (Modul xgo-akku)</text>
 <text x="29" y="1122.5" class="bl" xml:space="preserve">  &lt; 8 % → orderly_poweroff</text>
 <text x="29" y="1138.0" class="bl" xml:space="preserve">Gier 0x68 nur ohne Strom,</text>
 <text x="29" y="1153.5" class="bl" xml:space="preserve">  in Zustand 1</text>
@@ -397,7 +397,7 @@ ul.k li { margin:3px 0; }
 <text x="29" y="1358" class="bt">/proc/XGORider · lesen</text>
 <text x="29" y="1376.0" class="bl" xml:space="preserve">imu, imu_log (128 Einträge, ≈ 1,3 s): seq t_ns roll pitch yaw in Milligrad · aus dem Strom, sonst aus 0x0d</text>
 <text x="29" y="1391.5" class="bl" xml:space="preserve">wheels, wheels_log (64 Einträge): seq t_ns t11 t21 fw_ms</text>
-<text x="29" y="1407.0" class="bl" xml:space="preserve">yaw (ganze Grad, nur Zustand 1) · state (0x02) · battery (0x01) · buttons (Modul xgo-buttons)</text>
+<text x="29" y="1407.0" class="bl" xml:space="preserve">yaw (ganze Grad, nur Zustand 1) · state (0x02) · battery (0x01, xgo-akku) · buttons (xgo-buttons)</text>
 <text x="29" y="1422.5" class="bl" xml:space="preserve">serial_stats (Lücken, Fehler, Strom) · raw_reg (0600, Diagnose)</text>
 </g>
 <g class="box k-out" id="p_w">
@@ -761,7 +761,7 @@ ul.k li { margin:3px 0; }
 <tr><td>Leitung</td><td>UART1 ↔ ttyAMA0</td><td>115200 Baud</td><td>Strom ≈ 30 % Auslastung</td><td><code>xgo-serial.h</code></td></tr>
 <tr><td>Empfang</td><td>Kernel, xgo_serial_rx</td><td>laufend</td><td>64-B-Blöcke; imu_log 128, wheels_log 64 Einträge (≈ 1,3 s / 0,6 s)</td><td><code>xgo-serial.c stream_frame</code></td></tr>
 <tr><td>Ersatzabfrage</td><td>Kernel, xgo_imu</td><td>bei Strom 20 ms Pause, sonst 0x0d mit 50 Hz</td><td>24 B</td><td><code>xgo-drv.c</code></td></tr>
-<tr><td>Zustand, Akku, Taster</td><td>Kernel, xgo_main</td><td>200 ms, Akku ~2 s</td><td>–</td><td><code>xgo-drv.c, xgo-gpio.h</code></td></tr>
+<tr><td>Zustand, Akku, Taster</td><td>Kernel, xgo_main</td><td>200 ms, Akku 2 s</td><td>–</td><td><code>xgo-drv.c, xgo-akku.c, xgo-buttons.c</code></td></tr>
 <tr><td>IMU-Leser</td><td>xgonav ProcImu</td><td>je Bild aus der Bildschleife (refresh, direkt vor imu_frame); Faden alle 50 ms nur, wenn sonst niemand liest</td><td>imu_log</td><td><code>xgonav/imu.py</code></td></tr>
 <tr><td>Rad-Leser</td><td>xgonav ProcWheels</td><td>25 Hz (abgesetzt 5 Hz)</td><td>wheels_log</td><td><code>xgonav/wheels.py</code></td></tr>
 <tr><td>Fahrbefehle, Zustand</td><td>xgonav ProcRobot</td><td>schreibt 50 Hz, liest 0,2 s</td><td>Fahrrahmen <code>vel</code> (m/s → Firmware-Einheiten ÷ 3,9 mm/s, °/s, a, Ruck; Grenzen <code>vel_limits</code> alle 2 s), sonst speed_x/z u8, 128 = Stand</td><td><code>xgonav/robot.py</code></td></tr>

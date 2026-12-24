@@ -1506,7 +1506,7 @@
 <tbody>
 <tr>
 <td>Driver</td>
-<td>builds <code>kernel_module/</code> as the calling user, installs <code>xgo-drv</code>, <code>xgo-buttons</code>, <code>xgo-leds</code> and <code>xgonav-proc</code>; needs <code>/lib/modules/$(uname -r)/build</code> (<code>linux-headers-$(uname -r)</code>)</td>
+<td>builds <code>kernel_module/</code> as the calling user, installs <code>xgo-drv</code>, <code>xgo-buttons</code>, <code>xgo-leds</code>, <code>xgo-akku</code> and <code>xgonav-proc</code>; needs <code>/lib/modules/$(uname -r)/build</code> (<code>linux-headers-$(uname -r)</code>)</td>
 </tr>
 <tr>
 <td>Display</td>
@@ -1634,7 +1634,7 @@ sudo cp deploy/xgonav-live.service /etc/systemd/system/ &amp;&amp; sudo systemct
 sudo cp deploy/xgonav-sprech.service /etc/systemd/system/ &amp;&amp; sudo systemctl daemon-reload &amp;&amp; sudo systemctl enable --now xgonav-sprech
 </code></pre></div>
 <p>Reload driver without reboot (set UART flags first, see <a href="driver.html">driver.md</a>):
-<div class="highlight"><pre><span></span><code>sudo modprobe -r xgo-buttons xgo-leds xgo-drv; sudo modprobe -a xgo-buttons xgo-leds
+<div class="highlight"><pre><span></span><code>sudo modprobe -r xgo-buttons xgo-leds xgo-akku xgo-drv; sudo modprobe -a xgo-buttons xgo-leds xgo-akku
 cat /proc/XGORider/serial_stats
 </code></pre></div></p>
 <p>Update order from a state before 2026-11-17: xgonav first, then the driver. The old xgonav writes <code>settings/force_yaw</code> (removed from the driver) without checking and does not start otherwise. Remove the dropped keys from <code>/opt/xgonav/config.toml</code> (<a href="configuration.html">configuration.md</a>, Removed 2026-11-17).</p>

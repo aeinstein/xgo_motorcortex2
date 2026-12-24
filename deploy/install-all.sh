@@ -53,7 +53,7 @@ als_nutzer() { sudo -u "$USER_NAME" "$@"; }
 
 # ---------------------------------------------------------------- Treiber
 if [ "$DO_DRIVER" = 1 ]; then
-    schritt "Kernelmodule xgo-drv, xgo-buttons, xgo-leds, xgonav-proc bauen und installieren"
+    schritt "Kernelmodule xgo-drv, xgo-buttons, xgo-leds, xgo-akku, xgonav-proc bauen und installieren"
     if [ ! -d "/lib/modules/$(uname -r)/build" ]; then
         echo "Kernel-Header für $(uname -r) fehlen (/lib/modules/$(uname -r)/build)." >&2
         echo "Auf Bookworm z. B.: sudo apt-get install linux-headers-$(uname -r) – oder mit --no-driver überspringen." >&2

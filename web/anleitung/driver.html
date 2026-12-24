@@ -1004,6 +1004,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#xgo-akku" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        xgo-akku
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#interface-for-the-modules-xgo-apih" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1531,6 +1542,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#xgo-akku" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        xgo-akku
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#interface-for-the-modules-xgo-apih" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1597,7 +1619,7 @@
 </tbody>
 </table>
 <div class="highlight"><pre><span></span><code>make -C kernel_module &amp;&amp; sudo make -C kernel_module install
-sudo modprobe -r xgo-buttons xgo-leds xgo-drv; sudo modprobe -a xgo-buttons xgo-leds   # loads xgo-drv too
+sudo modprobe -r xgo-buttons xgo-leds xgo-akku xgo-drv; sudo modprobe -a xgo-buttons xgo-leds xgo-akku   # loads xgo-drv too
 cat /proc/XGORider/serial_stats; cat /proc/XGORider/imu
 </code></pre></div>
 <h2 id="patches">Patches<a class="headerlink" href="#patches" title="Permanent link">&para;</a></h2>
@@ -1789,7 +1811,7 @@ cat /proc/XGORider/serial_stats; cat /proc/XGORider/imu
 <tr>
 <td><code>battery</code></td>
 <td>r</td>
-<td>%</td>
+<td>%; own module <a href="#xgo-akku"><code>xgo-akku</code></a></td>
 <td>0x01</td>
 </tr>
 <tr>
@@ -1855,7 +1877,7 @@ cat /proc/XGORider/serial_stats; cat /proc/XGORider/imu
 <tr>
 <td><code>akku</code></td>
 <td>r</td>
-<td><code>mV adc_raw percent valid</code>, read from the ESP32 on every read (caps bit7); empty with older firmware</td>
+<td>module <code>xgo-akku</code>: <code>mV adc_raw percent valid</code>, read from the ESP32 on every read (caps bit7); empty with older firmware</td>
 <td>0x1d</td>
 </tr>
 <tr>
@@ -1928,17 +1950,17 @@ cat /proc/XGORider/serial_stats; cat /proc/XGORider/imu
 <tr>
 <td><code>low_batt_level</code></td>
 <td>8</td>
-<td>0..100 %</td>
+<td>module <code>xgo-akku</code>; 0..100 %, 0 = never</td>
 </tr>
 <tr>
 <td><code>shutdown_on_low_batt</code></td>
 <td>1</td>
-<td>battery &lt; level → <code>orderly_poweroff</code></td>
+<td>module <code>xgo-akku</code>; battery &lt; level → <code>orderly_poweroff</code></td>
 </tr>
 <tr>
 <td><code>sleep_ms_on_loop</code></td>
 <td>200</td>
-<td>main loop sleep (battery, state; yaw polling only without stream)</td>
+<td>main loop sleep (state, Pi IP; yaw polling only without stream)</td>
 </tr>
 <tr>
 <td><code>verbose</code></td>
@@ -2081,8 +2103,48 @@ Stream (emulator with its own ESP clock, 40 ppm, 0–8 ms send delay): 100 Hz wi
 </tr>
 </tbody>
 </table>
+<h2 id="xgo-akku"><code>xgo-akku</code><a class="headerlink" href="#xgo-akku" title="Permanent link">&para;</a></h2>
+<p>Separate module (<code>kernel_module/xgo-akku/</code>) since 2026-12-23, before that part of <code>xgo-drv</code>. On the Rider since 2026-12-24 (loaded, values and settings checked while lying; power-off and cold start not tested).</p>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Entries</td>
+<td><code>/proc/XGORider/battery</code>, <code>akku</code>, <code>settings/low_batt_level</code>, <code>settings/shutdown_on_low_batt</code>; same paths and formats as before</td>
+</tr>
+<tr>
+<td>Depends on</td>
+<td><code>xgo-drv</code>: directories and <code>xgo_read()</code></td>
+</tr>
+<tr>
+<td>Read</td>
+<td><code>battery</code> every 2 s, also in sleep mode (before: every 10th main loop round, 2 s awake, 10 s in sleep mode); deferrable timer, does not wake an idle core. <code>akku</code> on every open</td>
+</tr>
+<tr>
+<td>Pi cost</td>
+<td>awake as before; sleep mode one 1-byte request per 2 s instead of per 10 s</td>
+</tr>
+<tr>
+<td><strong>Without it</strong></td>
+<td><strong>no power-off at low battery</strong>, no <code>battery</code> (xgonav: battery unknown, <code>pet</code> does not drive off or stand up by itself)</td>
+</tr>
+<tr>
+<td>Reload</td>
+<td>level and switch return to 8 / 1, <code>battery</code> reads 100 until the first answer</td>
+</tr>
+<tr>
+<td>Test</td>
+<td><code>tests/test_xgo_akku.py</code>: reply → text, level, power-off decision (<code>akku-text.h</code>) in userspace (Linux, gcc)</td>
+</tr>
+</tbody>
+</table>
 <h2 id="interface-for-the-modules-xgo-apih">Interface for the modules (<code>xgo-api.h</code>)<a class="headerlink" href="#interface-for-the-modules-xgo-apih" title="Permanent link">&para;</a></h2>
-<p><code>xgo-drv</code> is the core: serial link to the ESP32 and the directories. Topics move out one by one (buttons, LEDs so far); IMU/wheels, drive, power and the BLE tunnel are still inside.</p>
+<p><code>xgo-drv</code> is the core: serial link to the ESP32 and the directories. Topics move out one by one (buttons, LEDs, battery so far); IMU/wheels, drive and the BLE tunnel are still inside.</p>
 <table>
 <thead>
 <tr>
@@ -2098,6 +2160,10 @@ Stream (emulator with its own ESP clock, 40 ppm, 0–8 ms send delay): 100 Hz wi
 <tr>
 <td><code>xgo_write(reg, data, len)</code></td>
 <td>write an ESP32 register; may sleep, not acknowledged; 0 or negative error</td>
+</tr>
+<tr>
+<td><code>xgo_read(reg, data, len, timeout_ms)</code></td>
+<td>read exactly len bytes; sleeps until the reply, one request at a time; 0 or negative error (<code>-ETIMEDOUT</code>: no reply, unknown register), data then unchanged</td>
 </tr>
 </tbody>
 </table>

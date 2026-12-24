@@ -110,7 +110,7 @@ Largest cost: optical flow (`ego.lk_*`). The Python binding does not accept preb
 - Body height and camera geometry: xgonav reads `/proc/XGORider/height` every 0.2 s and follows new writes, also from the web (before 2026-11-07 it ignored them: drive `unten3` ran at camera height 151 mm while the geometry assumed 128 mm, distances ~18 % too far). While the Rider is down the firmware zeroes its height every tick and stands up at its centre 128 (≈ 90 mm); `/proc` still shows the old value, so xgonav assumes 90 mm after each stand-up until the next write (behaviors send their height again). It is the setpoint, not the leg position (legs need ~1 s). A web write of the same value as before the stand-up is not detected.
 - Body height limited to u8 205 (web UI, API, xgonav; provisional). The firmware drives only 55..200 (`main.cpp`, range seen in training), so 201..205 act as 200 (≈ 107 mm). Setpoint 235 on 2026-11-06: firmware stop, state 252 (not tilt, fall, low battery or servo loss; IMU, control gap > 30 ms or invalid control output; cause open, single event). 205 held ~2 s, 225 ~1 s. Firmware itself accepts 0..255; direct writes to `/proc/XGORider/height` are not limited.
 - Leg calibration buttons removed (saving with slack legs overwrote flash zero points, 2026-11-02).
-- Battery: driver powers off below 8 % (`low_batt_level`); full image processing draws more than the charging dock supplies.
+- Battery: driver module `xgo-akku` powers off below 8 % (`low_batt_level`); full image processing draws more than the charging dock supplies.
 
 ## `explore` on the RiderPi (2026-11-06)
 

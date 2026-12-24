@@ -29,7 +29,6 @@
 
 int16_t current_yaw = 0;    // ganze Grad wie Register 0x68: aus dem Strom (stream_frame), ohne Strom aus readYaw()
 
-uint8_t battery = 100;
 uint8_t operational = 0x01;
 
 // ---- Parser (nur Reader-Thread) -------------------------------------------

@@ -13,10 +13,6 @@ static const struct proc_ops state_ops = {
 	.proc_read = state_read,
 };
 
-static const struct proc_ops battery_ops = {
-	.proc_read = battery_read,
-};
-
 static const struct proc_ops settings_ops = {
 	.proc_read = settings_read,
     .proc_write = settings_write,
@@ -185,18 +181,6 @@ static int koerper_log_open(struct inode *inode, struct file *file) {
 	return single_open_size(file, koerper_log_show, NULL, KOERPER_LOG_LEN * 48);
 }
 
-// /proc/XGORider/akku: "mv adc_roh prozent gueltig", bei jedem Lesen frisch vom ESP32 (Register 0x1d, caps bit7);
-// alte Firmware antwortet nicht -> leer.
-static int akku_show(struct seq_file *m, void *v) {
-	u8 b[XGO_AKKU_LEN];
-	int r = read_addr_sync(XGO_AKKU, sizeof(b), b, 100);
-
-	if (r < (int)sizeof(b)) return 0;
-	seq_printf(m, "%u %u %u %u\n", b[0] | (b[1] << 8), b[2] | (b[3] << 8), b[4], b[5] & 1);
-	return 0;
-}
-static int akku_open(struct inode *inode, struct file *file) { return single_open(file, akku_show, NULL); }
-
 static int body_height_open(struct inode *inode, struct file *file) { return single_open(file, body_height_show, NULL); }
 
 /*
@@ -342,9 +326,6 @@ static const struct proc_ops koerper_ops = {
 static const struct proc_ops koerper_log_ops = {
 	.proc_open = koerper_log_open, .proc_read = seq_read, .proc_lseek = seq_lseek, .proc_release = single_release,
 };
-static const struct proc_ops akku_ops = {
-	.proc_open = akku_open, .proc_read = seq_read, .proc_lseek = seq_lseek, .proc_release = single_release,
-};
 static const struct proc_ops wheels_log_ops = {
 	.proc_open = wheels_log_open, .proc_read = seq_read, .proc_lseek = seq_lseek, .proc_release = single_release,
 };
@@ -415,12 +396,6 @@ static ssize_t yaw_read(struct file *file, char __user *user_buf, size_t count, 
 	return simple_read_from_buffer(user_buf, count, ppos, decimal_buffer, strlen(decimal_buffer));
 }
 
-static ssize_t battery_read(struct file *file, char __user *user_buf, size_t count, loff_t *ppos) {
-	char decimal_buffer[4];
-	snprintf(decimal_buffer, sizeof(decimal_buffer), "%d", battery);
-	return simple_read_from_buffer(user_buf, count, ppos, decimal_buffer, strlen(decimal_buffer));
-}
-
 static ssize_t state_read(struct file *file, char __user *user_buf, size_t count, loff_t *ppos) {
 	char decimal_buffer[4];
 	snprintf(decimal_buffer, sizeof(decimal_buffer), "%d", operational);
@@ -438,15 +413,8 @@ static ssize_t settings_read(struct file *file, char __user *user_buf, size_t co
     if (strcmp(setting_name, "verbose") == 0) {
     	len = snprintf(buffer, sizeof(buffer), "%d\n", verbose);
 
-    } else if (strcmp(setting_name, "low_batt_level") == 0) {
-        len = snprintf(buffer, sizeof(buffer), "%d\n", XGO_LOW_BATT);
-
     } else if (strcmp(setting_name, "sleep_ms_on_loop") == 0) {
     	len = snprintf(buffer, sizeof(buffer), "%d\n", XGO_MS_SLEEP_ON_LOOP);
-
-    } else if (strcmp(setting_name, "shutdown_on_low_batt") == 0) {
-      	if(XGO_SHUTDOWN_ON_LOW_BATT) len = snprintf(buffer, sizeof(buffer), "1\n");
-      	else len = snprintf(buffer, sizeof(buffer), "0\n");
 
     } else if (strcmp(setting_name, "motion_timeout_ms") == 0) {
     	len = snprintf(buffer, sizeof(buffer), "%u\n", XGO_MOTION_TIMEOUT_MS);
@@ -567,10 +535,6 @@ static ssize_t settings_write(struct file *file, const char __user *user_buf, si
         verbose = v;  // Bitmaske, siehe README (1 serial, 4 proc, 8 main)
         pr_info("XGORider: verbose = 0x%x", verbose);
 
-    } else if (strcmp(setting_name, "shutdown_on_low_batt") == 0) {
-        if(buffer[0] != 0x30) XGO_SHUTDOWN_ON_LOW_BATT = true;
-        else XGO_SHUTDOWN_ON_LOW_BATT = false;
-
     } else if (strcmp(setting_name, "calibration") == 0) {
     	// Beinkalibrierung (0x04): 1 = starten (Motoren los), 0 = Nullpunkte speichern.
     	// Vorher gingen die Zeichen '0'/'1' (0x30/0x31) raus und an/aus war vertauscht;
@@ -587,12 +551,6 @@ static ssize_t settings_write(struct file *file, const char __user *user_buf, si
     	char b = 1;
     	if (strcmp(strim(buffer), "1") != 0) return -EINVAL;
     	write_serial_data(XGO_PITCH_CALIBRATION, &b, 1);
-
- 	} else if (strcmp(setting_name, "low_batt_level") == 0) {
-      	// vorher: sscanf(buffer, "%d", XGO_LOW_BATT) -> Wert statt Pointer = Oops
-      	u8 v;
-      	if (kstrtou8(strim(buffer), 10, &v) || v > 100) return -EINVAL;
-      	XGO_LOW_BATT = v;
 
     } else if (strcmp(setting_name, "sleep_ms_on_loop") == 0) {
     	sscanf(buffer, "%d", &XGO_MS_SLEEP_ON_LOOP);
@@ -679,8 +637,6 @@ static int createFilesystem(){
     // /settings
     proc_settings = proc_mkdir("settings", proc_imu);
     proc_create("verbose", 0666, proc_settings, &settings_ops);
-    proc_create("low_batt_level", 0666, proc_settings, &settings_ops);
-    proc_create("shutdown_on_low_batt", 0666, proc_settings, &settings_ops);
     proc_create("sleep_ms_on_loop", 0666, proc_settings, &settings_ops);
 	proc_create("calibration", 0666, proc_settings, &settings_ops);
 	proc_create("pitch_calibration", 0666, proc_settings, &settings_ops);
@@ -692,7 +648,6 @@ static int createFilesystem(){
 
 	proc_yaw = proc_create("yaw", 0444, proc_imu, &yaw_ops);
 	proc_state = proc_create("state", 0444, proc_imu, &state_ops);
-	proc_battery = proc_create("battery", 0444, proc_imu, &battery_ops);
 	proc_action = proc_create("action", 0666, proc_imu, &action_ops);
     proc_speed_x = proc_create("speed_x", 0666, proc_imu, &translation_ops);
     proc_speed_z = proc_create("speed_z", 0666, proc_imu, &translation_ops);
@@ -712,9 +667,8 @@ static int createFilesystem(){
 	proc_create("body_height", 0444, proc_imu, &body_height_ops);
 	proc_create("koerper", 0444, proc_imu, &koerper_ops);
 	proc_create("koerper_log", 0444, proc_imu, &koerper_log_ops);
-	proc_create("akku", 0444, proc_imu, &akku_ops);
 
-	if (!proc_yaw || !proc_state || !proc_battery) return -ENOMEM;
+	if (!proc_yaw || !proc_state) return -ENOMEM;
 
 	xgo_proc_dir = proc_imu;
 	xgo_proc_settings = proc_settings;
@@ -725,7 +679,6 @@ static int createFilesystem(){
 static void destroyFilesystem(){
 	remove_proc_entry("yaw", proc_imu);
 	remove_proc_entry("state", proc_imu);
-	remove_proc_entry("battery", proc_imu);
 	remove_proc_entry("action", proc_imu);
     remove_proc_entry("speed_x", proc_imu);
 	remove_proc_entry("speed_z", proc_imu);
@@ -745,11 +698,8 @@ static void destroyFilesystem(){
 	remove_proc_entry("body_height", proc_imu);
 	remove_proc_entry("koerper", proc_imu);
 	remove_proc_entry("koerper_log", proc_imu);
-	remove_proc_entry("akku", proc_imu);
 
     remove_proc_entry("verbose", proc_settings);
-    remove_proc_entry("low_batt_level", proc_settings);
-    remove_proc_entry("shutdown_on_low_batt", proc_settings);
     remove_proc_entry("sleep_ms_on_loop", proc_settings);
     remove_proc_entry("calibration", proc_settings);
     remove_proc_entry("pitch_calibration", proc_settings);
