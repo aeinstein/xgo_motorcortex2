@@ -104,6 +104,60 @@ def test_kein_treffer(archiv):
     assert archiv.orten(Raum().bild(blick(p)), blick((0.6, 0.1, 0.1)), (1.5, 35.0)).ok
 
 
+def _raumkarte():
+    """Zwei gleiche Zimmer (3 x 2 m mit Nische) nebeneinander: Der Umriss passt zweimal."""
+    from xgonav.config import RelocCfg
+    from xgonav.reloc import Scan
+    n, res = 240, 0.05
+    lo = np.zeros((n, n), np.float32)
+
+    def kasten(x0, x1, y0, y1, wert):
+        lo[int(round(y0 / res)) + n // 2:int(round(y1 / res)) + n // 2, int(round(x0 / res)) + n // 2:int(round(x1 / res)) + n // 2] = wert
+    for x in (-4.0, 1.0):
+        kasten(x - 0.1, x + 3.1, -1.1, 1.1, 3.0)
+        kasten(x, x + 3.0, -1.0, 1.0, -3.0)
+        kasten(x + 0.0, x + 0.6, 0.4, 1.0, 3.0)
+    s = np.arange(0, 1, 0.02)[:, None]
+    ecken = [(0, -1), (3, -1), (3, 1), (0.6, 1), (0.6, 0.4), (0, 0.4), (0, -1)]
+    P = np.concatenate([np.array(a) + s * (np.array(b, float) - a) for a, b in zip(ecken, ecken[1:])])
+    p = P - (1.2, -0.2)                                                  # Rider im Zimmer bei (1.2, -0.2), Blick +x
+    return (lo, res, 0.5), RelocCfg(), Scan(p, np.ones(len(p)), p * 0.6)
+
+
+def test_umriss_bilder_entscheiden():
+    karte, rc, scan = _raumkarte()
+    a = orten.Archiv(WiedersehenCfg())
+    alt = (7.0, 7.0, 0.0)
+
+    def frage(*st):
+        return a.umriss(karte, rc, scan, alt, [(s, alt) for s in st])
+    l = frage()
+    assert not l.ok and "Orte" in l.grund and "zu wenig" in l.grund    # Form allein genügt nie
+    rechts = ((3.0, -0.2, 0.0), 70, 0.0, math.pi)                        # Stelle 0,8 m vor ihm, er steht dahinter
+    l = frage(rechts)
+    assert l.ok and (*l.pose[:2], wrap(l.pose[2])) == pytest.approx((2.2, -0.2, 0.0), abs=0.06), l.grund
+    l = frage(((-2.0, -0.2, 0.0), 70, 0.0, math.pi))
+    assert l.ok and (*l.pose[:2], wrap(l.pose[2])) == pytest.approx((-2.8, -0.2, 0.0), abs=0.06)
+    assert "mehrdeutig" in frage(rechts, ((-2.0, -0.2, 0.0), 40, 0.0, math.pi)).grund
+    assert not frage(((3.0, -0.2, 0.0), 70, 0.0, 0.0)).ok                # falsche Seite der Stelle
+    assert not frage(((3.0, -0.2, 0.0), 70, 0.5, math.pi)).ok            # falscher Blickwinkel
+    assert not frage(((3.0, -0.2, 0.0), 40, 0.0, math.pi)).ok            # zu wenig Paare
+
+
+def test_stuetzen_ohne_3d_punkte():
+    """Bild passt zu einer Stelle ohne Nachbarn: Drehung und Seite stimmen, eine sichere Lage gibt es nicht."""
+    r, a = Raum(), orten.Archiv(WiedersehenCfg())
+    a.karte("k")
+    a.uebernehmen(fahrt(r, posen=[(0.0, 0.0, 0)]))
+    p = (0.7, 0.3, math.radians(10))
+    l = a.orten(r.bild(blick(p)), blick((5.0, 5.0, 0.0)))
+    assert not l.ok and len(l.stuetzen) == 1
+    s, n, dreh, seite = l.stuetzen[0]
+    assert s == (0.0, 0.0, 0.0) and n >= 20 and math.degrees(dreh) == pytest.approx(10, abs=4)
+    assert math.degrees(seite) == pytest.approx(math.degrees(math.atan2(0.3, 0.7)), abs=15)
+    assert not a.orten(Raum(saat=7).bild(blick(p)), blick(p)).stuetzen
+
+
 def test_datei_nur_fuer_diese_karte(archiv):
     b = orten.Archiv(WiedersehenCfg())
     b.karte("k", archiv.datei)
@@ -225,7 +279,7 @@ def test_modus_dreht_weiter():
 
 class Antworten:
     """Rechner-Ersatz für die App: liefert vorbereitete Lagen."""
-    fehler = None
+    fehler = umriss = None
 
     def __init__(self):
         self.lagen, self.out, self.j = [], [], []
@@ -234,6 +288,10 @@ class Antworten:
         self.j.append((art,) + a)
         if art == "karte":
             self.out.append(orten.Lage("archiv", True, archiv=9))
+        elif art == "umriss":
+            l = self.umriss or orten.Lage("ort", grund="Umriss: passt nicht")
+            l.alt = tuple(a[3])
+            self.out.append(l)
         elif art == "orten":
             l = self.lagen.pop(0) if self.lagen else orten.Lage("ort", grund="nichts wiedererkannt")
             l = l(tuple(a[1].pose)) if callable(l) else l
@@ -335,6 +393,21 @@ def test_app_nicht_gefunden_und_abbruch(app):
     a.set_mode("idle")
     a.lauf(2)
     assert a.mode == "idle" and gm.pose_ok and gm.pose() == vor and not a.geortet
+
+
+def test_app_umriss_nach_der_umdrehung(app):
+    """Kein Bild sicher: Bodengrenze der ganzen Umdrehung und passende Stellen gehen in die Suche, ihre Lage gilt."""
+    a, gm = app, app.gridmap
+    a.set_mode("orten")
+    a.lauf(1)
+    r = a.wiedersehen.rechner
+    r.lagen = [orten.Lage("ort", grund="nichts", stuetzen=(((2.0, -1.0, 0.0), 70, 0.1, None),)) for _ in range(2)]
+    r.umriss = orten.Lage("ort", ok=True, schwach=True, grund="Umriss", pose=(2.0, -1.0, 0.5), treffer=140)
+    a._orten_scan.add(0.0, gm.pose(), np.array([[1.0, 0.2]]), np.ones(1), np.zeros((0, 2)))
+    a.lauf(1200)
+    u = [j for j in r.j if j[0] == "umriss"]
+    assert len(u) == 1 and u[0][3].n == 1 and u[0][5][0][0][1] == 70 and len(u[0][5]) == 2
+    assert a.mode == "idle" and a.geortet and gm.pose_ok and gm.pose()[:2] == pytest.approx((2.0, -1.0), abs=1e-6)
 
 
 def test_app_falsche_eintraege_zurueck(app):

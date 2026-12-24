@@ -214,6 +214,10 @@ class Nachzeichner:
         self.neu_beginnen()
         return True
 
+    def karte_vorher(self) -> np.ndarray:
+        """Log-Odds ohne das, was seit Beginn des Mitschnitts dazukam (zuruecknehmen() nähme es heraus)."""
+        return self.gm.lo if self._basis is None or self.n_getauscht else self._basis["lo"]
+
     def startpunkt(self, start: tuple) -> None:
         if not self._neu:
             self._start = (self.t, self.roh(start))

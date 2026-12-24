@@ -196,6 +196,9 @@ class Rechner:
     def orten(self, gray: np.ndarray, b: Blick, nahe) -> Lage:
         return self.archiv.orten(gray, b, nahe)
 
+    def umriss(self, karte: tuple, rc, scan, pose: tuple, stuetzen: list) -> Lage:
+        return self.archiv.umriss(karte, rc, scan, pose, stuetzen)
+
     def arbeit(self) -> bool:
         return self.archiv.arbeit()
 
@@ -237,7 +240,7 @@ class Rechner:
         return m
 
 
-ANTWORT = ("vergleich", "karte", "uebernehmen", "orten")      # diese Aufträge liefern eine Messung oder Lage
+ANTWORT = ("vergleich", "karte", "uebernehmen", "orten", "umriss")      # diese Aufträge liefern eine Messung oder Lage
 
 
 # ---------------------------------------------------------------- Anbindung an xgonav
@@ -397,6 +400,13 @@ class Wiedersehen:
 
     def orten(self, gray, blick, nahe) -> bool:
         if self.ort_offen or self._nachholen or not self.rechner.auftrag("orten", gray, blick, nahe):
+            return False
+        self.ort_offen = True
+        return True
+
+    def umriss(self, *a) -> bool:
+        """Bodengrenze rundum in der Karte suchen (orten.Archiv.umriss); Antwort wie bei orten()."""
+        if self.ort_offen or not self.rechner.auftrag("umriss", *a):
             return False
         self.ort_offen = True
         return True
@@ -600,7 +610,7 @@ def main() -> int:
             if art not in ANTWORT:
                 raise
             e = Messung(False, "Fehler: %s" % x, args[2].t) if art == "vergleich" else \
-                Lage("ort" if art == "orten" else "archiv", grund="Fehler: %s" % x, archiv=len(r.archiv.orte),
+                Lage("ort" if art in ("orten", "umriss") else "archiv", grund="Fehler: %s" % x, archiv=len(r.archiv.orte),
                      t=args[1].t if art == "orten" else 0.0, alt=tuple(args[1].pose) if art == "orten" else None)
         if art in ANTWORT:
             _senden(aus, e)

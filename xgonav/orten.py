@@ -8,6 +8,10 @@ oder die Karte gesperrt wird: das Archiv, gespeichert neben der Karte (<grid.fil
   Lage       Merkmale mit 3D-Punkt: freie Lage (solvePnPRansac, 6 Freiheitsgrade), davon aus eben mit fester
              Kamerahöhe (startbild.eben_lage). Angenommen, wenn genug Punkte stimmen und Nick, Roll und Höhe der freien
              Lage zur IMU und zur Körperhöhe passen: Das prüft unabhängig, denn die Suche kennt sie nicht.
+  Umriss     Modus orten, nach der Umdrehung nichts sicher: Bodengrenze rundum in der ganzen Karte suchen
+             (reloc.suche_global). Die Form allein passt oft an zwei Orten; angenommen wird der, in dessen Nähe die Stellen
+             liegen, zu denen seine Bilder passen (Stützen: ohne 3D-Punkte, nur Blickgeometrie; gleicher Blickwinkel und
+             gleiche Seite der Stelle).
 
 Benutzt vom Modus orten (App._orten_tick, irgendwo abgesetzt) und bei gesperrter Karte laufend gegen die Drift
 ([wiedersehen] ort_laufend). Rechnet im Prozess von wiedersehen.py, nie in der Bildschleife.
@@ -15,6 +19,8 @@ Benutzt vom Modus orten (App._orten_tick, irgendwo abgesetzt) und bei gesperrter
 Nachgerechnet 2026-12-24 auf kimmy: Bilder einer Fahrt in den Stellen einer anderen, ohne Vorwissen. Gleicher Abend:
 45–60 % der Einzelbilder geortet, im Median 4–15 cm daneben (samt dem, was beide Karten gegeneinander verzogen sind),
 ab 25 stimmigen Punkten von 227 keines über 0,6 m. Andere Beleuchtung (mittags gegen abends): nur ~5 %.
+Umriss mit Stützen, 20 s Fahrt in der Karte einer anderen: 249 angenommen, keine über 0,6 m daneben (Median 18 cm); wo kein
+Bild allein genügte, 44 von 168. Dieselben Fahrten legten die Schwellen fest.
 """
 from __future__ import annotations
 
@@ -29,7 +35,8 @@ import cv2
 import numpy as np
 
 from . import startbild as sbm
-from .mathe import wrap
+from . import reloc
+from .mathe import pose_compose, wrap
 
 log = logging.getLogger(__name__)
 
@@ -41,6 +48,13 @@ MIN_PAARE = 12
 HOEHE_M = 0.06                   # freie Lage: Kamera höchstens so weit neben der bekannten Höhe
 FREI_M = 0.15                    # freie und ebene Lage höchstens so weit auseinander
 PX = 3.0                         # Punkt stimmt
+STUETZE_N, STUETZE_ANTEIL = 20, 0.3   # Bild passt zu einer Stelle: Paare einer gemeinsamen Blickgeometrie (Zufall: ~11)
+# Ort laut Umriss höchstens so weit von dieser Stelle, Kurs und (ab SEITE_AB_M) Richtung zur Stelle wie im Bild
+STUETZE_M, STUETZE_DEG, SEITE_DEG, SEITE_AB_M = 1.5, 15.0, 45.0, 0.5
+UMRISS_STUETZEN = 60             # so viele Paare müssen den Ort stützen, und
+UMRISS_RIVALE = 0.3              # ein zweiter Ort höchstens diesen Anteil davon
+UMRISS_SPIEL_M = 0.2             # so weit darf er sich längs der Wände verschieben lassen (1 sigma)
+UMRISS_GUT = 0.8                 # Form mindestens so gut wie dieser Anteil der besten
 PRUEFEN_N = 3                    # Übernahme: so viele Bilder der Fahrt gegen das Archiv halten
 PRUEFEN_M, PRUEFEN_DEG = 0.6, 15.0
 
@@ -58,6 +72,7 @@ class Lage:
     treffer: int = 0
     archiv: int = 0                  # Stellen im Archiv
     ms: float = 0.0
+    stuetzen: tuple = ()             # nicht sicher geortet: (Pose der Stelle, Paare, Drehung, Richtung oder None)
 
 
 @dataclass
@@ -241,7 +256,67 @@ class Archiv:
                 best = l
                 if l.treffer >= 2 * c.ort_treffer and l.ok:
                     break                            # eindeutig, der Rest ändert nichts mehr
+        if not best.ok and nahe is None:
+            best.stuetzen = self._stuetzen(b, uv, kand)
         return best
+
+    @staticmethod
+    def _stuetzen(b, uv: np.ndarray, kand: list) -> tuple:
+        """Stellen, zu denen das Bild geometrisch passt, auch ohne 3D-Punkte (Entfernung unbekannt)."""
+        z = []
+        for _, _, o, ia, ib in sorted(kand, key=lambda k: -k[0])[:KANDIDATEN]:
+            q = o.blick
+            pa = np.column_stack([(o.uv[ia][:, 0] - q.cx) / q.f, (o.uv[ia][:, 1] - q.cy) / q.f])
+            pb = np.column_stack([(uv[ib][:, 0] - b.cx) / b.f, (uv[ib][:, 1] - b.cy) / b.f])
+            E, m = cv2.findEssentialMat(pa, pb, np.eye(3), cv2.RANSAC, 0.999, 1.5 / b.f)
+            n = 0 if m is None else int(m.sum())
+            if n >= STUETZE_N and n >= STUETZE_ANTEIL * len(ia) and E.shape == (3, 3):
+                _, R, t, _ = cv2.recoverPose(E, pa, pb, np.eye(3), mask=m)
+                c, v = -R.T @ t.ravel(), R[2]        # Weg und Blick im Kamera-KS der Stelle (x rechts, z vorn)
+                z.append((tuple(q.pose), n, math.atan2(-v[0], v[2]),
+                          math.atan2(-c[0], c[2]) if math.hypot(c[0], c[2]) > 0.5 else None))
+        return tuple(z)
+
+    def umriss(self, karte: tuple, rc, scan, pose: tuple, stuetzen: list) -> Lage:
+        """Ort aus dem Umriss rundum. karte = (Log-Odds, m je Zelle, l_show); scan im KS von pose; stuetzen =
+        [(Lage.stuetzen-Eintrag, Pose beim Bild)], Bild und pose im selben KS der Koppelnavigation."""
+        t0 = time.perf_counter()
+        l = Lage("ort", alt=tuple(pose), archiv=len(self.orte))
+        feld = reloc.Feld(*karte, rc)
+        e = reloc.suche_global(feld, scan, rc)
+        if not e.kandidaten:
+            l.grund = "Umriss: " + (e.grund or "passt nicht")
+        else:
+            orte = []
+            for g, x, y, grad in e.kandidaten:
+                k = reloc.korrektur(pose, (x, y, math.radians(grad)))
+                n = 0
+                for (s, paare_n, dreh, seite), alt in stuetzen:
+                    p = pose_compose(k, alt)
+                    d = math.hypot(p[0] - s[0], p[1] - s[1])
+                    if (d < STUETZE_M and abs(wrap(p[2] - s[2] - dreh)) < math.radians(STUETZE_DEG)
+                            and (seite is None or d < SEITE_AB_M or abs(wrap(
+                                math.atan2(p[1] - s[1], p[0] - s[0]) - s[2] - seite)) < math.radians(SEITE_DEG))):
+                        n += paare_n
+                orte.append((n, float(g), (float(x), float(y), math.radians(grad))))
+            gut = [o for o in orte if o[1] >= UMRISS_GUT * max(o[1] for o in orte)]
+            gut.sort(key=lambda o: (-o[0], -o[1]))
+            n, g, p = gut[0]
+            f = reloc.abgleich_lokal(feld, scan, p, rc, min_bekannt=rc.global_known_frac)
+            zweit = max([o[0] for o in gut[1:]], default=0)
+            l.treffer = n
+            text = "Umriss: %d Orte, Form %.2f, %d Paare stützen" % (len(orte), g, n)
+            if n < UMRISS_STUETZEN:
+                l.grund = text + " (zu wenig)"
+            elif zweit > UMRISS_RIVALE * n:
+                l.grund = text + ", anderen Ort %d (mehrdeutig)" % zweit
+            elif not (f.ok or f.grund == "gleitet") or f.streu_m > UMRISS_SPIEL_M:
+                l.grund = text + ", " + (f.grund or "gleitet")
+            else:
+                l.ok = l.schwach = True
+                l.pose, l.grund = tuple(float(v) for v in f.pose), text
+        l.ms = 1000 * (time.perf_counter() - t0)
+        return l
 
     def _lage(self, b, X: np.ndarray, uv: np.ndarray) -> Lage | None:
         c = self.cfg

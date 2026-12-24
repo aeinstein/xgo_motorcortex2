@@ -29,7 +29,7 @@ from .gridmap import GridMap, GridWorker
 from .mathe import pose_compose, to_world, w_to_yaw_rate, wrap
 from .planner import PlannerWorker
 from .geometry import CamGeometry
-from .reloc import korrektur
+from .reloc import ScanPuffer, korrektur, scan_punkte
 from .wheels import WheelOdom, make_wheels
 from .odomfusion import OdomFusion
 from . import startbild as sbm
@@ -1495,6 +1495,9 @@ class App:
                     # Raumkarte nur auf den Rädern (liegend sieht die Kamera etwas anderes) und
                     # ohne schnelle Drehung
                     rate = abs(math.degrees(dyaw)) / dt if dt > 0 else 0.0
+                    if self._orten_vor is not None and self.robot.state.balancing and rate <= self.cfg.grid.max_turn_dps:
+                        self._orten_scan.add(now, view.pose or self.gridmap.pose(),
+                                             *scan_punkte(self.gridmap, view, pd, self.cfg.reloc))
                     if (self.robot.state.balancing and rate <= self.cfg.grid.max_turn_dps
                             and now >= self._karte_pause):
                         if self.grid_worker is not None:
@@ -1708,6 +1711,9 @@ class App:
         self._orten_kurz = len(ws.stellen) < 5       # eben erst aufgesprungen: Bisheriges entstand am falschen Ort
         if ws.stellen:
             ws.leer("Position wird bestimmt", behalten=not gm.locked and not self._orten_kurz)
+        # Bodengrenze der ganzen Umdrehung und Stellen, zu denen Bilder passen: für die Suche nach dem Umriss
+        self._orten_scan = ScanPuffer(self.cfg.reloc, window_s=1e9, window_m=1e9)
+        self._orten_stuetzen, self._orten_umriss = [], None
         gm.set_pose_ok(False)
         self.geortet, self.pose_grund = False, "Position wird bestimmt"
 
@@ -1719,9 +1725,21 @@ class App:
             self.gridmap.set_pose_ok(ok)
 
     def _orten_tick(self, f, w: World, lage, bild) -> None:
-        """Je Regelschritt im Modus orten: Bild rechnen lassen, Ergebnis übernehmen. Kosten: ein Graubild je Blick."""
-        b, ws, c = self.behavior, self.wiedersehen, self.cfg.wiedersehen
-        if b.ende is not None or self._orten_vor is None:
+        """Je Regelschritt im Modus orten: Bild rechnen lassen, Ergebnis übernehmen; nach der Umdrehung den Umriss.
+        Kosten: ein Graubild je Blick, einmal eine Kopie der Karte."""
+        b, ws = self.behavior, self.wiedersehen
+        if self._orten_vor is None:
+            return
+        if b.ende is not None:
+            if lage is None and w.t - self._orten_umriss < b.ANTWORT_S:
+                return
+            if lage is not None:
+                log.info("Orten: %s (%.0f ms)", lage.grund, lage.ms)
+            if lage is not None and lage.ok:
+                self._orten_setzen(korrektur(lage.alt, lage.pose), w, lage)
+            else:
+                self._orten_nichts()
+            self._orten_schluss()
             return
         if lage is not None and self._orten_warte:
             self._orten_warte = False
@@ -1745,18 +1763,27 @@ class App:
                     b.ergebnis(True)
                     self._orten_schluss()
                     return
+            self._orten_stuetzen += [(s, lage.alt) for s in lage.stuetzen]
             b.ergebnis(False)
             if b.ende is not None:
-                self._orten_vor = None               # Pose bleibt unbekannt
-                self.pose_grund = "Position nicht gefunden"
-                log.warning("Orten: nach einer Umdrehung nichts sicher erkannt, Pose unbekannt")
-                self._orten_schluss()
+                gm, rc, p = self.gridmap, self.cfg.reloc, self.gridmap.pose()
+                with gm._lock:                       # ohne das, was er eben am falschen Ort eintrug
+                    lo = (gm.nach.karte_vorher() if self._orten_kurz and not gm.locked and gm.nach is not None else gm.lo).copy()
+                self._orten_umriss = w.t
+                if not ws.umriss((lo, gm.res, gm.cfg.l_show), rc, self._orten_scan.scan(p), p, self._orten_stuetzen):
+                    self._orten_nichts()
+                    self._orten_schluss()
                 return
         # erst ausgeschwungen und nivelliert (wie der Startpunkt), sonst taugt das Bild nicht
         if b.want_bild and self._start_due is None and getattr(self.robot, "levelled", True):
             z = bild()
             if z is not None and ws.orten(z[0], z[1], None):
                 b.want_bild, self._orten_warte = False, True
+
+    def _orten_nichts(self) -> None:
+        self._orten_vor = None                       # Pose bleibt unbekannt
+        self.pose_grund = "Position nicht gefunden"
+        log.warning("Orten: nach einer Umdrehung nichts sicher erkannt, Pose unbekannt")
 
     def _orten_schluss(self) -> None:
         self._orten_ende()

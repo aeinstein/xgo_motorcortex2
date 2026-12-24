@@ -2157,7 +2157,7 @@ Status JSON <code>grid</code>: <code>pose [x m, y m, yaw °]</code>, <code>start
 </tbody>
 </table>
 <h4 id="position-from-remembered-places-xgonavortenpy-mode-orten">Position from remembered places (<code>xgonav/orten.py</code>, mode <code>orten</code>)<a class="headerlink" href="#position-from-remembered-places-xgonavortenpy-mode-orten" title="Permanent link">&para;</a></h4>
-<p>Since 2026-12-24, <strong>not run on the Rider</strong>; unit tests, simulator, offline on recorded drives.</p>
+<p>Since 2026-12-24. On the Rider: running correction after <code>explore</code> 21 → 10 cm; first <code>orten</code> (kitchen) found nothing because the places there had 0–22 3D points. Outline search since then, not run on the Rider.</p>
 <table>
 <thead>
 <tr>
@@ -2181,6 +2181,14 @@ Status JSON <code>grid</code>: <code>pose [x m, y m, yaw °]</code>, <code>start
 <tr>
 <td>Measurement</td>
 <td>image against all places, best 4: free pose (<code>solvePnPRansac</code>), then planar with fixed camera height. Accepted with ≥ 25 consistent points and if pitch, roll and height of the free pose fit the IMU and the body height; 14–24 points only if a second image agrees (0.3 m, 6°)</td>
+</tr>
+<tr>
+<td>Outline</td>
+<td>nothing sure after the turn: floor boundary of the whole turn searched in the whole map (<code>reloc.suche_global</code>). The shape alone often fits two places; accepted is the one supported by the images (≥ 60 pairs on places within 1.5 m, same relative heading ±15° and same side ±45°, needs no 3D points), another place at most 30 % of that, at most 0.2 m of play along the walls</td>
+</tr>
+<tr>
+<td>Outline offline 2026-12-24</td>
+<td>20 s windows of one drive in the map of another: 249 accepted, none &gt; 0.6 m off, median 18 cm; 44 of 168 windows where no single image was enough. Thresholds were chosen on the same drives. Shape alone: up to 4 of 21 wrong. Kitchen turn at 19:18 (not found on the Rider before this was added): found</td>
 </tr>
 <tr>
 <td>Mode <code>orten</code></td>
@@ -2212,7 +2220,7 @@ Status JSON <code>grid</code>: <code>pose [x m, y m, yaw °]</code>, <code>start
 </tr>
 <tr>
 <td>Cost on the Pi</td>
-<td>main loop: a few comparisons, one grey image (~1 ms) per measurement. Own process (lowest priority): per image ~1–2 s estimated (0.13 s on the GPU host), not measured; after set-down once ~0.5 s per new place for features and 3D points</td>
+<td>main loop: a few comparisons, one grey image (~1 ms) per measurement. Own process (lowest priority): 0.13 s per image on the GPU host; after set-down once ~0.5 s per new place for features and 3D points. Measured 2026-12-24: 1.8–2.5 s per image in mode <code>orten</code> (51 places), 1.4 s for the running correction. Outline: once ~0.4 s (measured 2026-11-11); while turning ~1 ms per floor boundary</td>
 </tr>
 </tbody>
 </table>
