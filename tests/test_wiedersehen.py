@@ -314,7 +314,7 @@ def test_nachzeichnen_gleiche_bahn_gleiche_karte():
 
 def test_nachzeichnen_verteilt_den_fehler():
     """2 % zu viel Kurs über zwei Kreise = 14,4°: eine Messung am Ende bringt Pose, Weg und Karte auf die wahre Bahn."""
-    gut, gm = _karte(), _karte(drift_deg=3.0)
+    gut, gm = _karte(), _karte(drift_deg=10.0)
     _fahre(gut, 1.0)
     wahr = _fahre(gm, 1.02)
     alt = np.abs(gm.lo - gut.lo).sum()
@@ -332,9 +332,35 @@ def test_nachzeichnen_verteilt_den_fehler():
     assert gm.nach.messung(_mess(gm, wahr, 100, 400)) and not gm.nach.anfangen()
 
 
+def test_nachzeichnen_fehler_sitzt_in_der_wende():
+    """3 m hin, 180° rechts, 3 m zurück, 180° links, 3 m hin, mit etwas Schlingern: Der Fehler von 3° landet fast ganz in
+    der Rechtswende, jede Gerade bleibt in sich gerade. Im Stand zählt nichts, auf der Geraden gilt er nicht als stehend."""
+    gm = _karte()
+    na, t, th, marken = gm.nach, 0.0, 0.0, []
+    na.schritt(t, gm.pose())
+    for stueck in (0, -1, 0, 1, 0):
+        marken.append(t)
+        for i in range(200 if stueck == 0 else 60):
+            t += 0.04
+            neu = math.radians(2.0) * math.sin(i / 5) - math.radians(2.0) * math.sin((i - 1) / 5) if stueck == 0 else stueck * math.pi / 60
+            gm.move(0.015 if stueck == 0 else 0.0, neu)
+            na.schritt(t, gm.pose())
+            if i % 3 == 0:
+                gm.add_freespace(_sicht(i), 0.0, t=t)
+    marken.append(t)
+    assert sum(e[0] == "b" for e in na.buch) > 0.9 * (600 + 120) / 3
+    s = na._spur[:na._ns]
+    e = math.radians(3.0)
+    assert na.messung(ws.Messung(True, "gemessen", t, t, t_alt=0.0, sigma_deg=0.1, bild_deg=math.degrees(s[-1, 3] - s[0, 3] - e)))
+    c = np.degrees(np.interp(marken, s[:, 0], na._loesen(na._mess, s[:, 4])))
+    d = np.diff(c)
+    assert c[-1] == pytest.approx(3.0, abs=0.2)
+    assert d[1] > 0.85 * c[-1] and 0.0 < d[3] < 0.12 * c[-1] and max(abs(d[[0, 2, 4]])) < 0.1
+
+
 def test_nachzeichnen_weiterfahren_waehrenddessen():
     """Was beim Zeichnen dazukommt, ist nach dem Tausch dabei; Beobachtungen mit Pose von vorher werden verworfen."""
-    gm = _karte(drift_deg=3.0)
+    gm = _karte(drift_deg=10.0)
     wahr = _fahre(gm, 1.02)
     gm.nach.messung(_mess(gm, wahr, 0, 400))
     assert gm.nach.anfangen() and gm.nach.zeichne()
@@ -394,7 +420,7 @@ def test_app_erste_stelle_und_neuzeichnen():
     cfg.output.web_port = 0
     cfg.detector.enabled = False
     cfg.wiedersehen.enabled = cfg.wiedersehen.zeichnen = True
-    cfg.wiedersehen.drift_deg = 3.0
+    cfg.wiedersehen.drift_deg = 10.0
     robot = SimRobot(cfg.robot)
     world = SimWorld(cfg.camera, robot, None, start=(1.0, 1.5, 0.0))
     a = App(cfg, robot, world, imu=None, floor_net=SimFloorNet(world))

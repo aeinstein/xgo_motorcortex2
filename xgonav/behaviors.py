@@ -1897,8 +1897,9 @@ class MapExplore(Behavior):
 
 class Patrol(Behavior):
     """Streife: Wegpunkte der Route der Reihe nach anfahren (auf Wunsch im Kreis), am Ende oder bei wenig Akku
-    zum Start. Festgefahren: erst neu planen, dann zurücksetzen und den Punkt auslassen; bleibt in einer Runde
-    keiner übrig, zum Start. Bahnprüfung und Sicherheitsschicht gelten wie überall; die Karte ändert sich nicht."""
+    zum Start. Mit [patrol] pause_s = 0 fährt er durch: Der Weg vom Punkt zum übernächsten ist vorher geplant
+    (_danach), am Punkt wechselt er ohne Halt darauf. Festgefahren: erst neu planen, dann zurücksetzen und den Punkt
+    auslassen; bleibt in einer Runde keiner übrig, zum Start. Bahnprüfung und Sicherheitsschicht gelten wie überall; die Karte ändert sich nicht."""
     name = "patrol"
     NO_PATH_RETRY_S = 1.0
 
@@ -1923,6 +1924,7 @@ class Patrol(Behavior):
         self.reason = ""
         self.done = False
         self.want_set_down = False
+        self._danach: list | None = None     # Weg vom angefahrenen Punkt zum nächsten (Durchfahren)
 
     def set_route(self, points, loop: bool) -> None:
         self.points, self.loop = [tuple(p) for p in points], loop
@@ -1951,10 +1953,22 @@ class Patrol(Behavior):
         keep = self.f.path if self.keep_ok else None
         if self.state == "heim":
             return planner.request(w.pose[:2], w.goal[:2], keep=keep, obstacles=obstacles)
-        return planner.request(w.pose[:2], self.points[self.idx], keep=keep, obstacles=obstacles, clear_goal=False)
+        ziel, nach = self.points[self.idx], self._punkt_danach()
+        if nach is not None and self._danach is None:   # je Punkt nur einmal; nach dem Wechsel wird ohnehin neu geplant
+            from .planner import plan_danach
+            return planner.request_fn(plan_danach, grid, tuple(w.pose[:2]), ziel, nach, self.h, keep, obstacles)
+        return planner.request(w.pose[:2], ziel, keep=keep, obstacles=obstacles, clear_goal=False)
+
+    def _punkt_danach(self) -> tuple | None:
+        """Der Punkt nach dem angefahrenen, wenn er dort ohne Halt weiterfahren soll; None = Halt am Punkt."""
+        if self.p.pause_s > 0 or len(self.points) < 2 or (self.idx + 1 == len(self.points) and not self.loop):
+            return None
+        return self.points[(self.idx + 1) % len(self.points)]
 
     def set_path(self, res) -> None:
         self.pending = False
+        if isinstance(res, tuple):
+            res, self._danach = res
         if res is None:
             self.fails += 1
             return
@@ -1981,6 +1995,8 @@ class Patrol(Behavior):
         self.t_point = w.t
         self.stucks = self.fails = 0
         self.f.clear()
+        self._danach = None
+        self.pending = False                 # ein laufender Plan gilt noch dem alten Punkt
         self.t_plan = -1e9
         if self.idx < len(self.points):
             return
@@ -2064,6 +2080,11 @@ class Patrol(Behavior):
         if arrived:
             self.reached += 1
             self.reached_lap += 1
+            if self._danach is not None and dist < self.p.reach_m:
+                weg = self._danach
+                self._next(w)
+                self.f.set_path(weg)         # gleich darauf neu geplant (t_plan), dieser Weg bleibt, solange er frei ist
+                return self._fahre(w)
             self.state, self.until = "schau", w.t + self.p.pause_s
             self.f.clear()
             return Command(0, 0, hmm, "Streife: Punkt %d erreicht" % (self.idx + 1))
@@ -2071,7 +2092,13 @@ class Patrol(Behavior):
             return self._skip(w)
         if self.f.path is None:
             return Command(0, 0, hmm, "Streife: plane Weg zu Punkt %d" % (self.idx + 1))
-        return self.f.drive(w, "Streife: Punkt %d/%d, Runde %d, %.2f m" % (self.idx + 1, len(self.points), self.lap, dist))
+        return self._fahre(w)
+
+    def _fahre(self, w: World) -> Command:
+        px, py = self.points[self.idx]
+        return self.f.drive(w, "Streife: Punkt %d/%d, Runde %d, %.2f m" % (
+            self.idx + 1, len(self.points), self.lap, math.hypot(px - w.pose[0], py - w.pose[1])),
+            slow_end=self._danach is None, weiter=self._danach)
 
 
 def make_behavior(name: str, cfg: BehaviorCfg, rcfg: RobotCfg, target: str | None = None,

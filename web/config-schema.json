@@ -2060,14 +2060,20 @@
       {
        "key": "drift_deg",
        "typ": "float",
-       "default": 0.7,
-       "hilfe": "so weit läuft der Kurs je Wurzel aus 1 m Weg weg (1 sigma; zwei Fahrten)"
+       "default": 1.0,
+       "hilfe": "Wo der Kursfehler entsteht: beim Drehen, nicht auf der Geraden (Nutzer 2026-12-24: Wände eines Raums bleiben parallel, die Räume stehen verdreht zueinander). Sieben Fahrten vom 2026-12-24: 180° rechts ~1,1°, links ~0,3°, geradeaus 0,03 ± 0,1° je Meter. Verteilt nur gemessene Fehler, ändert den Kurs selbst nicht. so weit läuft der Kurs je Wurzel aus 90° Rechtsdrehung weg (1 sigma)"
       },
       {
-       "key": "dreh_m",
+       "key": "links_anteil",
        "typ": "float",
-       "default": 1.0,
-       "hilfe": "90° Drehung zählen wie so viel Weg"
+       "default": 0.1,
+       "hilfe": "90° links zählen so viel wie 90° rechts"
+      },
+      {
+       "key": "weg_anteil",
+       "typ": "float",
+       "default": 0.01,
+       "hilfe": "1 m Weg zählt so viel wie 90° rechts"
       },
       {
        "key": "max_beob",
@@ -2935,8 +2941,8 @@
       {
        "key": "pause_s",
        "typ": "float",
-       "default": 1.5,
-       "hilfe": "am Wegpunkt stehen und schauen"
+       "default": 0.0,
+       "hilfe": "Am Wegpunkt so lange stehen und schauen; 0 = durchfahren: Der Weg zum übernächsten Punkt ist schon geplant, er wechselt ohne Halt darauf. 0 seit 2026-12-24 (vorher 1,5: er hielt an jedem Punkt und drehte dort auf der Stelle)"
       },
       {
        "key": "point_timeout_s",

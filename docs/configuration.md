@@ -434,7 +434,8 @@ Stage 1 measures the heading error of the room map and changes nothing (on on th
 | `sprung_m` / `sprung_deg` | 0.15 / 20 | pose jumps further than it can have driven: forget all places |
 | `zeichnen` | `false` | stage 2: distribute the measured error over the run and redraw the map (`xgonav/nachzeichnen.py`); needs `enabled` |
 | `zeichnen_ab_deg` | 0.7 | redraw only if the heading changes by this much somewhere |
-| `drift_deg` / `dreh_m` | 0.7 / 1.0 | heading drift (1 sigma) per square root of 1 m driven; 90° of turning counts like this many metres |
+| `drift_deg` | 1.0 | heading drift (1 sigma) per square root of 90° turned right |
+| `links_anteil` / `weg_anteil` | 0.1 / 0.01 | 90° turned left / 1 m driven count this much of 90° turned right (`dreh_m` until 2026-12-24) |
 | `max_beob` | 12000 | observations kept (~1 KB each); full: start over, the map stays |
 
 ### `[home]` (return to start)
@@ -453,7 +454,7 @@ Stage 1 measures the heading error of the room map and changes nothing (on on th
 | `glatt_r_m` / `glatt_step_m` | 0.3 / 0.05 | corners of a newly planned path become circular arcs (`planner.glaetten`; home, patrol, the chosen explore path): radius halved up to 3× where the planner's blocked cells require it, else the corner stays. 0 = corners as before 2026-11-25 (work plan point 3: drive curves instead of turning in place) |
 | `kurve_a_mps2` / `kurve_vorschau_m` | 0 / 1.5 | curve speed (`PathFollower.kurve_v`): in every corner of the path up to `kurve_vorschau_m` ahead at most √(a / curvature), braking before it with `end_decel_mps2` (0.3 ≈ 0.3 m/s on a 0.3 m arc). Status `Kurve in …m`. 0 = off (since 2026-11-26, user: speed stays in curves; before 0.3) |
 | `arrive_m` | 0.15 | goal radius |
-| `end_decel_mps2` / `end_lag_s` / `end_min_v` | 0.25 / 1.0 / 0.15 | braking before the path end (every drive that stops there, also `home`/`patrol`; `explore` only without a planned next goal): speed ≤ √(2·a·s), s = remaining path length minus wheel speed × `end_lag_s` (the Rider applies a set-point only after ~0.7–1 s), at least `end_min_v` × `max_v`. Full `explore` speed starts braking ~1.8 m before the end (before 2026-11-23: 0.45 × straight-line distance, from ~0.9 m; `home` did not brake) |
+| `end_decel_mps2` / `end_lag_s` / `end_min_v` | 0.25 / 1.0 / 0.15 | braking before the path end (every drive that stops there, also `home`; `explore` and `patrol` only without a path planned onward): speed ≤ √(2·a·s), s = remaining path length minus wheel speed × `end_lag_s` (the Rider applies a set-point only after ~0.7–1 s), at least `end_min_v` × `max_v`. Full `explore` speed starts braking ~1.8 m before the end (before 2026-11-23: 0.45 × straight-line distance, from ~0.9 m; `home` did not brake) |
 | `free_slow` / `free_rest_m` | true / 0.10 | same braking profile before the first local-map obstacle along the path and on the arc of the drive command (same arc and radius as the arc check, up to 2.5 m; s minus `free_rest_m`) and before the first sharp corner (> `turn_enter_deg`; with pass-through also into the next path; only with `wende_bogen` off or in tight spots). Status `frei …m` when it limits. Before: only the arc check (look-ahead = braking distance + 0.15 m, ~0.85 m at 0.65 m/s) reacted, with a full brake (RiderPi 2026-11-24). The arc check now derives its allowed speed from the faster of command and wheels, so an early lowered command no longer forces a full brake (sim `spalt`: that closed the door via brake spots) |
 | `replan_s` | 2.0 | replan interval (also after 3 s without progress) |
 | `keep_factor` | 1.2 | keep the current path while free and ≤ factor × new path + 0.3 m (not after getting stuck) |
@@ -469,6 +470,15 @@ Stage 1 measures the heading error of the room map and changes nothing (on on th
 | `align_heading` / `align_tol_deg` | true / 10 | turn to start heading at goal |
 | `max_fail` | 3 | consecutive failed plans → stop |
 | `native` | true | A*, path shortening, the path follower's target point and the loops of the frontier search (`explore`: wavefront, scoring of the groups) in the C++ core (`xgonav/native/navfast.cpp`) if built; same result as Python, GIL released during the call. CM4 on the saved room map: `plan()` 113 → 7 ms, `next_goal()` 137 → 14 ms (median) |
+
+### `[patrol]` (route, see [mapping.md](mapping.md#route-and-patrol-xgonavroutepy-mode-patrol))
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `reach_m` | 0.25 | point reached |
+| `pause_s` | 0 | stand and look at each point; 0 = drive through, the path onward is planned ahead (1.5 until 2026-12-24) |
+| `point_timeout_s` | 90 | longer: skip the point |
+| `start_battery` / `return_battery` / `down_battery` | 40 / 30 / 15 | %: do not start / back to the start / set down |
 
 ### `[cpu]`
 Default (RiderPi): `main_cpus [0,1]`, `detector_cpus [2,3]`, `render_cpus [0,1,2,3]`, `freespace_cpus [2,3]`. Empty = no pinning (sim).

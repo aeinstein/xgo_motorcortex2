@@ -1141,6 +1141,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#patrol-route-see-mappingmd" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        [patrol] (route, see mapping.md)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#cpu" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1911,6 +1922,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#patrol-route-see-mappingmd" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        [patrol] (route, see mapping.md)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#cpu" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2660,6 +2682,12 @@
 <td>26 (sim: 0)</td>
 <td></td>
 <td>full-frame columns at the right edge treated as unknown (neither free nor wall) in both maps, sectors, wall lines and overlay: the camera mounting yaw is rotated out of the image, no real content there. <code>0</code> = off</td>
+</tr>
+<tr>
+<td><code>native</code></td>
+<td>true</td>
+<td></td>
+<td>edge, smoothing, columns, roll and sectors in the C++ core (<code>native/freifast.cpp</code>) if built; bit-identical to Python</td>
 </tr>
 </tbody>
 </table>
@@ -3768,9 +3796,14 @@ Sounds: <code>sound</code> true, <code>sound_dir</code> <code>/opt/xgonav/sounds
 <td>redraw only if the heading changes by this much somewhere</td>
 </tr>
 <tr>
-<td><code>drift_deg</code> / <code>dreh_m</code></td>
-<td>0.7 / 1.0</td>
-<td>heading drift (1 sigma) per square root of 1 m driven; 90° of turning counts like this many metres</td>
+<td><code>drift_deg</code></td>
+<td>1.0</td>
+<td>heading drift (1 sigma) per square root of 90° turned right</td>
+</tr>
+<tr>
+<td><code>links_anteil</code> / <code>weg_anteil</code></td>
+<td>0.1 / 0.01</td>
+<td>90° turned left / 1 m driven count this much of 90° turned right (<code>dreh_m</code> until 2026-12-24)</td>
 </tr>
 <tr>
 <td><code>max_beob</code></td>
@@ -3857,7 +3890,7 @@ Sounds: <code>sound</code> true, <code>sound_dir</code> <code>/opt/xgonav/sounds
 <tr>
 <td><code>end_decel_mps2</code> / <code>end_lag_s</code> / <code>end_min_v</code></td>
 <td>0.25 / 1.0 / 0.15</td>
-<td>braking before the path end (every drive that stops there, also <code>home</code>/<code>patrol</code>; <code>explore</code> only without a planned next goal): speed ≤ √(2·a·s), s = remaining path length minus wheel speed × <code>end_lag_s</code> (the Rider applies a set-point only after ~0.7–1 s), at least <code>end_min_v</code> × <code>max_v</code>. Full <code>explore</code> speed starts braking ~1.8 m before the end (before 2026-11-23: 0.45 × straight-line distance, from ~0.9 m; <code>home</code> did not brake)</td>
+<td>braking before the path end (every drive that stops there, also <code>home</code>; <code>explore</code> and <code>patrol</code> only without a path planned onward): speed ≤ √(2·a·s), s = remaining path length minus wheel speed × <code>end_lag_s</code> (the Rider applies a set-point only after ~0.7–1 s), at least <code>end_min_v</code> × <code>max_v</code>. Full <code>explore</code> speed starts braking ~1.8 m before the end (before 2026-11-23: 0.45 × straight-line distance, from ~0.9 m; <code>home</code> did not brake)</td>
 </tr>
 <tr>
 <td><code>free_slow</code> / <code>free_rest_m</code></td>
@@ -3933,6 +3966,38 @@ Sounds: <code>sound</code> true, <code>sound_dir</code> <code>/opt/xgonav/sounds
 <td><code>native</code></td>
 <td>true</td>
 <td>A*, path shortening, the path follower's target point and the loops of the frontier search (<code>explore</code>: wavefront, scoring of the groups) in the C++ core (<code>xgonav/native/navfast.cpp</code>) if built; same result as Python, GIL released during the call. CM4 on the saved room map: <code>plan()</code> 113 → 7 ms, <code>next_goal()</code> 137 → 14 ms (median)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="patrol-route-see-mappingmd"><code>[patrol]</code> (route, see <a href="mapping.html#route-and-patrol-xgonavroutepy-mode-patrol">mapping.md</a>)<a class="headerlink" href="#patrol-route-see-mappingmd" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>reach_m</code></td>
+<td>0.25</td>
+<td>point reached</td>
+</tr>
+<tr>
+<td><code>pause_s</code></td>
+<td>0</td>
+<td>stand and look at each point; 0 = drive through, the path onward is planned ahead (1.5 until 2026-12-24)</td>
+</tr>
+<tr>
+<td><code>point_timeout_s</code></td>
+<td>90</td>
+<td>longer: skip the point</td>
+</tr>
+<tr>
+<td><code>start_battery</code> / <code>return_battery</code> / <code>down_battery</code></td>
+<td>40 / 30 / 15</td>
+<td>%: do not start / back to the start / set down</td>
 </tr>
 </tbody>
 </table>

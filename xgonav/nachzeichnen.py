@@ -6,11 +6,12 @@ Pose nur ab jetzt zu korrigieren hilft ihr nicht. Deshalb:
 
   Mitschreiben  Jede Beobachtung und jede andere Änderung der Karte mit Zeit und roher Pose (Koppelnavigation ohne
                 Korrekturen), dazu die rohe Bahn. Im Stand nur jede STEHT_N-te Beobachtung.
-  Verteilen     Der Kurs läuft als Irrfahrt weg, je Meter Weg und je 90° Drehung (dreh_m) gleich viel; im Stand
-                nicht. Alle Messungen zusammen ergeben den wahrscheinlichsten Verlauf c(t) (Gauß-Prozess, eine kleine
+  Verteilen     Der Kurs läuft als Irrfahrt weg, beim Drehen, rechts mehr als links (links_anteil), auf Geraden fast
+                nicht (weg_anteil), im Stand nicht: Räume bleiben in sich gerade, geknickt wird an den Wenden. Alle Messungen zusammen ergeben den wahrscheinlichsten Verlauf c(t) (Gauß-Prozess, eine kleine
                 Gleichung je Messung). Eine Messung, die nicht dazu passt, wird verworfen.
-                Nachgerechnet 2026-12-24 an zwei Fahrten mit bekanntem Verlauf, eine Messung am Ende: Kursfehler
-                unterwegs im Mittel 2,5 -> 0,6° und 1,5 -> 0,2°.
+                Nachgerechnet 2026-12-24 an sieben Fahrten, eine lange Messung bekannt, die übrigen vorhergesagt: im
+                Mittel 0,40° daneben (Verteilung über Weg und Drehwinkel wie vorher: 0,45°; nur nach Drehwinkel ohne
+                Richtung: 0,51°).
   Zeichnen      Die Bahn wird mit dem korrigierten Kurs neu aufsummiert, alle Beobachtungen kommen mit den neuen
                 Posen in eine zweite Karte. Das läuft im Thread der Raumkarte in kleinen Portionen zwischen den
                 laufenden Beobachtungen; die alte Karte gilt bis zum Tausch.
@@ -39,6 +40,7 @@ log = logging.getLogger(__name__)
 
 STEHT_N = 8              # im Stand nur jede so vielte Beobachtung (die Zellen sind nach wenigen gesättigt)
 STEHT_AB = 16            # nach so vielen am selben Fleck
+DREH_TOT = math.radians(3.0)   # Pendeln und Lenken auf der Geraden bis ±3° zählt nicht als Drehung
 LINIEN_N = 3             # Wandlinien aus jeder so vielten Beobachtung (~3 ms je Stück am CM4)
 PORTION = 12             # Beobachtungen je Portion (~4 ms am CM4, mit Wandlinien ~16 ms)
 REST_MAX = 8             # höchstens so viele zeichnet die Hauptschleife beim Tausch selbst nach
@@ -141,7 +143,8 @@ class Nachzeichner:
         self.buch: list = []
         self._basis = None               # Karte vor dem ersten Eintrag
         self._pfad = list(gm.path)
-        self._spur = np.empty((256, 5))  # t, x, y, th, Gewicht (aufsummiert)
+        self._spur = np.empty((256, 6))  # t, x, y, th, Gewicht, Bewegung (beide aufsummiert)
+        self._th_ref = 0.0               # Kurs, dem th um höchstens DREH_TOT vorausläuft
         self._ns = 0
         self._mess: list = []            # (t_alt, t_neu, Kursfehler rad, sigma rad)
         self._verl: Verlauf | None = None
@@ -173,7 +176,7 @@ class Nachzeichner:
 
     def beobachtung(self, t: float, pose: tuple, pitch: float, fs) -> None:
         self._vor()
-        g = float(self._spur[self._ns - 1, 4]) if self._ns else 0.0
+        g = float(self._spur[self._ns - 1, 5]) if self._ns else 0.0
         if g - self._steht_w > 0.02:
             self._steht, self._steht_w = 0, g
         self._steht += 1
@@ -211,13 +214,18 @@ class Nachzeichner:
             d, w = math.hypot(x - a[1], y - a[2]), abs(th - a[3])
             if d < 0.005 and w < 0.005 and t - a[0] < 1.0 or t <= a[0]:
                 return
-            # im Stand zittert die Pose um Millimeter: das ist kein Weg
-            g = a[4] + (d + self.cfg.dreh_m * w / (math.pi / 2) if d >= 0.005 or w >= 0.005 else 0.0)
+            g, b = a[4], a[5]
+            if d >= 0.005 or w >= 0.005:                 # im Stand zittert die Pose um Millimeter: das ist kein Weg
+                ref = min(max(self._th_ref, th - DREH_TOT), th + DREH_TOT)
+                dreh, self._th_ref = (ref - self._th_ref) / (math.pi / 2), ref
+                g += (self.cfg.links_anteil * dreh if dreh > 0 else -dreh) + self.cfg.weg_anteil * d
+                b += d + w / (math.pi / 2)
         else:
-            g = 0.0
+            g = b = 0.0
+            self._th_ref = th
         if n == len(s):
             self._spur = s = np.concatenate([s, np.empty_like(s)])
-        s[n] = (t, x, y, th, g)
+        s[n] = (t, x, y, th, g, b)
         self._ns = n + 1
 
     # ---- Verteilen ------------------------------------------------------------------------------------------

@@ -729,8 +729,12 @@ class WiedersehenCfg:
     # im Thread der Raumkarte. Aus, bis es am Rider gefahren ist.
     zeichnen: bool = False
     zeichnen_ab_deg: float = 0.7       # erst zeichnen, wenn sich der Kurs irgendwo um so viel ändert
-    drift_deg: float = 0.7             # so weit läuft der Kurs je Wurzel aus 1 m Weg weg (1 sigma; zwei Fahrten)
-    dreh_m: float = 1.0                # 90° Drehung zählen wie so viel Weg
+    # Wo der Kursfehler entsteht: beim Drehen, nicht auf der Geraden (Nutzer 2026-12-24: Wände eines Raums bleiben parallel,
+    # die Räume stehen verdreht zueinander). Sieben Fahrten vom 2026-12-24: 180° rechts ~1,1°, links ~0,3°, geradeaus
+    # 0,03 ± 0,1° je Meter. Verteilt nur gemessene Fehler, ändert den Kurs selbst nicht.
+    drift_deg: float = 1.0             # so weit läuft der Kurs je Wurzel aus 90° Rechtsdrehung weg (1 sigma)
+    links_anteil: float = 0.1          # 90° links zählen so viel wie 90° rechts
+    weg_anteil: float = 0.01           # 1 m Weg zählt so viel wie 90° rechts
     max_beob: int = 12000              # Mitschnitt, ~1 KB je Beobachtung; voll: von vorn, die Karte bleibt (~15 min Fahrt)
 
 
@@ -957,7 +961,9 @@ class ExploreCfg:
 class PatrolCfg:
     # Streife: Route abfahren (xgonav/route.py, Modus patrol)
     reach_m: float = 0.25              # Wegpunkt erreicht
-    pause_s: float = 1.5               # am Wegpunkt stehen und schauen
+    # Am Wegpunkt so lange stehen und schauen; 0 = durchfahren: Der Weg zum übernächsten Punkt ist schon geplant, er
+    # wechselt ohne Halt darauf. 0 seit 2026-12-24 (vorher 1,5: er hielt an jedem Punkt und drehte dort auf der Stelle)
+    pause_s: float = 0.0
     point_timeout_s: float = 90.0      # länger: Wegpunkt auslassen
     start_battery: int = 40            # %: darunter nicht losfahren
     return_battery: int = 30           # %: zurück zum Start
@@ -1616,6 +1622,7 @@ ENTFERNT.update({"emotion.dir": "seit 2026-11-28 nur noch der Augengenerator im 
                  "emotion.augen_fifo": "seit 2026-12-22 [emotion] augen = /proc/xgonav/augen (Kernelmodul xgonav-proc)"})
 ENTFERNT.update({k: "seit 2026-12-01: Kurs = entfaltete Gier ohne Faktoren (Nutzer: Gier ist genau)"
                  for k in ("imu.yaw_scale_left", "imu.yaw_scale_right")})
+ENTFERNT.update({"wiedersehen.dreh_m": "seit 2026-12-24 sitzt der Kursfehler in den Drehungen: links_anteil, weg_anteil"})
 UMBENANNT = {"freespace.shadow_net": "freespace.net"}
 
 # Die Defaults oben sind die Werte des RiderPi (/opt/xgonav/config.toml ohne Pfade unter /opt). Simulator und Tests

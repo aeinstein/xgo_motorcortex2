@@ -1552,7 +1552,7 @@
 </tr>
 <tr>
 <td><code>freespace.py</code></td>
-<td>FloorNet boundary rows → free fraction per column and sectors, rolled by the camera roll; <code>FreeSpaceWorker</code> runs the network in its own thread. No fallback: without the network the Rider is blind (<code>safety()</code> stops)</td>
+<td>FloorNet boundary rows → free fraction per column and sectors, rolled by the camera roll; <code>FreeSpaceWorker</code> runs the network in its own thread; everything after the network (edge, smoothing, columns, roll, sectors) is one call into <code>native/freifast.cpp</code> if built, same result as Python. No fallback: without the network the Rider is blind (<code>safety()</code> stops)</td>
 </tr>
 <tr>
 <td><code>jpeg.py</code></td>

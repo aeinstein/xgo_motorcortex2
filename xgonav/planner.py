@@ -397,6 +397,14 @@ def plan(grid: GridMap, start_xy: tuple[float, float], goal_xy: tuple[float, flo
     return glaetten(out, cfg.glatt_r_m, cfg.glatt_step_m, lambda px, py: not blocked[local((px, py))])
 
 
+def plan_danach(grid: GridMap, start_xy, goal_xy, next_xy, cfg: HomeCfg, keep=None, obstacles=None) -> tuple:
+    """Streife ohne Halt am Wegpunkt: (Weg zu goal_xy, Weg von dort weiter zu next_xy), je None = kein Weg."""
+    if callable(obstacles):
+        obstacles = obstacles()                         # einmal für beide Wege
+    weg = plan(grid, start_xy, goal_xy, cfg, keep, obstacles, clear_goal=False)
+    return weg, None if weg is None else plan(grid, goal_xy, next_xy, cfg, None, obstacles, clear_goal=False)
+
+
 class PlannerWorker:
     """Plant in eigenem Thread. request() ersetzt einen noch nicht begonnenen Auftrag;
     poll() liefert (Auftragsnummer, Weg oder None) genau einmal je fertigem Auftrag."""

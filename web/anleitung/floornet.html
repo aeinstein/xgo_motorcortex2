@@ -1774,7 +1774,7 @@ python export.py run/floornet.pt --out models/floornet_&lt;name&gt;.bin
 </table>
 <p>The drive rows come from different scenes and light; they are not a clean comparison. The plan goal p95 &lt; 15 ms is missed while driving.</p>
 <h2 id="smoothing-over-time-2026-11-11">Smoothing over time (2026-11-11)<a class="headerlink" href="#smoothing-over-time-2026-11-11" title="Permanent link">&para;</a></h2>
-<p><code>[freespace] net_smooth_n</code> (<code>xgonav/floornet.py</code>, <code>ZeilenGlaetter</code>; 3 on the Rider): the last n network outputs are mapped onto the current frame through the floor plane (map pose, pitch), the median per column counts. No retraining, numpy on n × 80 values. Measured with <code>tools/floornet/glaetten_eval.py</code> on explore10–12 (4 551 frames, every second camera frame, network <code>lauf_stage3</code>, stage 3 labels of prompt 10):</p>
+<p><code>[freespace] net_smooth_n</code> (<code>xgonav/floornet.py</code>, <code>ZeilenGlaetter</code>; 3 on the Rider): the last n network outputs are mapped onto the current frame through the floor plane (map pose, pitch), the median per column counts. No retraining, n × 80 values, on the Rider in C++ (<code>native/freifast.cpp</code>). Measured with <code>tools/floornet/glaetten_eval.py</code> on explore10–12 (4 551 frames, every second camera frame, network <code>lauf_stage3</code>, stage 3 labels of prompt 10):</p>
 <table>
 <thead>
 <tr>

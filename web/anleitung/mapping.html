@@ -2098,7 +2098,7 @@ Status JSON <code>grid</code>: <code>pose [x m, y m, yaw °]</code>, <code>start
 </tr>
 <tr>
 <td>Distribution</td>
-<td>the heading drifts like a random walk per metre driven, 90° of turning counts like <code>dreh_m</code>; all measurements together give the most likely error over time. A measurement that does not fit is rejected</td>
+<td>the heading drifts like a random walk while turning, right more than left (<code>links_anteil</code>), hardly on straights (<code>weg_anteil</code>): rooms stay straight, the map bends at the turns. Weaving within ±3° does not count. From seven runs on 2026-12-24: ~1.1° per 180° right, ~0.3° left, 0.03 ± 0.1° per metre straight. All measurements together give the most likely error over time. A measurement that does not fit is rejected</td>
 </tr>
 <tr>
 <td>Redraw</td>
@@ -2169,7 +2169,7 @@ Status JSON <code>grid</code>: <code>pose [x m, y m, yaw °]</code>, <code>start
 </tr>
 <tr>
 <td>Patrol</td>
-<td>points in order, <code>pause_s</code> 1.5 s each; stuck: replan, then back up and skip the point; contact, <code>max_fail</code> plans without a way or <code>point_timeout_s</code> 90 s: skip. No point reached in a lap, or end of a non-loop route: to the start</td>
+<td>points in order without stopping: the path from the current point to the next but one is planned ahead (<code>planner.plan_danach</code>, once per point), within <code>reach_m</code> 0.25 m he switches to it. <code>[patrol] pause_s</code> &gt; 0: stand that long at each point instead (1.5 until 2026-12-24). No way onward, or the last point of a non-loop route: stop there. Stuck: replan, then back up and skip the point; contact, <code>max_fail</code> plans without a way or <code>point_timeout_s</code> 90 s: skip. No point reached in a lap, or end of a non-loop route: to the start</td>
 </tr>
 <tr>
 <td>Near enough</td>

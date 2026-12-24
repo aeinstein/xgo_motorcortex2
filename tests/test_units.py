@@ -3622,9 +3622,10 @@ def test_home_stuck_near_goal_counts_as_arrived():
     assert m.done and c.v == 0 and "daneben" in m.reason
 
 
-def _patrol(points, loop=False):
+def _patrol(points, loop=False, pause_s=1.5):
     from xgonav.behaviors import Patrol
     cfg = Config.neutral()
+    cfg.patrol.pause_s = pause_s
     b = Patrol(cfg.behavior, cfg.robot, cfg.home, cfg.patrol)
     b.set_route(points, loop)
     return cfg, b
@@ -3646,6 +3647,44 @@ def test_patrol_visits_points_and_returns():
     b.set_path([(1.0, 0.95), (0.0, 0.0)])
     b.step(_world_at(12.0, (0.05, 0.0, 0.0)))
     assert b.done and "am Start" in b.reason
+
+
+def test_patrol_faehrt_durch():
+    """pause_s = 0: Am Punkt wechselt er ohne Halt auf den vorausgeplanten Weg; ein noch laufender Plan zum alten Punkt
+    gilt nicht mehr. Ohne Vorausplanung hält er kurz und plant neu."""
+    cfg, b = _patrol([(2.0, 0.0), (2.0, 2.0), (0.0, 2.0)], loop=True, pause_s=0.0)
+    assert b.want_plan(0.0)
+    b.set_path(([(0.0, 0.0), (2.0, 0.0)], [(2.0, 0.0), (2.0, 2.0)]))
+    assert b.step(_world_at(0.0, (0.0, 0.0, 0.0))).v > 0
+    # kurz vor dem Punkt bremst er nicht (kein Wegende), mit Halt schon
+    nah = _world_at(1.0, (1.7, 0.0, 0.0))
+    nah.v_rad = 0.27
+    frei = b.step(nah).v
+    cfg2, h = _patrol([(2.0, 0.0), (2.0, 2.0)], loop=True)
+    h.rcfg.vel_strecke = False
+    h.set_path([(0.0, 0.0), (2.0, 0.0)])
+    assert h.step(nah).v < 0.7 * frei
+    assert b.want_plan(5.0) and b.pending                       # Plan zu Punkt 1 läuft noch
+    c = b.step(_world_at(5.1, (1.8, 0.0, 0.3)))
+    assert c.v > 0 and b.state == "fahrt" and b.idx == 1 and b.reached == 1 and "Punkt 2/3" in c.status
+    assert b.path == [(2.0, 0.0), (2.0, 2.0)] and not b.pending and b._danach is None
+    assert b.want_plan(5.2) and b.keep_ok                       # sofort neu, der Weg darf bleiben
+    b.set_path(([(1.8, 0.0), (2.0, 2.0)], None))                # kein Weg weiter: Halt, dann neu planen
+    assert b.step(_world_at(8.0, (2.0, 1.9, 1.5))).v == 0 and b.state == "schau"
+    b.step(_world_at(8.1, (2.0, 1.9, 1.5)))
+    assert b.state == "fahrt" and b.idx == 2
+    b.set_path(([(2.0, 1.9), (0.0, 2.0)], [(0.0, 2.0), (2.0, 0.0)]))
+    b.step(_world_at(11.0, (0.1, 2.0, 3.1)))
+    assert b.idx == 0 and b.lap == 2 and b.path == [(0.0, 2.0), (2.0, 0.0)]
+
+
+def test_plan_danach():
+    from xgonav.planner import plan, plan_danach
+    cfg, m = _route_map()
+    a, b, c = (0.0, 0.0), (1.5, 0.0), (1.5, 1.5)
+    weg, danach = plan_danach(m, a, b, c, cfg.home)
+    assert weg == plan(m, a, b, cfg.home, clear_goal=False) and danach[0] == b and danach[-1] == c
+    assert plan_danach(m, a, (5.0, 5.0), c, cfg.home) == (None, None)
 
 
 def test_patrol_skips_stuck_point_and_loops():
