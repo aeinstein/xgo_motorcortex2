@@ -194,7 +194,8 @@ class App:
             self.fs_worker = FreeSpaceWorker(self.fse, net, cfg.cpu.freespace_cpus, cfg.freespace.net_smooth_n)
         m = cfg.map
         self.lmap = LocalMap(self.geo, self.fse.W, self.fse.H, max_age_s=m.max_age_s, confirm=m.confirm,
-                             confirm_radius_m=m.confirm_radius_m, radius_m=m.radius_m, native=m.native) \
+                             confirm_radius_m=m.confirm_radius_m, radius_m=m.radius_m, native=m.native,
+                             mittel_n=m.mittel_n, mittel_quad=m.mittel_quad, mittel_min_m=m.mittel_min_m) \
             if self.fse else None
         if self.lmap is not None and self.lmap.backend == "c++":
             log.info("Merkkarte, Planer, Frontier-Suche: C++-Kern (navfast)")

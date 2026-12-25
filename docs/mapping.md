@@ -20,7 +20,9 @@ Status JSON: `odom.src` = `räder` | `befehl`, `odom.m` = total distance.
 | Motion | distance from wheel odometry; heading from the dead-reckoning step (same as the room map); during slip the distance comes from the wheel matching the IMU turn |
 | Lifetime | `map.max_age_s` = 4 s |
 | Range | 2.5 m |
-| Confirmation | point blocks only with ≥ `map.confirm` observations within `confirm_radius_m` (RiderPi: 3 within 0.08 m) |
+| Averaging | `map.mittel_n` 10 (since 2026-12-25): per ray the boundary distance is averaged with the remembered points of the same direction closer than max(`mittel_min_m` 0.04, `mittel_quad` 0.10 · d²) into one point (last ~10 measurements); 0 = every measurement is its own point |
+| Why | run 20261225-143311, wall distance vs. the same wall seen from < 0.8 m: median within ±5 cm up to 2.4 m, single measurement ±5 cm at 1 m, ±30 cm at 2.2 m. Clearing removed only the points that were too near, so a wall moved backwards while approaching. Replay old → averaged: wall thickness 19–32 → 3–5 cm, farthest point +12…+19 → +2…+3 cm behind the wall (0.4–2 m), ~2000 → ~120 points |
+| Confirmation | point blocks only with ≥ `map.confirm` observations within `confirm_radius_m` (RiderPi: 3 within 0.08 m) or averaged from as many |
 | Use | `App._arc_check()`: each command checked as an arc, forward and reverse |
 | Purpose | obstacles that left the ±31° (sim) / ±45° (RiderPi) field of view |
 

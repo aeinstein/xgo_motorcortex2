@@ -175,7 +175,7 @@ Floor boundary from FloorNet only (`xgonav/freespace.py`, `docs/floornet.md`). T
 | `native` | true | | edge, smoothing, columns, roll and sectors in the C++ core (`native/freifast.cpp`) if built; bit-identical to Python |
 
 ### `[map]` (short-term local map)
-`max_age_s` 4.0, `confirm` 3, `confirm_radius_m` 0.08, `radius_m` 0.18 (path check: a confirmed point closer than this to the arc brakes), `radius_tight_m` 0.08 (same while the path follower drives a tight spot, `home.tight_m`; Rider half width 5.8 cm per CAD); moves with the dead-reckoning step (`[odom]`). `native` true: moving, entering (ground geometry, clear seen floor, thin, forget), confirming and the arc check in the C++ core (`xgonav/native/navfast.cpp`) if built; same result as numpy (CM4, 2000 points: arc check after a new observation 5.8 → 0.4 ms, confirmed points for the planner 94 → 0.6 ms).
+`max_age_s` 4.0, `confirm` 3, `confirm_radius_m` 0.08, `mittel_n` 10 / `mittel_quad` 0.10 / `mittel_min_m` 0.04 (average the boundary distance per ray, 0 = off; [mapping.md](mapping.md)), `radius_m` 0.18 (path check: a confirmed point closer than this to the arc brakes), `radius_tight_m` 0.08 (same while the path follower drives a tight spot, `home.tight_m`; Rider half width 5.8 cm per CAD); moves with the dead-reckoning step (`[odom]`). `native` true: moving, entering (ground geometry, clear seen floor, thin, forget), confirming and the arc check in the C++ core (`xgonav/native/navfast.cpp`) if built; same result as numpy (CM4, 2000 points: arc check after a new observation 5.8 → 0.4 ms, confirmed points for the planner 94 → 0.6 ms).
 
 ### `[behavior]`
 | Key | Default | RiderPi |

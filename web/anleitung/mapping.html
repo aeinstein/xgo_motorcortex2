@@ -1722,8 +1722,16 @@ Status JSON: <code>odom.src</code> = <code>räder</code> | <code>befehl</code>, 
 <td>2.5 m</td>
 </tr>
 <tr>
+<td>Averaging</td>
+<td><code>map.mittel_n</code> 10 (since 2026-12-25): per ray the boundary distance is averaged with the remembered points of the same direction closer than max(<code>mittel_min_m</code> 0.04, <code>mittel_quad</code> 0.10 · d²) into one point (last ~10 measurements); 0 = every measurement is its own point</td>
+</tr>
+<tr>
+<td>Why</td>
+<td>run 20261225-143311, wall distance vs. the same wall seen from &lt; 0.8 m: median within ±5 cm up to 2.4 m, single measurement ±5 cm at 1 m, ±30 cm at 2.2 m. Clearing removed only the points that were too near, so a wall moved backwards while approaching. Replay old → averaged: wall thickness 19–32 → 3–5 cm, farthest point +12…+19 → +2…+3 cm behind the wall (0.4–2 m), ~2000 → ~120 points</td>
+</tr>
+<tr>
 <td>Confirmation</td>
-<td>point blocks only with ≥ <code>map.confirm</code> observations within <code>confirm_radius_m</code> (RiderPi: 3 within 0.08 m)</td>
+<td>point blocks only with ≥ <code>map.confirm</code> observations within <code>confirm_radius_m</code> (RiderPi: 3 within 0.08 m) or averaged from as many</td>
 </tr>
 <tr>
 <td>Use</td>

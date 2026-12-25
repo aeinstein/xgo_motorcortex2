@@ -182,11 +182,11 @@ def test_next_goal_matches_python():
     assert ziele > 6
 
 
-def _lmap_pair(confirm=3):
+def _lmap_pair(confirm=3, mittel_n=0):
     from xgonav.localmap import LocalMap
     geo = CamGeometry(640, 480, 91.0, 1.39, 43.0, 85.0)
-    a = LocalMap(geo, 160, 120, max_age_s=1.5, confirm=confirm, confirm_radius_m=0.06)
-    b = LocalMap(geo, 160, 120, max_age_s=1.5, confirm=confirm, confirm_radius_m=0.06, native=False)
+    a = LocalMap(geo, 160, 120, max_age_s=1.5, confirm=confirm, confirm_radius_m=0.06, mittel_n=mittel_n)
+    b = LocalMap(geo, 160, 120, max_age_s=1.5, confirm=confirm, confirm_radius_m=0.06, native=False, mittel_n=mittel_n)
     assert (a.backend, b.backend) == ("c++", "python")
     return geo, a, b
 
@@ -196,8 +196,8 @@ def test_localmap_matches_numpy():
     Zwischenspeicher) und dieselbe freie Strecke samt sperrenden Punkten."""
     from xgonav.freespace import FreeSpace
     rng = np.random.default_rng(7)
-    for confirm in (3, 1):
-        geo, a, b = _lmap_pair(confirm)
+    for confirm, mittel in ((3, 0), (1, 0), (3, 10), (1, 10)):
+        geo, a, b = _lmap_pair(confirm, mittel)
         hz = geo.horizon_row(0) / 4
         gesperrt = frei = 0
         base = np.clip(0.55 + 0.2 * np.sin(np.linspace(0, 9, 160)), 0, 1)
@@ -211,7 +211,7 @@ def test_localmap_matches_numpy():
             for m in (a, b):
                 m.move(ds, dyaw)
                 m.add_freespace(fs, 0.1 * k, pd)
-            assert _gleich(a.pts, b.pts) and np.array_equal(a.obs, b.obs)
+            assert _gleich(a.pts, b.pts) and np.array_equal(a.obs, b.obs) and np.array_equal(a.cnt, b.cnt)
             for reach in (0.4, 1.0, math.inf):
                 assert _gleich(a.confirmed_points(reach), b.confirmed_points(reach))
             assert _gleich(a.confirmed_later(1.0)(), b.confirmed_later(1.0)())
@@ -236,7 +236,7 @@ def test_localmap_matches_numpy():
                 assert _gleich(ha[0], hb[0])
             ga, gb = a.gap_center(), b.gap_center()
             assert (ga is None) == (gb is None) and (ga is None or _gleich(ga, gb))
-        assert gesperrt > 10 and frei > 10 and len(a.pts) > 200
+        assert gesperrt > 10 and frei > 10 and len(a.pts) > (40 if mittel else 200)
 
 
 def test_localmap_confirm_far_points_and_large_extent():
@@ -257,12 +257,13 @@ def test_localmap_confirm_far_points_and_large_extent():
     assert isinstance(a, LocalMap)
 
 
-def test_localmap_add_edge_cases_match_numpy():
+@pytest.mark.parametrize("mittel", (0, 10))
+def test_localmap_add_edge_cases_match_numpy(mittel):
     """Eintragen: bekannter Bereich je Spalte (known_from), frei bis zum Horizont, alles verdeckt, leere Karte,
     mehr als MAX_POINTS Punkte und altes Vergessen ergeben dieselben Felder wie numpy."""
     from xgonav.freespace import FreeSpace
     rng = np.random.default_rng(12)
-    geo, a, b = _lmap_pair(2)
+    geo, a, b = _lmap_pair(2, mittel)
     a.MAX_POINTS = b.MAX_POINTS = 400
     hz = geo.horizon_row(0) / 4
     geloescht = 0
@@ -285,6 +286,7 @@ def test_localmap_add_edge_cases_match_numpy():
         geloescht += len(a.pts) < n0
         assert a.pts.dtype == b.pts.dtype and a.t.dtype == b.t.dtype and a.obs.dtype == b.obs.dtype
         assert _gleich(a.pts, b.pts) and np.array_equal(a.t, b.t) and np.array_equal(a.obs, b.obs), k
+        assert np.array_equal(a.cnt, b.cnt), k
         assert a._obs_n == b._obs_n and len(a.pts) <= 400
     assert geloescht > 10 and len(a.pts) > 50
 

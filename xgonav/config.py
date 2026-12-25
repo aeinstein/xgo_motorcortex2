@@ -368,6 +368,15 @@ class MapCfg:
     # mindestens confirm Beobachtungen liegen. 1 = jede Einzelbeobachtung zählt (wie bisher).
     confirm: int = 3
     confirm_radius_m: float = 0.08
+    # Entfernung der Bodengrenze je Strahl über so viele Messungen mitteln statt jede einzeln zu merken (Nutzer
+    # 2026-12-25: die Wand wandert beim Zufahren nach hinten). Fahrt 20261225-143311 (nachgerechnet): Im Mittel stimmt
+    # die Entfernung bis 2,4 m auf ±5 cm, die einzelne streut ±5 cm bei 1 m und ±30 cm bei 2,2 m; das Freiräumen löschte
+    # nur die zu nahen Punkte. Gemittelt ist die Wand 4-5 cm dick statt 19-32 cm. 0 = aus.
+    mittel_n: int = 10
+    # Zur selben Wand gehören Punkte einer Richtung, die näher als max(mittel_min_m, mittel_quad · Entfernung²) an der
+    # neuen Messung liegen (doppelte Streuung: 0,5 m ±4 cm, 1 m ±10 cm, 2 m ±40 cm)
+    mittel_quad: float = 0.10
+    mittel_min_m: float = 0.04
     # Sicherheitsradius der Bahnprüfung: ein bestätigter Punkt näher als so an der Bahn bremst (Lücken ab ~0,36 m).
     radius_m: float = 0.18
     # Derselbe Radius, solange der Wegfolger eine Engstelle fährt ([home] tight_m). Der Rider ist laut CAD

@@ -20,7 +20,7 @@
 
 namespace {
 
-constexpr int kNavAbi = 5;   // bei Änderung der Strukturen oder Signaturen erhöhen (navfast.py prüft das)
+constexpr int kNavAbi = 6;   // bei Änderung der Strukturen oder Signaturen erhöhen (navfast.py prüft das)
 constexpr double kInf = std::numeric_limits<double>::infinity();
 constexpr double kPi = 3.141592653589793;   // math.pi
 
@@ -593,16 +593,21 @@ struct LmapAdd {
     double sc, cx, f, cam_fwd;          // Vollbild-Pixel je Spalte, Bildspalte der Fahrtrichtung, Brennweite, Kamera vor der Achse
     double max_range, far_range;        // far_range = max_range * 1.5
     double max_age, now, lim;           // lim = MIN_SPACING ** 2
+    double mittel_n;                    // Mittel über so viele Messungen ([map] mittel_n), 0 = aus
+    double mittel_tol, mittel_min;      // gehört zur selben Wand: Abstand < max(mittel_min, mittel_tol * Entfernung²)
     GeoRow geo;
 };
 
 // localmap.LocalMap.add_freespace: Entfernung je Spalte aus der Bodengrenze (Geometrie wie ground_dist_np),
 // alte Punkte entfernen, wo die Beobachtung freien Boden zeigt (_clear_seen), die Grenze jeder zweiten Spalte
+// (mit mittel_n gemittelt mit den alten Punkten derselben Richtung, _mitteln)
 // ausgedünnt anhängen, Altes und Fernes vergessen (_prune). grenze: Bodengrenze je Spalte (NaN = verdeckt),
-// kf (oder null): je Spalte, ab wo sie messbar ist (gleiche Normierung). Schreibt nach pts_o/t_o/obs_o
+// kf (oder null): je Spalte, ab wo sie messbar ist (gleiche Normierung). cnt: Messungen je Punkt. Schreibt nach
+// pts_o/t_o/obs_o/cnt_o
 // (Platz für n + ncols / 2 + 1), die Eingaben bleiben unverändert. Rückgabe: Anzahl Punkte.
-XGO_API int64_t lmap_add(const LmapAdd* p, const double* pts, const double* t, const int64_t* obs,
-                         const double* grenze, const double* kf, double* pts_o, double* t_o, int64_t* obs_o) {
+XGO_API int64_t lmap_add(const LmapAdd* p, const double* pts, const double* t, const int64_t* obs, const double* cnt,
+                         const double* grenze, const double* kf, double* pts_o, double* t_o, int64_t* obs_o,
+                         double* cnt_o) {
     const int64_t n = p->n, nc = p->ncols;
     int64_t m = 0;
     // Spalten ohne messbaren Boden gelten als verdeckt; Entfernung der Grenze und des messbaren Bereichs
@@ -644,15 +649,55 @@ XGO_API int64_t lmap_add(const LmapAdd* p, const double* pts, const double* t, c
             pts_o[2 * m + 1] = pts[2 * i + 1];
             t_o[m] = t[i];
             obs_o[m] = obs[i];
+            cnt_o[m] = cnt[i];
             ++m;
         }
+    }
+    // Mittel ([map] mittel_n): je Strahl die alten Punkte derselben Richtung und ungefähr gleicher Entfernung mit der
+    // neuen Messung zu einem Punkt zusammenfassen; die alten fallen weg (LocalMap._mitteln)
+    std::vector<double> weit(dist_v), zahl(static_cast<size_t>(nc), 1.0);
+    if (p->mittel_n > 0.0 && m > 0) {
+        std::vector<uint8_t> weg(static_cast<size_t>(m), 0);
+        const double breit = 1.5 * p->sc / p->f;
+        for (int64_t k = 0; k < nc; k += 2) {
+            const double d = dist[k];
+            if (!(cols[k] < 0.98) || !std::isfinite(d) || !(d <= p->max_range)) continue;
+            const double ta = (p->cx - (static_cast<double>(k) + 0.5) * p->sc) / p->f;
+            const double tol = std::max(p->mittel_min, p->mittel_tol * d * d);
+            double sw = 0.0, sx = 0.0, anz = 0.0;
+            for (int64_t i = 0; i < m; ++i) {
+                const double x = pts_o[2 * i] - p->cam_fwd;
+                if (!(x > 0.05) || !(std::abs(x - d) < tol) ||
+                    !(std::abs(pts_o[2 * i + 1] - x * ta) < std::max(0.02, breit * x))) continue;
+                sw += cnt_o[i];
+                sx += cnt_o[i] * x;
+                anz += 1.0;
+                weg[i] = 1;
+            }
+            if (anz > 0.0) {
+                const double w = std::min(sw / anz, p->mittel_n);
+                weit[k] = (w * (sx / sw) + d) / (w + 1.0);
+                zahl[k] = w + 1.0;
+            }
+        }
+        int64_t q = 0;
+        for (int64_t i = 0; i < m; ++i) {
+            if (weg[i]) continue;
+            pts_o[2 * q] = pts_o[2 * i];
+            pts_o[2 * q + 1] = pts_o[2 * i + 1];
+            t_o[q] = t_o[i];
+            obs_o[q] = obs_o[i];
+            cnt_o[q] = cnt_o[i];
+            ++q;
+        }
+        m = q;
     }
     // neue Punkte: jede zweite Spalte, ausgedünnt (_thin)
     bool first = true;
     double qx = 0.0, qy = 0.0;
     for (int64_t k = 0; k < nc; k += 2) {
-        const double d = dist[k];
-        if (!(cols[k] < 0.98) || !std::isfinite(d) || !(d <= p->max_range)) continue;
+        if (!(cols[k] < 0.98) || !std::isfinite(dist[k]) || !(dist[k] <= p->max_range)) continue;
+        const double d = weit[k];
         const double x_full = (static_cast<double>(k) + 0.5) * p->sc;
         const double x = d + p->cam_fwd, y = d * (p->cx - x_full) / p->f;      // d * tan(Peilung)
         if (!first) {
@@ -666,6 +711,7 @@ XGO_API int64_t lmap_add(const LmapAdd* p, const double* pts, const double* t, c
         pts_o[2 * m + 1] = y;
         t_o[m] = p->now;
         obs_o[m] = p->obs_n;
+        cnt_o[m] = zahl[k];
         ++m;
     }
     // vergessen: zu alt, zu fern, mehr als cap (die ältesten zuerst)
@@ -677,6 +723,7 @@ XGO_API int64_t lmap_add(const LmapAdd* p, const double* pts, const double* t, c
         pts_o[2 * out + 1] = pts_o[2 * i + 1];
         t_o[out] = t_o[i];
         obs_o[out] = obs_o[i];
+        cnt_o[out] = cnt_o[i];
         ++out;
     }
     return out;

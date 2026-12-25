@@ -25,7 +25,8 @@ from .mathe import arc_step
 class LocalMap:
     def __init__(self, geo: CamGeometry, fs_width: int, fs_height: int,
                  max_age_s: float = 6.0, max_range_m: float = 2.5, radius_m: float = 0.18,
-                 confirm: int = 1, confirm_radius_m: float = 0.08, native: bool = True):
+                 confirm: int = 1, confirm_radius_m: float = 0.08, native: bool = True, mittel_n: int = 0,
+                 mittel_quad: float = 0.10, mittel_min_m: float = 0.04):
         self.geo = geo
         self._lib = navfast.lib() if native else None
         self.backend = "c++" if self._lib is not None else "python"
@@ -45,6 +46,8 @@ class LocalMap:
         self.t = np.zeros(0)
         self.obs = np.zeros(0, np.int64)     # Nummer der Beobachtung, aus der der Punkt stammt
         self._obs_n = 0
+        self.cnt = np.zeros(0)               # Messungen je Punkt (gedeckelt), mit mittel_n > 0 mehr als 1
+        self.mittel_n, self.mittel_quad, self.mittel_min = max(0, int(mittel_n)), mittel_quad, mittel_min_m
         # Eigene Wegsumme (x, y, th) aus move(): Pose der Aufnahme merken (FreeSpace.odo), damit ein Ergebnis aus
         # dem Bodenmodell-Thread dort eingetragen wird, wo es gesehen wurde, nicht 1-3 Bilder später
         self.odo = (0.0, 0.0, 0.0)
@@ -100,13 +103,16 @@ class LocalMap:
     def _add(self, fs: FreeSpace, now: float, pitch_dev: float) -> None:
         sc = self.geo.W / self.fw
         span = self.fh - fs.horizon_row
+        self._zahl()
         if self._lib is not None:
             # Geometrie, Freiräumen, Anhängen (ausgedünnt) und Vergessen in einem Aufruf im C++-Kern
             # (gleiches Ergebnis wie unten)
-            self.pts, self.t, self.obs = navfast.add(self._lib, self.pts, self.t, self.obs, fs.columns, fs.known_from, dict(
+            self.pts, self.t, self.obs, self.cnt = navfast.add(
+                self._lib, self.pts, self.t, self.obs, self.cnt, fs.columns, fs.known_from, dict(
                 obs_n=self._obs_n, cap=self.MAX_POINTS, sc=sc, cx=self.geo.cx, f=self.geo.f, cam_fwd=self.geo.cam_fwd,
                 max_range=self.max_range, far_range=self.max_range * 1.5, max_age=self.max_age, now=now,
-                lim=self.MIN_SPACING ** 2, geo=navfast.geo_row(self.geo, self.fh, span, sc, pitch_dev)))
+                lim=self.MIN_SPACING ** 2, mittel_n=self.mittel_n, mittel_tol=self.mittel_quad,
+                mittel_min=self.mittel_min, geo=navfast.geo_row(self.geo, self.fh, span, sc, pitch_dev)))
             self._obs_n += 1
             return
         cols = np.asarray(fs.columns, float)
@@ -127,18 +133,50 @@ class LocalMap:
         if ok.any():
             i, d = idx[ok], d[ok]
             x_full = (i + 0.5) * sc
+            cnt = np.ones(len(d))
+            if self.mittel_n and len(self.pts):
+                d, cnt = self._mitteln(d, (self.geo.cx - x_full) / self.geo.f, sc)
             y = d * (self.geo.cx - x_full) / self.geo.f       # d * tan(Peilung)
             # Ursprung = Radachse: d zählt ab Kamerafußpunkt, der cam_fwd davor liegt
             new_pts = np.column_stack([d + self.geo.cam_fwd, y])
-            if self._lib is not None:
-                new_pts = new_pts[navfast.thin(self._lib, new_pts, self.MIN_SPACING ** 2)]
-            else:
-                new_pts = self._thin(new_pts)
+            keep = self._thin(new_pts)
+            new_pts = new_pts[keep]
             self.pts = np.vstack([self.pts, new_pts])
             self.t = np.concatenate([self.t, np.full(len(new_pts), now)])
             self.obs = np.concatenate([self.obs, np.full(len(new_pts), self._obs_n, np.int64)])
+            self.cnt = np.concatenate([self.cnt, cnt[keep]])
         self._obs_n += 1
         self._prune(now)
+
+    def _zahl(self) -> np.ndarray:
+        """Messungen je Punkt; wurden die Punkte von außen gesetzt, zählt jeder als eine."""
+        if len(self.cnt) != len(self.pts):
+            self.cnt = np.ones(len(self.pts))
+        return self.cnt
+
+    def _mitteln(self, d: np.ndarray, ta: np.ndarray, sc: float) -> tuple[np.ndarray, np.ndarray]:
+        """Mittelwert der Entfernung je Strahl ([map] mittel_n). d: neue Entfernung nach vorn, ta: tan(Peilung).
+        Die einzelne Entfernung streut mit dem Quadrat (±5 cm bei 1 m, ±30 cm bei 2,2 m), im Mittel stimmt sie
+        (Fahrt 20261225-143311). Lagen alle Messungen einzeln in der Karte, löschte das Freiräumen nur die zu nahen,
+        und die Wand wanderte beim Zufahren nach hinten. Deshalb: alte Punkte derselben Richtung, die näher als
+        max(mittel_min, mittel_quad · d²) an der neuen Messung liegen, und die Messung werden ein Punkt.
+        Rückgabe: Entfernung und Zahl der Messungen je Strahl; die verwendeten alten Punkte fallen weg."""
+        x, y = self.pts[:, 0] - self.geo.cam_fwd, self.pts[:, 1]
+        tol = np.maximum(self.mittel_min, self.mittel_quad * d * d)
+        nah = ((x > 0.05) & (np.abs(x - d[:, None]) < tol[:, None])
+               & (np.abs(y - x * ta[:, None]) < np.maximum(0.02, 1.5 * sc / self.geo.f * x)))
+        # cumsum statt sum: der Reihe nach addiert wie im C++-Kern
+        sw = np.cumsum(nah * self.cnt, axis=1)[:, -1]
+        sx = np.cumsum(nah * (self.cnt * x), axis=1)[:, -1]
+        anz = nah.sum(axis=1)
+        h = anz > 0
+        w = np.minimum(sw[h] / anz[h], float(self.mittel_n))
+        d, cnt = d.copy(), np.ones(len(d))
+        d[h] = (w * (sx[h] / sw[h]) + d[h]) / (w + 1.0)
+        cnt[h] = w + 1.0
+        rest = ~nah.any(axis=0)
+        self.pts, self.t, self.obs, self.cnt = self.pts[rest], self.t[rest], self.obs[rest], self.cnt[rest]
+        return d, cnt
 
     def _clear_seen(self, cols: np.ndarray, dist: np.ndarray, sc: float, pitch_dev: float,
                     known_from: np.ndarray | None = None) -> None:
@@ -175,7 +213,7 @@ class LocalMap:
         with np.errstate(invalid="ignore"):
             drop = inside & np.isfinite(r) & (x > lo) & (x < r - (0.1 + 0.15 * r))
         if drop.any():
-            self.pts, self.t, self.obs = self.pts[~drop], self.t[~drop], self.obs[~drop]
+            self.pts, self.t, self.obs, self.cnt = self.pts[~drop], self.t[~drop], self.obs[~drop], self.cnt[~drop]
 
     def _prune(self, now: float) -> None:
         if not len(self.pts):
@@ -183,7 +221,7 @@ class LocalMap:
         keep = (now - self.t < self.max_age) & (np.hypot(self.pts[:, 0], self.pts[:, 1]) < self.max_range * 1.5)
         if len(keep) > self.MAX_POINTS:
             keep[: len(keep) - self.MAX_POINTS] = False
-        self.pts, self.t, self.obs = self.pts[keep], self.t[keep], self.obs[keep]
+        self.pts, self.t, self.obs, self.cnt = self.pts[keep], self.t[keep], self.obs[keep], self.cnt[keep]
 
     @staticmethod
     def _distinct(near: np.ndarray, obs: np.ndarray) -> np.ndarray:
@@ -199,11 +237,11 @@ class LocalMap:
     MAX_POINTS = 3000    # mehr merkt sich die Karte nicht (die ältesten fallen weg)
 
     @classmethod
-    def _thin(cls, pts: np.ndarray) -> np.ndarray:
+    def _thin(cls, pts: np.ndarray) -> list:
         """Nahe Grenzpunkte liegen nur Millimeter auseinander (jede 2. Bildspalte); für den
-        Sicherheitsradius genügt ein Abstand von MIN_SPACING. Reihenfolge = Bildspalten."""
+        Sicherheitsradius genügt ein Abstand von MIN_SPACING. Rückgabe: Nummern der Punkte, die bleiben."""
         if len(pts) < 2:
-            return pts
+            return list(range(len(pts)))
         # Python-Floats statt numpy-Einzelzugriffe (gleiche Schleife, ~10x schneller)
         xs, ys = pts[:, 0].tolist(), pts[:, 1].tolist()
         lim = cls.MIN_SPACING ** 2
@@ -215,7 +253,7 @@ class LocalMap:
             if dx * dx + dy * dy >= lim:                # Produkte statt ** 2: rundet wie der C++-Kern
                 keep.append(i)
                 qx, qy = x, y
-        return pts[keep]
+        return keep
 
     CONF_SPARE_M = 0.10   # _conf_bis: so viel weiter voraus mitbestätigen
 
@@ -249,6 +287,8 @@ class LocalMap:
                 C, P, O = self.pts[need], self.pts[nb], self.obs[nb]
                 near = ((C[:, None, :] - P[None, :, :]) ** 2).sum(-1) < self.confirm_radius ** 2
                 self._conf[need] = self._distinct(near, O) >= self.confirm
+            if self.mittel_n:                       # ein gemittelter Punkt steht selbst für mehrere Bilder
+                self._conf[need & (self._zahl() >= self.confirm)] = 1
         self._conf_ok = (self.t, reach, self._moved)
         return self._conf
 
@@ -268,6 +308,7 @@ class LocalMap:
         """Funktion, die confirmed_points(reach) für den jetzigen Stand rechnet, ohne Zwischenspeicher: für den
         Planer-Thread. Die Arrays werden nie verändert, nur ersetzt, und die Rechnung bremst die Hauptschleife nicht."""
         pts, obs, confirm, rad, lib = self.pts, self.obs, self.confirm, self.confirm_radius, self._lib
+        oft = self._zahl() >= confirm if self.mittel_n else np.zeros(len(pts), bool)
 
         def run() -> np.ndarray:
             if not len(pts):
@@ -280,10 +321,10 @@ class LocalMap:
             if lib is not None:
                 conf = np.zeros(len(pts), np.int8)
                 navfast.confirm(lib, pts, obs, cand, nb, rad, confirm, conf)
-                return pts[conf == 1]
+                return pts[(conf == 1) | (oft & cand)]
             C, P = pts[cand], pts[nb]
             near = ((C[:, None, :] - P[None, :, :]) ** 2).sum(-1) < rad ** 2
-            return C[LocalMap._distinct(near, obs[nb]) >= confirm]
+            return C[(LocalMap._distinct(near, obs[nb]) >= confirm) | oft[cand]]
         return run
 
     def arc_clearance(self, v_mps: float, w_rads: float, horizon_s: float = 1.0, steps: int = 10,

@@ -4654,6 +4654,60 @@ def test_frontier_rueckfall_nicht_durch_zu_schmalen_spalt():
     assert p.path is not None and p.tight
 
 
+def test_merkkarte_mittelt_die_entfernung():
+    """[map] mittel_n: Die Entfernung einer Wand streut; einzeln gemerkt wird sie dick und wandert beim Zufahren nach
+    hinten (Fahrt 20261225-143311), gemittelt bleibt eine dünne Linie an der richtigen Stelle."""
+    from xgonav.freespace import FreeSpace
+    from xgonav.localmap import LocalMap
+    geo = CamGeometry(640, 480, 91.0, 0.0, 43.0, 85.0)
+    hz = geo.horizon_row(0) / 4
+    spalten = np.arange(160)
+
+    def lauf(n):
+        rng = np.random.default_rng(4)
+        lm = LocalMap(geo, 160, 120, max_age_s=4.0, confirm=3, mittel_n=n)
+        wand, lagen = 2.0, []
+        for k in range(100):                                   # 2,0 m -> 0,6 m auf eine Wand zu
+            d = wand + rng.normal(0, 0.05) * wand * wand
+            zeile = (geo.H / 2 + geo.f * geo.cam_h / d) / 4
+            lm.add_freespace(FreeSpace([0.5] * 5, np.full(160, (120 - zeile) / (120 - hz)), hz, True, None), 0.08 * k, 0.0)
+            p = lm.confirmed_points(3.0)
+            p = p[np.abs(p[:, 1]) < 0.3]
+            if k > 15:
+                lagen.append((p[:, 0].min() - geo.cam_fwd - wand, p[:, 0].max() - geo.cam_fwd - wand))
+            lm.move(0.014, 0.0)
+            wand -= 0.014
+        return np.array(lagen), len(lm.pts)
+
+    alt, viele = lauf(0)
+    neu, wenige = lauf(10)
+    assert np.median(alt[:, 1]) > 0.10                         # hinterster Punkt weit hinter der Wand
+    assert np.abs(np.median(neu, axis=0)).max() < 0.05 and np.median(neu[:, 1] - neu[:, 0]) < 0.06
+    assert wenige < viele / 4
+
+
+def test_merkkarte_mittelt_nicht_ueber_hindernisse():
+    """Ein Stuhlbein 40 cm vor der Wand bleibt an seiner Stelle, die Wand daneben und dahinter auch."""
+    from xgonav.freespace import FreeSpace
+    from xgonav.localmap import LocalMap
+    geo = CamGeometry(640, 480, 91.0, 0.0, 43.0, 85.0)
+    hz = geo.horizon_row(0) / 4
+    lm = LocalMap(geo, 160, 120, confirm=3, mittel_n=10)
+
+    def wert(d):
+        return (120 - (geo.H / 2 + geo.f * geo.cam_h / d) / 4) / (120 - hz)
+
+    cols = np.full(160, wert(1.0))
+    cols[78:82] = wert(0.6)
+    for k in range(12):
+        lm.add_freespace(FreeSpace([0.5] * 5, cols, hz, True, None), 0.08 * k, 0.0)
+    p = lm.confirmed_points(3.0) - [geo.cam_fwd, 0.0]
+    vorn = p[np.abs(p[:, 1]) < 0.012]
+    assert len(vorn) and abs(vorn[:, 0].min() - 0.6) < 0.02
+    seite = p[np.abs(p[:, 1]) > 0.1]
+    assert len(seite) and np.abs(seite[:, 0] - 1.0).max() < 0.02
+
+
 def test_frontier_kein_ziel_an_loch_in_merkkarte_wand():
     """Loch in einer gezeichneten Wand der Raumkarte (unbekannte Zellen), die Merkkarte sieht dort eine Wand: keine
     Stelle (RiderPI 2026-11-24 20:17, Nische am Heizkörper); ohne ziel_sicht wie vorher."""
