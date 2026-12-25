@@ -1981,7 +1981,7 @@ Status JSON <code>grid</code>: <code>pose [x m, y m, yaw °]</code>, <code>start
 </tr>
 <tr>
 <td>Goal</td>
-<td>within <code>arrive_m</code> 0.15 m, then turn to start heading (<code>align_heading</code>), status „am Start angekommen“, stands</td>
+<td>within <code>arrive_m</code> 0.15 m, then turn to start heading (<code>align_heading</code>), status „am Start angekommen“, stands. With <code>[startbild]</code> and no matching start image: „am Start laut Karte, nicht bestätigt (…)“ and a log warning (since 2026-12-25; he had reported arrival ~1.4 m off)</td>
 </tr>
 <tr>
 <td>Failure</td>
@@ -2121,6 +2121,10 @@ Status JSON <code>grid</code>: <code>pose [x m, y m, yaw °]</code>, <code>start
 <tr>
 <td>Distribution</td>
 <td>the heading drifts like a random walk while turning, right more than left (<code>links_anteil</code>), hardly on straights (<code>weg_anteil</code>): rooms stay straight, the map bends at the turns. Weaving within ±3° does not count. From seven runs on 2026-12-24: ~1.1° per 180° right, ~0.3° left, 0.03 ± 0.1° per metre straight. All measurements together give the most likely error over time. A measurement that does not fit is rejected</td>
+</tr>
+<tr>
+<td>Stuck</td>
+<td>caught on a chair leg (Rider 2026-12-25) the heading jumped 5–7° within 15 s with hardly any turning, and three correct measurements were rejected. Since then two rejected measurements against different places that show the same jump (within 1.5° or 30 %) count if he stayed within 0.25 m for at least 5 s during their common time; the error is put into that time. Unit tests only</td>
 </tr>
 <tr>
 <td>Redraw</td>

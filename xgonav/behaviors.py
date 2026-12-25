@@ -1355,6 +1355,8 @@ class Home(Behavior):
         self._end_vz = 0.0
         self._gemessen = False        # Messung für diesen Halt schon angefordert
         self._grund = "–"             # Ergebnis der Messung (Status am Ende)
+        self._bestaetigt = False      # das Startbild passte; sonst steht er nur laut Karte am Start
+        self._schluss = "am Start angekommen"
         self._t_warte: float | None = None   # am Vorpunkt auf die Karte gewartet seit (einmal je Heimfahrt)
         self._sprung = False          # Karte dabei korrigiert: Lage zum Vorpunkt neu prüfen
         self._nochmal = False         # Vorpunkt zum zweiten Mal angefahren (höchstens einmal)
@@ -1426,7 +1428,7 @@ class Home(Behavior):
         gx, gy, gth = w.goal
         dist = math.hypot(gx - x, gy - y)
         if self.done:
-            return Command(0, 0, hmm, "am Start angekommen")
+            return Command(0, 0, hmm, self._schluss)
         if self._mit_sb(w):
             c = self._startbild(w, x, y, th, gx, gy, gth, dist)
             if c is not None:
@@ -1442,12 +1444,15 @@ class Home(Behavior):
             if c is not None:
                 return c
             self.done = True
-            return Command(0, 0, hmm, "am Start angekommen")
+            if self.ohne_sb:
+                self._schluss = "am Start laut Karte, nicht bestätigt (Startbild: Schlussfahrt hing)"
+            return Command(0, 0, hmm, self._schluss)
         # Steht das Ziel selbst hinter einem Hindernis, findet der Planer immer denselben Weg und die
         # Bahnprüfung bremst ihn immer wieder (RiderPi 2026-11-06, Klebemarke am Startpunkt): aufhören
         if self.an.nah(dist):
             self.done = True
-            return Command(0, 0, hmm, "am Start angekommen (%.2f m daneben)" % dist)
+            self._schluss = "am Start angekommen (%.2f m daneben)" % dist
+            return Command(0, 0, hmm, self._schluss)
         return self._weg(w, dist, "zum Start")
 
     def _weg(self, w: World, dist: float, label: str) -> Command:
@@ -1537,7 +1542,7 @@ class Home(Behavior):
                     self._setze("ende", w)
                 return Command(0, 0, hmm, "Startbild: messe")
             erg, self.messung, self._gemessen = self.messung, None, False
-            self._grund = erg.grund
+            self._grund, self._bestaetigt = erg.grund, erg.ok
             # Die App hat die Pose schon korrigiert; dist ist der Rest danach
             if erg.ok and dist > sb.nach_m and self.nach_n < 1:
                 self.nach_n += 1
@@ -1579,7 +1584,12 @@ class Home(Behavior):
             self._end_vz = vz
             return self.f.align(err, "am Start – richte aus")
         self.done = True
-        return Command(0, 0, hmm, "am Start angekommen (Startbild: %s)" % self._grund)
+        # Ohne passendes Startbild weiß er nur, was die Karte sagt (Rider 2026-12-25: „angekommen“, stand ~1,4 m daneben)
+        self._schluss = ("am Start angekommen (Startbild: %s)" if self._bestaetigt
+                         else "am Start laut Karte, nicht bestätigt (Startbild: %s)") % self._grund
+        if not self._bestaetigt:
+            log.warning("Zum Start: %s", self._schluss)
+        return Command(0, 0, hmm, self._schluss)
 
 
 class MapExplore(Behavior):

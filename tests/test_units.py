@@ -3119,7 +3119,12 @@ def test_home_startbild_rejected_and_stuck():
     x.anker = True
     b.messung = Ergebnis(False, "zu wenig Treffer")
     c = b.step(x)
-    assert b.done and "zu wenig Treffer" in c.status
+    assert b.done and "nicht bestätigt" in c.status and "zu wenig Treffer" in c.status and "angekommen" not in c.status
+    assert b.step(x).status == c.status                                    # auch danach
+    b = Home(cfg.behavior, cfg.robot, cfg.home, cfg.startbild)
+    b.phase, b.messung = "messen", Ergebnis(True, "gemessen")
+    x.pose = (0.0, 0.0, 0.0)
+    assert "am Start angekommen" in b.step(x).status and "am Start angekommen" in b.step(x).status
     b = Home(cfg.behavior, cfg.robot, cfg.home, cfg.startbild)
     b.phase, b.t_phase = "gerade", 0.0
     x = _world_at(100.0, (0.3, 0.0, 0.0))

@@ -45,6 +45,11 @@ LINIEN_N = 3             # Wandlinien aus jeder so vielten Beobachtung (~3 ms je
 PORTION = 12             # Beobachtungen je Portion (~4 ms am CM4, mit Wandlinien ~16 ms)
 REST_MAX = 8             # höchstens so viele zeichnet die Hauptschleife beim Tausch selbst nach
 MESSUNGEN_MAX = 100
+# Klemmen (Rider 2026-12-25 am Stuhlbein: 5-7° in 15 s, dabei kaum gedreht): Zwei verworfene Messungen, die denselben
+# Fehler zeigen, gelten, wenn er in der gemeinsamen Zeit an einer Stelle festhing; der Fehler entstand dann dort.
+KLEMM_S = 5.0            # so lange mindestens ...
+KLEMM_R = 0.25           # ... in diesem Umkreis (m)
+KLEMM_DEG = 5.0          # so weit kann der Kurs beim Klemmen springen (1 sigma)
 SIGMA_M = (0.2, 0.8)     # Messfehler (Grad) = 0,2 + 0,8 je m Abstand zur alten Stelle (Nachspiel 2026-12-22)
 GLEICH = (0.01, math.radians(0.1))   # Startpunkt: kleinere Änderungen weglassen (sonst verfiele das Startbild)
 
@@ -148,6 +153,8 @@ class Nachzeichner:
         self._th_ref = 0.0               # Kurs, dem th um höchstens DREH_TOT vorausläuft
         self._ns = 0
         self._mess: list = []            # (t_alt, t_neu, Kursfehler rad, sigma rad)
+        self._offen: list = []           # verworfene: (Messung, Rest rad)
+        self._klemmt: tuple | None = None   # (x, y, Gewicht je s): hängt dort noch
         self._verl: Verlauf | None = None
         self._pruefen = False
         self._start: tuple | None = None  # (t, roher Startpunkt), falls im Mitschnitt gesetzt
@@ -240,6 +247,11 @@ class Nachzeichner:
                 dreh, self._th_ref = (ref - self._th_ref) / (math.pi / 2), ref
                 g += (self.cfg.links_anteil * dreh if dreh > 0 else -dreh) + self.cfg.weg_anteil * d
                 b += d + w / (math.pi / 2)
+            if self._klemmt is not None:
+                if math.hypot(x - self._klemmt[0], y - self._klemmt[1]) > KLEMM_R:
+                    self._klemmt = None
+                else:
+                    g += self._klemmt[2] * (t - a[0])
         else:
             g = b = 0.0
             self._th_ref = th
@@ -250,10 +262,52 @@ class Nachzeichner:
 
     # ---- Verteilen ------------------------------------------------------------------------------------------
     def messung(self, m) -> bool:
-        """Gültige Messung aus wiedersehen.py aufnehmen; False = passt nicht zum bisherigen Verlauf."""
+        """Gültige Messung aus wiedersehen.py aufnehmen; False = passt nicht zum bisherigen Verlauf. Bestätigt sie eine
+        frühere, die auch nicht passte, und er klemmte dazwischen, gelten beide."""
+        rest = self._aufnehmen(m)
+        if rest is None or rest == 0.0:
+            return rest is not None
+        self.verworfen += 1
+        for o in reversed(self._offen):
+            if self._klemmen(m, rest, *o):
+                self._offen.remove(o)
+                auf = [self._aufnehmen(k) == 0.0 for k in (o[0], m)]
+                self.verworfen -= sum(auf)
+                log.info("Karte neu zeichnen: Kurssprung %+.1f° beim Klemmen, zweimal gemessen, übernommen",
+                         math.degrees(rest))
+                return auf[1]
+        self._offen = self._offen[-5:] + [(m, rest)]
+        log.warning("Karte neu zeichnen: Messung passt nicht zum Verlauf (%+.1f° Rest), verworfen", math.degrees(rest))
+        return False
+
+    def _klemmen(self, m, rest: float, m0, rest0: float) -> bool:
+        """Zeigen beide Messungen denselben Kurssprung, und hing er in der gemeinsamen Zeit fest? Dann darf der Kurs dort
+        springen: Gewicht über die ganze Zeit an dieser Stelle, auch weiter, solange er noch hängt."""
+        if (rest * rest0 <= 0.0 or abs(rest - rest0) > max(math.radians(1.5), 0.3 * max(abs(rest), abs(rest0)))
+                or abs(m.t - m0.t) < 0.5 or abs(m.t_alt - m0.t_alt) < 0.5):
+            return False
+        s = self._spur[:self._ns]
+        i, j = np.searchsorted(s[:, 0], [max(m.t_alt, m0.t_alt), min(m.t, m0.t)])
+        best = None
+        for p in range(i, j, max(1, (j - i) // 40)):
+            weg = np.hypot(s[:, 1] - s[p, 1], s[:, 2] - s[p, 2]) > KLEMM_R
+            vor, nach = np.flatnonzero(weg[:p]), np.flatnonzero(weg[p:])
+            a, b = (int(vor[-1]) + 1 if len(vor) else 0), (p + int(nach[0]) - 1 if len(nach) else len(s) - 1)
+            if best is None or s[b, 0] - s[a, 0] > best[0]:
+                best = (float(s[b, 0] - s[a, 0]), a, b, p, not len(nach))
+        if best is None or best[0] < KLEMM_S:
+            return False
+        dauer, a, b, p, noch = best
+        je_s = (KLEMM_DEG / self.cfg.drift_deg) ** 2 / dauer
+        s[:, 4] += je_s * (np.clip(s[:, 0], s[a, 0], s[b, 0]) - s[a, 0])
+        self._klemmt = (float(s[p, 1]), float(s[p, 2]), je_s) if noch else None
+        return True
+
+    def _aufnehmen(self, m) -> float | None:
+        """0,0 = aufgenommen, sonst der Rest (rad), der nicht zum Verlauf passt; None = älter als der Mitschnitt."""
         s = self._spur[:self._ns]
         if self._neu or self._ns < 2 or m.t_alt < s[0, 0] - 0.5:
-            return False
+            return None
         th = np.interp([m.t_alt, m.t], s[:, 0], s[:, 3])
         e = wrap(float(th[1] - th[0]) - math.radians(m.bild_deg))
         sig = math.radians(math.hypot(SIGMA_M[0] + SIGMA_M[1] * m.dist_m, m.sigma_deg or 0.0))
@@ -262,15 +316,12 @@ class Nachzeichner:
         c = self._loesen(self._mess, g)
         rest = e - float(c[1] - c[0])
         if abs(rest) > max(math.radians(1.0), 4.0 * math.sqrt(sig * sig + q * float(g[1] - g[0]))):
-            self.verworfen += 1
-            log.warning("Karte neu zeichnen: Messung %+.1f° passt nicht zum Verlauf (%+.1f° Rest), verworfen",
-                        math.degrees(e), math.degrees(rest))
-            return False
+            return rest
         self._mess.append((m.t_alt, m.t, e, sig))
         if len(self._mess) > MESSUNGEN_MAX:
             self._mess.remove(min(self._mess, key=lambda a: a[1] - a[0]))
         self._pruefen = True
-        return True
+        return 0.0
 
     def _loesen(self, mess: list, g: np.ndarray) -> np.ndarray:
         """Wahrscheinlichster Kursfehler c (rad) an den Stellen g (aufsummiertes Gewicht), 0 am Anfang."""

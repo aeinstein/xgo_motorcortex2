@@ -393,6 +393,75 @@ def test_nachzeichnen_verwirft_falsche_messung_und_beginnt_neu():
     assert not gm.nach.buch and gm.nach._ns == 1
 
 
+def _klemmfahrt(klemmt=True):
+    """3 m vor; hängt 40 s fest und pendelt dabei ±2°, der Kurs springt bei 10 s um 5° und bei 25 s um 2° nach rechts;
+    2 m weiter. klemmt=False: dieselben Sprünge während der Fahrt. Rückgabe: Karte, Messung(t_alt, t)."""
+    gm, t, fehler = _karte(), 0.0, []
+    na = gm.nach
+    na.schritt(0.0, gm.pose())
+    f = 0.0
+    for i in range(1, 25 * 65):
+        t = i / 25
+        fest = 15.0 <= t < 55.0
+        neu = -math.radians(5.0) * (i == 25 * 25) - math.radians(2.0) * (i == 25 * 40)
+        f += neu
+        pendel = math.radians(2.0) * (math.sin(i / 8) - math.sin((i - 1) / 8)) if fest else 0.0
+        gm.move(0.0 if fest and klemmt else 0.008, pendel + neu)
+        na.schritt(t, gm.pose())
+        if i % 5 == 0:
+            gm.add_freespace(_sicht(i), 0.0, t=t)
+        fehler.append((t, f))
+    fehler = np.array(fehler)
+    s = na._spur[:na._ns]
+
+    def mess(alt, neu, falsch=0.0):
+        th, e = (np.interp([alt, neu], q[:, 0], q[:, k]) for q, k in ((s, 3), (fehler, 1)))
+        return ws.Messung(True, "gemessen", neu, neu - alt, t_alt=alt, sigma_deg=0.05,
+                          bild_deg=math.degrees((th[1] - th[0]) - (e[1] - e[0])) + falsch)
+    return gm, mess
+
+
+def test_nachzeichnen_klemmen_zwei_messungen():
+    """Rider 2026-12-25 am Stuhlbein: Die erste Messung des Kurssprungs wartet, die zweite bestätigt sie; der Fehler
+    liegt dort, wo er hing, und der zweite kleine Sprung passt danach auch."""
+    gm, mess = _klemmfahrt()
+    na = gm.nach
+    assert na.messung(mess(16.0, 24.0))
+    assert not na.messung(mess(17.0, 30.0)) and na.verworfen == 1 and not na.anfangen()
+    assert na.messung(mess(20.0, 34.0)) and na.verworfen == 0 and len(na._mess) == 3
+    assert na.messung(mess(19.0, 45.0))
+    s = na._spur[:na._ns]
+    c = np.degrees(np.interp([14.0, 24.0, 34.0, 45.0, 64.0], s[:, 0], na._loesen(na._mess, s[:, 4])))
+    assert c == pytest.approx([0.0, 0.0, -5.0, -7.0, -7.0], abs=0.6)
+    assert math.degrees(_zeichne(gm)[2]) == pytest.approx(7.0, abs=0.6)
+
+
+def test_nachzeichnen_klemmen_haengt_noch():
+    """Er hängt beim Bestätigen noch: Was danach dort dazukommt, zählt auch; nach dem Losfahren nicht mehr."""
+    gm, mess = _klemmfahrt()
+    na, n = gm.nach, None
+    s = na._spur[:na._ns].copy()
+    n = int(np.searchsorted(s[:, 0], 36.0))
+    na._ns, na.t = n, 36.0
+    a, b = mess(17.0, 30.0), mess(20.0, 34.0)
+    assert not na.messung(a) and na.messung(b) and na._klemmt is not None
+    for p in s[n:]:
+        na.schritt(p[0], (p[1], p[2], p[3]))
+    assert na._klemmt is None
+    g = np.interp([36.0, 54.0, 60.0, 64.0], na._spur[:na._ns, 0], na._spur[:na._ns, 4])
+    assert g[1] - g[0] > 10.0 and g[3] - g[2] < 0.1
+
+
+@pytest.mark.parametrize("fall", ["fährt", "uneinig", "gleiche Stelle"])
+def test_nachzeichnen_klemmen_nur_bestaetigt(fall):
+    """Ohne Klemmen, mit verschiedenen Fehlern oder zweimal gegen dieselbe Stelle gemessen gilt der Sprung nicht."""
+    gm, mess = _klemmfahrt(klemmt=fall != "fährt")
+    na = gm.nach
+    assert not na.messung(mess(17.0, 30.0))
+    assert not na.messung(mess(17.0 if fall == "gleiche Stelle" else 20.0, 34.0, falsch=4.0 if fall == "uneinig" else 0.0))
+    assert na.verworfen == 2 and not na._mess and not na.anfangen()
+
+
 def test_nachzeichnen_voller_speicher():
     gm = _karte(max_beob=50)
     _fahre(gm, 1.0)
