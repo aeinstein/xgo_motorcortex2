@@ -19,7 +19,7 @@
 
 #include "net.h"
 
-static const int kSehAbi = 1;
+static const int kSehAbi = 2;
 
 #define API extern "C" __attribute__((visibility("default")))
 
@@ -232,6 +232,23 @@ bool lmeds(const float (*q)[2], const float (*z)[2], double M[6]) {
     return passt.size() >= 2 && aehnlichkeit(q, z, passt, M);
 }
 
+// Kopfbereich einer Personenbox (x1, y1, x2, y2) wie gesicht.kopf_box; false = zu klein oder außerhalb
+bool kopf(const double* b, int W, int H, int k[4]) {
+    const double w = b[2] - b[0], h = b[3] - b[1];
+    if (w < 8 || h < 8) return false;
+    const double kh = h < 1.5 * w ? std::min(h, std::max(0.5 * h, w)) : 0.5 * h, rand = 0.1 * w;
+    k[0] = int(std::max(0.0, b[0] - rand)), k[1] = int(std::max(0.0, b[1] - rand));
+    k[2] = int(std::min(double(W), b[2] + rand)), k[3] = int(std::min(double(H), b[1] + kh));
+    return k[2] - k[0] >= 8 && k[3] - k[1] >= 8;
+}
+
+float skalar(const float* a, const float* b) {        // 8 Teilsummen, damit der Übersetzer NEON nehmen kann
+    float s[8] = {};
+    for (int i = 0; i < kMerkmale; i += 8)
+        for (int j = 0; j < 8; j++) s[j] += a[i + j] * b[i + j];
+    return ((s[0] + s[4]) + (s[1] + s[5])) + ((s[2] + s[6]) + (s[3] + s[7]));
+}
+
 int ganz(double v) { return int(std::lrint(std::min(double(INT_MAX), std::max(double(INT_MIN), v)))); }
 
 // Wie cv::warpAffine (INTER_LINEAR, Rand 0): Festkomma, Lage auf 1/32 Pixel.
@@ -386,4 +403,41 @@ API int ges_merkmal(void* hd, const uint8_t* al, float* ziel) {
     if (out.w != kMerkmale) return 0;
     std::memcpy(ziel, out.data, sizeof(float) * kMerkmale);
     return 1;
+}
+
+// Eine Person prüfen (gesicht.Gesichter.pruefen): Kopf ausschneiden, Gesicht finden, ausrichten, Merkmal, Vergleich
+// mit n angelernten Merkmalen (n x 512, normiert). -> Zeile des ähnlichsten, sim = Kosinus dazu; -1 = kein
+// brauchbares Gesicht, -2 = Rechnen fehlgeschlagen, -3 = nicht ausrichtbar.
+API int ges_pruefen(void* hd, const uint8_t* bgr, int w, int h, int stride, const double* box, double min_px,
+                    const float* bekannt, int n, float* sim) {
+    int k[4];
+    if (n < 1 || !kopf(box, w, h, k)) return -1;
+    const uint8_t* aus = bgr + size_t(k[1]) * stride + 3 * k[0];
+    const int aw = k[2] - k[0], ah = k[3] - k[1];
+    constexpr int kMax = 5;                               // wie sehfast.MAX_GESICHTER
+    float f[kMax * 15];
+    const int gefunden = ges_finden(hd, aus, aw, ah, stride, f, kMax);
+    if (gefunden < 0) return -2;
+    const float* g = nullptr;                             // das größte ab min_px Breite
+    for (int i = 0; i < gefunden; i++) {
+        const float* c = f + 15 * i;
+        if (c[2] >= min_px && (!g || double(c[2]) * c[3] > double(g[2]) * g[3])) g = c;
+    }
+    if (!g) return -1;
+    for (int i = 4; i < 14; i++)
+        if (!std::isfinite(g[i])) return -3;
+    uint8_t al[kSeite * kSeite * 3];
+    float v[kMerkmale];
+    if (!ges_ausrichten(aus, aw, ah, stride, g + 4, al)) return -3;
+    if (!ges_merkmal(hd, al, v)) return -2;
+    const float norm = std::sqrt(skalar(v, v));
+    if (norm > 0)
+        for (float& x : v) x /= norm;
+    int best = 0;
+    *sim = -FLT_MAX;
+    for (int i = 0; i < n; i++) {
+        const float s = skalar(bekannt + size_t(i) * kMerkmale, v);
+        if (s > *sim) *sim = s, best = i;
+    }
+    return best;
 }

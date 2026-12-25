@@ -154,7 +154,7 @@ Must not be in `config.toml` any more (`KeyError` at load):
 | `sharpness_rel` / `max_wait_s` | 0.6 / 0.25 | |
 
 ### `[tracker]`
-`iou_match` 0.25, `max_lost_s` 1.5, `min_hits` 2.
+`iou_match` 0.25, `max_lost_s` 1.5, `min_hits` 2, `native` true (matching in the C++ core, `native/trackfast.cpp`, if built; bit-identical to Python).
 
 ### `[freespace]`
 Floor boundary from FloorNet only (`xgonav/freespace.py`, `docs/floornet.md`). There is no fallback: without the network (file missing, C++ core missing or self-test failed, runtime error, invalid rows) the Rider is **blind**: `safety()` stops every mode except `manual`, `explore`/`approach`/`home`/`patrol` are refused, `/status` `fs_src` = `"blind"`. The classic floor model (`farbe`, `kanten`, lens shading) was removed on 2026-11-18. Its keys in an old `config.toml` log a warning and are ignored; `shadow_net` is read as `net`.

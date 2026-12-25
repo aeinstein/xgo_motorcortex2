@@ -108,6 +108,7 @@ class Gesichter:
         self._finder = finder               # Tests: callable(bgr) -> [(box xywh, punkte 5×2, score)]
         self._netz = netz                   # Tests: callable(bgr112) -> Vektor
         self._netze: sehfast.Gesichtsnetze | None = None
+        self._tafel = (None, [], None)      # (merkmale, Name je Zeile, alle Zeilen untereinander) für pruefen
         self.ok = finder is not None and netz is not None
         self.merkmale: dict[str, np.ndarray] = {}    # Name -> (n, d), L2-normiert
         self.gruesse: dict[str, dict] = {}           # Name -> eigene Begrüßung (gruss.json)
@@ -215,26 +216,42 @@ class Gesichter:
                 best, sim = name, s
         return (best if sim >= self.cfg.match_sim else None), sim
 
+    def _pruefen_kern(self, bgr: np.ndarray, box) -> tuple[str | None, float] | None:
+        """Wie der Python-Weg in pruefen, ein Aufruf in native/sehfast.cpp (ges_pruefen)."""
+        if self._tafel[0] is not self.merkmale:      # neu geladen: Zeilen aller Namen untereinander
+            m = self.merkmale
+            self._tafel = (m, [n for n, z in m.items() for _ in z],
+                           np.ascontiguousarray(np.concatenate(list(m.values())), np.float32))
+        _, namen, zeilen = self._tafel
+        r = self._netze.pruefen(bgr, box, self.cfg.min_face_px, zeilen)
+        return None if r is None else (namen[r[0]] if r[1] >= self.cfg.match_sim else None, r[1])
+
     def pruefen(self, bgr: np.ndarray, box) -> tuple[str | None, float] | None:
         """Personenbox im Vollbild -> (Name|None, Kosinus) oder None, wenn kein brauchbares Gesicht zu sehen ist."""
         if not self.ok or not self.merkmale:
             return None
+        t0 = time.perf_counter()
+        with self._lock:
+            r = self._pruefen_kern(bgr, box) if self._netze is not None else self._pruefen_python(bgr, box)
+        if r is None:
+            return None
+        ms = (time.perf_counter() - t0) * 1000
+        self.ms = 0.8 * self.ms + 0.2 * ms if self.ms else ms
+        return r
+
+    def _pruefen_python(self, bgr: np.ndarray, box) -> tuple[str | None, float] | None:
+        """Vorlage für ges_pruefen in native/sehfast.cpp und der Weg für Tests mit Ersatznetzen."""
         H, W = bgr.shape[:2]
         kb = kopf_box(box, W, H)
         if kb is None:
             return None
         x1, y1, x2, y2 = kb
         aus = bgr[y1:y2, x1:x2]
-        t0 = time.perf_counter()
-        with self._lock:
-            faces = [f for f in self._finden(aus) if f[0][2] >= self.cfg.min_face_px]
-            if not faces:
-                return None
-            f = max(faces, key=lambda f: f[0][2] * f[0][3])
-            r = self.wer(self._merkmal(self._ausrichten(aus, f[1])))
-        ms = (time.perf_counter() - t0) * 1000
-        self.ms = 0.8 * self.ms + 0.2 * ms if self.ms else ms
-        return r
+        faces = [f for f in self._finden(aus) if f[0][2] >= self.cfg.min_face_px]
+        if not faces:
+            return None
+        f = max(faces, key=lambda f: f[0][2] * f[0][3])
+        return self.wer(self._merkmal(self._ausrichten(aus, f[1])))
 
     # ------------------------------------------------------------------ Anlernen (Web)
     def anlernen(self, bgr: np.ndarray, name: str) -> tuple[str, bytes]:

@@ -2604,7 +2604,7 @@
 </tbody>
 </table>
 <h3 id="tracker"><code>[tracker]</code><a class="headerlink" href="#tracker" title="Permanent link">&para;</a></h3>
-<p><code>iou_match</code> 0.25, <code>max_lost_s</code> 1.5, <code>min_hits</code> 2.</p>
+<p><code>iou_match</code> 0.25, <code>max_lost_s</code> 1.5, <code>min_hits</code> 2, <code>native</code> true (matching in the C++ core, <code>native/trackfast.cpp</code>, if built; bit-identical to Python).</p>
 <h3 id="freespace"><code>[freespace]</code><a class="headerlink" href="#freespace" title="Permanent link">&para;</a></h3>
 <p>Floor boundary from FloorNet only (<code>xgonav/freespace.py</code>, <code>docs/floornet.md</code>). There is no fallback: without the network (file missing, C++ core missing or self-test failed, runtime error, invalid rows) the Rider is <strong>blind</strong>: <code>safety()</code> stops every mode except <code>manual</code>, <code>explore</code>/<code>approach</code>/<code>home</code>/<code>patrol</code> are refused, <code>/status</code> <code>fs_src</code> = <code>"blind"</code>. The classic floor model (<code>farbe</code>, <code>kanten</code>, lens shading) was removed on 2026-11-18. Its keys in an old <code>config.toml</code> log a warning and are ignored; <code>shadow_net</code> is read as <code>net</code>.</p>
 <table>

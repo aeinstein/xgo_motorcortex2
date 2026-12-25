@@ -321,6 +321,8 @@ class TrackerCfg:
     iou_match: float = 0.25
     max_lost_s: float = 1.5
     min_hits: int = 2
+    # Zuordnung der Erkennungen im C++-Kern (native/trackfast.cpp), falls gebaut; bitgleich zu Python
+    native: bool = True
 
 
 @dataclass

@@ -19,7 +19,7 @@ Recognises learned faces in mode `pet` and greets them. Since 2026-11-27; first 
 | Eye colour | per person (`augen` in `gruss.json`, `tools/eyes.py` `PALETTE`): `PetBrain.augen` set before the greeting, held while recognised and `eye_hold_s` = 20 s after; xgonav sends `farbe NAME` to the eye generator, for living eyes and emotions ([display-emotions.md](display-emotions.md)); no per-frame cost |
 | Display | overlay label shows the name instead of the class; `GET /status` → `tracks[].who`, `who_sim`, `gesicht_ms` |
 
-Find, align and features run in C++ (`native/sehfast.cpp`, `libxgoseh.so`, binding `sehfast.py`, since 2026-12-24); matching, learning and photo files stay in Python. Checked against the former `cv2`/Python-ncnn path on photos (PC): boxes identical, feature cosine ≥ 0.999999 (`tests/test_sehfast.py`). On the Rider since 2026-12-24: all 35 stored photos get the right name, boxes and features identical to the old path; greeted a live person by name the same day.
+Find, align and features run in C++ (`native/sehfast.cpp`, `libxgoseh.so`, binding `sehfast.py`, since 2026-12-24); a check is one call per person, matching included (`ges_pruefen`); learning and photo files stay in Python. Checked against the former `cv2`/Python-ncnn path on photos (PC): boxes identical, feature cosine ≥ 0.999999 (`tests/test_sehfast.py`). On the Rider since 2026-12-24: all 35 stored photos get the right name, boxes and features identical to the old path; greeted a live person by name the same day.
 
 ## Cost on the CM4
 
@@ -28,6 +28,7 @@ Find, align and features run in C++ (`native/sehfast.cpp`, `libxgoseh.so`, bindi
 | Frame loop | none (one field per track/`Seen`) |
 | MobileFaceNet | 892 MFLOP per face; CM4 86 ms (172 ms CPU, 2 threads; 2026-12-24, Python path before: 81 ms), PC 9.7 ms |
 | YuNet | CM4 37 ms (74 ms CPU) for a 320 px crop, align 1 ms; PC 2 ms |
+| Whole check | CM4 107 ms, 214 ms CPU in one call (was 152 ms, 390 ms CPU with crop and matching in numpy; 2026-12-25, 35 stored photos: same names, cosine equal to 2e-7) |
 | Worst case | 2 Hz × one face on `detector_cpus` (2–3), sequential with YOLO: detector rate drops while an unnamed face ≥ 40 px is visible |
 | Learning | once per uploaded photo, in the web thread; learning mode see below |
 

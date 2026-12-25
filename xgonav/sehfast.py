@@ -12,7 +12,7 @@ import numpy as np
 
 from . import fastlib
 
-_ABI = 1
+_ABI = 2
 MAX_BOXEN = 300
 MAX_GESICHTER = 5            # wie top_k von cv2.FaceDetectorYN bisher
 SEITE = 112
@@ -29,6 +29,7 @@ _SIG = {
     "ges_finden": (_I, [_P, _P, _I, _I, _I, _P, _I]),
     "ges_ausrichten": (_I, [_P, _I, _I, _I, _P, _P]),
     "ges_merkmal": (_I, [_P, _P, _P]),
+    "ges_pruefen": (_I, [_P, _P, _I, _I, _I, _P, _D, _P, _I, _P]),
 }
 
 
@@ -129,6 +130,18 @@ class Gesichtsnetze:
         if not self._lib.ges_merkmal(self._h, al.ctypes.data, out.ctypes.data):
             raise RuntimeError("MobileFaceNet: Rechnen fehlgeschlagen")
         return out
+
+    def pruefen(self, bgr: np.ndarray, box, min_px: float, bekannt: np.ndarray) -> tuple[int, float] | None:
+        """Personenbox im Vollbild -> (Zeile des ähnlichsten in bekannt, Kosinus); None = kein brauchbares Gesicht.
+        bekannt: (n, 512) float32, dicht, normiert."""
+        bgr = _bild(bgr)
+        h, w = bgr.shape[:2]
+        sim = ctypes.c_float()
+        i = self._lib.ges_pruefen(self._h, bgr.ctypes.data, w, h, bgr.strides[0], (_D * 4)(*box), min_px,
+                                  bekannt.ctypes.data, len(bekannt), ctypes.byref(sim))
+        if i < -1:
+            raise RuntimeError("Gesicht nicht ausrichtbar" if i == -3 else "Gesichtsprüfung: Rechnen fehlgeschlagen")
+        return None if i < 0 else (i, sim.value)
 
     def ausrichten(self, bgr: np.ndarray, punkte: np.ndarray) -> np.ndarray | None:
         return ausrichten(self._lib, bgr, punkte)

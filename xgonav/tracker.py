@@ -5,18 +5,24 @@ des Objekts vorhersagen (Alpha-Beta-Filter ~ stationärer Kalman). Kommen
 Detektionen (verzögert, bereits per Ego-Motion auf den aktuellen Frame
 verschoben), werden sie per IoU zugeordnet. So bleiben Tracks stabil, obwohl
 das Bild wackelt und der Detektor nur ein paar FPS schafft.
+
+Die Zuordnung rechnet am Rider native/trackfast.cpp (TrackKern), bitgleich zu Tracker._zuordnen hier: beide Wege gleich ändern (tests/test_trackfast.py).
 """
 from __future__ import annotations
 
+import ctypes
 import itertools
+import math
 from dataclasses import dataclass, field
 
 import numpy as np
 
+from . import fastlib
 from .config import TrackerCfg
 from .egomotion import warp_box
 
 _ids = itertools.count(1)
+_TRK_ABI = 1          # = kTrkAbi in native/trackfast.cpp
 
 
 def iou(a, b) -> float:
@@ -67,6 +73,44 @@ class Track:
         return now - self.t_seen
 
 
+class TrackKern:
+    """Zuordnung und Korrektur im C++-Kern, ein Aufruf für alle Spuren."""
+
+    def __init__(self, lib):
+        # PyDLL: Der Aufruf dauert wenige µs; das GIL dafür abzugeben hieße, danach auf andere Threads zu warten
+        self._lib = lib = ctypes.PyDLL(None, handle=lib._handle)
+        d, i, p = ctypes.c_double, ctypes.c_int, ctypes.c_void_p
+        lib.trk_zuordnen.restype = None
+        lib.trk_zuordnen.argtypes = [p, i, p, i, d, d, d, d, d]
+
+    @classmethod
+    def neu(cls, cfg: TrackerCfg) -> "TrackKern | None":
+        """None ohne Bibliothek, bei falscher ABI-Nummer oder [tracker] native = false: dann rechnet Python."""
+        lib = fastlib.load() if cfg.native else None
+        return cls(lib) if fastlib.check_abi(lib, "trk_abi", _TRK_ABI) else None
+
+    def zuordnen(self, tracks: list[Track], dets, W: int, H: int, iou_match: float, now: float, lag: float) -> dict[int, int]:
+        """Korrigiert die getroffenen Spuren. -> {Spur: Erkennung}"""
+        nr: dict[str, int] = {}
+        z, dz = [], []
+        for t in tracks:
+            z += (t.cx, t.cy, t.w, t.h, t.vx, t.vy, t.vs, t.t_seen, t.conf, nr.setdefault(t.cls, len(nr)), -1, 0, 0)
+        for d in dets:
+            dz += (*d.box, d.conf, nr.setdefault(d.cls, len(nr)))
+        buf = (ctypes.c_double * len(z))(*z)
+        self._lib.trk_zuordnen(buf, len(tracks), (ctypes.c_double * len(dz))(*dz), len(dets), W, H, iou_match, now, lag)
+        z, paare = buf[:], {}
+        for k, t in enumerate(tracks):
+            s = z[13 * k:13 * k + 13]
+            if s[10] < 0:
+                continue
+            t.cx, t.cy, t.w, t.h, t.vx, t.vy, t.vs, t.t_seen, t.conf = s[:9]
+            c = int(s[11])
+            t.clip, t.w_meas = (bool(c & 1), bool(c & 2), bool(c & 4), bool(c & 8)), s[12]
+            paare[k] = int(s[10])
+        return paare
+
+
 class Tracker:
     ALPHA = 0.6   # Positions-Gewicht der Messung
     BETA = 0.15
@@ -75,6 +119,7 @@ class Tracker:
         self.cfg = cfg
         self.W, self.H = frame_size
         self.tracks: list[Track] = []
+        self.kern = TrackKern.neu(cfg)
 
     def predict(self, A: np.ndarray, dt: float) -> None:
         """Kamerabewegung + Objektbewegung auf alle Tracks anwenden."""
@@ -84,7 +129,7 @@ class Tracker:
             if dt > 0:
                 tr.cx += tr.vx * dt
                 tr.cy += tr.vy * dt
-                k = float(np.exp(np.clip(tr.vs * dt, -0.2, 0.2)))
+                k = math.exp(min(max(tr.vs * dt, -0.2), 0.2))
                 tr.w *= k
                 tr.h *= k
             # Geschwindigkeiten langsam abklingen lassen (ohne Messung)
@@ -95,31 +140,18 @@ class Tracker:
     def update(self, dets, now: float, lag: float = 0.0) -> None:
         """dets: Detection-Liste, bereits in Koordinaten des aktuellen Frames.
         lag: Alter der Detektionen in s (Objektbewegung seitdem wird ergänzt)."""
-        pairs = []
-        for ti, tr in enumerate(self.tracks):
-            for di, d in enumerate(dets):
-                if d.cls != tr.cls:
-                    continue
-                db = self._shift(d.box, tr, lag)
-                s = iou(tr.vis_box(self.W, self.H), db)
-                if s < self.cfg.iou_match:
-                    # Fallback bei schneller Bewegung: Zentrumsabstand relativ zur Größe
-                    dcx, dcy = (db[0] + db[2]) / 2 - tr.cx, (db[1] + db[3]) / 2 - tr.cy
-                    rel = np.hypot(dcx, dcy) / max(tr.h, tr.w, 1.0)
-                    dh = abs((db[3] - db[1]) - tr.h) / max(tr.h, 1.0)
-                    if rel < 0.5 and dh < 0.5:
-                        s = 0.01 + 0.2 * (0.5 - rel)
-                    else:
-                        continue
-                pairs.append((s, ti, di))
-        pairs.sort(reverse=True)
-        used_t, used_d = set(), set()
-        for s, ti, di in pairs:
-            if ti in used_t or di in used_d:
-                continue
-            used_t.add(ti)
-            used_d.add(di)
-            self._correct(self.tracks[ti], dets[di], now, lag)
+        paare = {}
+        if self.tracks and dets:
+            paare = (self.kern.zuordnen(self.tracks, dets, self.W, self.H, self.cfg.iou_match, now, lag)
+                     if self.kern is not None else self._zuordnen(dets, now, lag))
+        for ti, di in paare.items():
+            tr, d = self.tracks[ti], dets[di]
+            if getattr(d, "who", None):
+                tr.who, tr.who_sim = d.who, d.who_sim
+            elif tr.who is None and getattr(d, "who_sim", None) is not None:
+                tr.fremd_n += 1                  # Gesicht gesehen, keinem Namen ähnlich genug
+            tr.hits += 1
+        used_d = set(paare.values())
         for di, d in enumerate(dets):
             if di not in used_d:
                 tr = Track(d.cls, 0, 0, 0, 0, d.conf, now)
@@ -130,6 +162,34 @@ class Tracker:
                 tr.fremd_n = 1 if tr.who is None and tr.who_sim is not None else 0
                 self.tracks.append(tr)
         self.prune(now)
+
+    def _zuordnen(self, dets, now: float, lag: float) -> dict[int, int]:
+        pairs = []
+        for ti, tr in enumerate(self.tracks):
+            for di, d in enumerate(dets):
+                if d.cls != tr.cls:
+                    continue
+                db = self._shift(d.box, tr, lag)
+                s = iou(tr.vis_box(self.W, self.H), db)
+                if s < self.cfg.iou_match:
+                    # Fallback bei schneller Bewegung: Zentrumsabstand relativ zur Größe
+                    dcx, dcy = (db[0] + db[2]) / 2 - tr.cx, (db[1] + db[3]) / 2 - tr.cy
+                    rel = math.sqrt(dcx * dcx + dcy * dcy) / max(tr.h, tr.w, 1.0)
+                    dh = abs((db[3] - db[1]) - tr.h) / max(tr.h, 1.0)
+                    if rel < 0.5 and dh < 0.5:
+                        s = 0.01 + 0.2 * (0.5 - rel)
+                    else:
+                        continue
+                pairs.append((s, ti, di))
+        pairs.sort(reverse=True)
+        paare, used_d = {}, set()
+        for s, ti, di in pairs:
+            if ti in paare or di in used_d:
+                continue
+            paare[ti] = di
+            used_d.add(di)
+            self._correct(self.tracks[ti], dets[di], now, lag)
+        return paare
 
     def prune(self, now: float) -> None:
         keep = []
@@ -180,9 +240,9 @@ class Tracker:
         # Skalierungsrate aus einer unbeschnittenen Ausdehnung
         rs = None
         if not (flags[0] or flags[2]) and tr.w > 2 and mw > 2:
-            rs = float(np.log(mw / tr.w))
+            rs = math.log(mw / tr.w)
         elif not (flags[1] or flags[3]) and tr.h > 2 and mh > 2:
-            rs = float(np.log(mh / tr.h))
+            rs = math.log(mh / tr.h)
         ex, ey = mcx - tr.cx, mcy - tr.cy
         tr.cx += self.ALPHA * ex
         tr.cy += self.ALPHA * ey
@@ -194,13 +254,8 @@ class Tracker:
             tr.vs += self.BETA * rs / dt
         # Plausibilitätsgrenzen
         lim = 2.0 * self.W
-        tr.vx = float(np.clip(tr.vx, -lim, lim))
-        tr.vy = float(np.clip(tr.vy, -lim, lim))
-        tr.vs = float(np.clip(tr.vs, -1.5, 1.5))
+        tr.vx = min(max(tr.vx, -lim), lim)
+        tr.vy = min(max(tr.vy, -lim), lim)
+        tr.vs = min(max(tr.vs, -1.5), 1.5)
         tr.conf = 0.5 * tr.conf + 0.5 * d.conf
-        if getattr(d, "who", None):
-            tr.who, tr.who_sim = d.who, d.who_sim
-        elif tr.who is None and getattr(d, "who_sim", None) is not None:
-            tr.fremd_n += 1                  # Gesicht gesehen, keinem Namen ähnlich genug
         tr.t_seen = now
-        tr.hits += 1

@@ -54,11 +54,12 @@ Noch in `xgo-drv`:
 | `egofast` | Eigenbewegung aus dem Bild |
 | `floornet` | Bodennetz |
 | `freifast` | Freiraum aus den Zeilen des Bodennetzes: Rand, Glätten, Roll, Sektoren |
+| `trackfast` | Erkennungen den Spuren des Trackers zuordnen |
 | `gridfast` | Beobachtungen in die Raumkarte eintragen |
 | `navfast` | Wegplanung, Erkundungsziele, Merkkarte, Bahnprüfung, Wandabstand, Zielpunkt des Wegfolgers |
 | `jpegfast` | JPEG im Hardware-Kodierer |
 | `stimmfast` | Stimmproben und Sprachbefehle vergleichen |
-| `sehfast` | Objekterkennung (YOLO), Gesichter finden, ausrichten, Merkmale (ncnn); am Rider seit 2026-12-24 |
+| `sehfast` | Objekterkennung (YOLO), Gesichter finden, ausrichten, Merkmale, mit den angelernten vergleichen (ncnn); am Rider seit 2026-12-24 |
 
 ## 3. C im Userspace
 
@@ -75,7 +76,7 @@ Noch in `xgo-drv`:
 | Verhalten und Sicherheit | `behaviors`, `pet`, `innen`, `gedaechtnis`, `dunkel` |
 | Ansteuerung | `robot`, `fahrrahmen` |
 | Lage und Weg | `imu`, `wheels`, `odomfusion`, `geometry` |
-| Sehen | `tracker`, `detector`*, `gesicht`* |
+| Sehen | `tracker`*, `detector`*, `gesicht`* |
 | Karte | `gridmap`*, `route`, `reloc`, `startbild`, `wandlinien`, `wiedersehen` |
 | Ton und Ausdruck | `ortung` (schaltet und liest `xgo-ortung`), `stimme`*, `babbel`, `emotion`, `augen`, `lcd` |
 | Dienste | `web`, `wlan`, `rawrec` |

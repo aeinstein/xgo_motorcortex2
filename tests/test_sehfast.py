@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT))
 from xgonav import sehfast  # noqa: E402
 from xgonav.config import DetectorCfg, GesichtCfg  # noqa: E402
 from xgonav.detector import COCO, YoloNcnn, YoloOnnx  # noqa: E402
-from xgonav.gesicht import SEITE, VORLAGE, Gesichter, GesichtFehler  # noqa: E402
+from xgonav.gesicht import SEITE, VORLAGE, Gesichter, GesichtFehler, kopf_box  # noqa: E402
 
 L = sehfast.lib()
 pytestmark = pytest.mark.skipif(L is None, reason="libxgoseh.so nicht gebaut (make -C xgonav/native seh)")
@@ -189,6 +189,39 @@ def test_gesichter_mit_echten_netzen(tmp_path):
     assert v.shape == (512,) and abs(float(np.linalg.norm(v)) - 1.0) < 1e-4
     with pytest.raises(GesichtFehler):
         g.anlernen(np.full((300, 300, 3), 128, np.uint8), "leer")     # graues Bild: kein Gesicht
+
+
+@braucht(YUNET, NETZ)
+def test_pruefen_wie_python(tmp_path):
+    """ges_pruefen (ein Aufruf) gegen den Python-Weg; niedrige Schwelle, damit auch Prüfbilder Gesichter haben."""
+    g = Gesichter(GesichtCfg(model=str(NETZ), det_model=str(YUNET), dir=str(tmp_path), det_conf=0.02, min_face_px=12.0))
+    assert g.start()
+    rng = np.random.default_rng(11)
+    z = rng.normal(0, 1, (9, 512)).astype(np.float32)
+    z /= np.linalg.norm(z, axis=1, keepdims=True)
+    assert g.pruefen(_bild(rng, 480, 640), (0, 0, 300, 400)) is None                     # niemand angelernt
+    treffer, namen = 0, set()
+    for i in range(40):
+        b = _bild(rng, 480, 640)
+        if i % 5 == 0:                                      # andere Namen: Tafel neu
+            g.merkmale = {"A": z[:4], "B": z[4:5], "C": z[5:]} if i % 10 else {"D": z[2:]}
+        x, y = rng.uniform(-30, 500), rng.uniform(-30, 300)
+        box = (x, y, x + rng.uniform(5, 400), y + rng.uniform(5, 450))
+        soll = g._pruefen_python(b, box)
+        if soll is not None and i % 3 == 0:                 # diese Person „anlernen“: sicher erkannt
+            x1, y1, x2, y2 = kopf_box(box, 640, 480)
+            aus = b[y1:y2, x1:x2]
+            f = max((f for f in g._finden(aus) if f[0][2] >= 12.0), key=lambda f: f[0][2] * f[0][3])
+            v = g._merkmal(g._ausrichten(aus, f[1]))
+            g.merkmale = {**g.merkmale, "Neu": v[None]}
+            soll = g._pruefen_python(b, box)
+        ist = g.pruefen(b, box)
+        assert (ist is None) == (soll is None), i
+        if soll is not None:
+            assert ist[0] == soll[0] and ist[1] == pytest.approx(soll[1], abs=1e-4)
+            treffer += 1
+            namen.add(ist[0])
+    assert treffer > 10 and {None, "Neu"} <= namen
 
 
 def test_fehlende_modelle(tmp_path):

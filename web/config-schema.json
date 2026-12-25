@@ -1087,6 +1087,12 @@
        "typ": "int",
        "default": 2,
        "hilfe": ""
+      },
+      {
+       "key": "native",
+       "typ": "bool",
+       "default": true,
+       "hilfe": "Zuordnung der Erkennungen im C++-Kern (native/trackfast.cpp), falls gebaut; bitgleich zu Python"
       }
      ]
     },

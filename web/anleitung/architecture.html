@@ -1544,7 +1544,7 @@
 </tr>
 <tr>
 <td><code>tracker.py</code></td>
-<td>Tracks, ego-motion compensation, latency compensation, Kalman distance/velocity</td>
+<td>Tracks, ego-motion compensation, latency compensation, Kalman distance/velocity; matching and correction in one call into <code>native/trackfast.cpp</code> if built, same result as Python (per-frame prediction stays in Python: faster than the call for 1–3 tracks)</td>
 </tr>
 <tr>
 <td><code>geometry.py</code></td>

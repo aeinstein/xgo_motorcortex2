@@ -373,7 +373,7 @@ def warp_box(A: np.ndarray, box) -> tuple[float, float, float, float]:
     """
     x1, y1, x2, y2 = box
     cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
-    pts = np.array([[x1, cy, 1], [x2, cy, 1], [cx, y1, 1], [cx, y2, 1]], dtype=np.float64).T
-    q = A @ pts
-    q = q[:2] / q[2]
-    return float(q[0, 0]), float(q[1, 2]), float(q[0, 1]), float(q[1, 3])
+    # einzeln gerechnet: numpy kostet für vier Punkte am CM4 ein Vielfaches (73 statt 10 µs je Spur)
+    a, b, c, d, e, f, g, h, i = A.ravel().tolist()
+    return ((a * x1 + b * cy + c) / (g * x1 + h * cy + i), (d * cx + e * y1 + f) / (g * cx + h * y1 + i),
+            (a * x2 + b * cy + c) / (g * x2 + h * cy + i), (d * cx + e * y2 + f) / (g * cx + h * y2 + i))
