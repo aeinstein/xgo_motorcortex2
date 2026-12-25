@@ -897,12 +897,13 @@ class ExploreCfg:
     # Erkundung mit Rädern bis 1,07 m/s: 0,5 (immer 50 % × Temporegler); nach guter Fahrt am selben Tag +20 % auf 0,6.
     v: float = 0.60
     # Beschleunigen und Verzögern im Fahrrahmen während explore × accel_faktor (Nutzer 2026-11-27: 50 %); die Vollbremsung
-    # (Bahnprüfung) bleibt voll.
-    accel_faktor: float = 0.5
+    # (Bahnprüfung) bleibt voll. 0,25 seit 2026-12-25 (Nutzer: Anfahrbeschleunigung auf 50 % des Werts) = 0,45 m/s².
+    accel_faktor: float = 0.25
     # In der Fahrt (nach dem Anfahren aus dem Stand) Beschleunigen und Verzögern zusätzlich × fahrt_faktor (Nutzer
     # 2026-12-02: „pendelt, wenn er auch nur ein wenig schneller werden möchte“; aus dem Stand accel_faktor, in der Fahrt
-    # 50 % davon = 0,45 m/s², Vollbremsung immer voll); am selben Tag gefahren: „sieht gut aus“
-    fahrt_faktor: float = 0.5
+    # 50 % davon = 0,45 m/s², Vollbremsung immer voll); am selben Tag gefahren: „sieht gut aus“. 1,0 seit 2026-12-25:
+    # accel_faktor ist halbiert, in der Fahrt bleiben es 0,45 m/s².
+    fahrt_faktor: float = 1.0
     # Drehen auf der Stelle (Drehwert und Kursziel-Drehrate) während explore × dreh_faktor (Nutzer 2026-11-27: halbieren;
     # mit max_w 1,0 drehte er ~200 °/s); Lenken in der Fahrt bleibt, sonst würden Bögen weiter
     dreh_faktor: float = 0.5

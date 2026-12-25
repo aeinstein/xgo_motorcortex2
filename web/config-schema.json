@@ -2479,14 +2479,14 @@
       {
        "key": "accel_faktor",
        "typ": "float",
-       "default": 0.5,
-       "hilfe": "Beschleunigen und Verzögern im Fahrrahmen während explore × accel_faktor (Nutzer 2026-11-27: 50 %); die Vollbremsung (Bahnprüfung) bleibt voll."
+       "default": 0.25,
+       "hilfe": "Beschleunigen und Verzögern im Fahrrahmen während explore × accel_faktor (Nutzer 2026-11-27: 50 %); die Vollbremsung (Bahnprüfung) bleibt voll. 0,25 seit 2026-12-25 (Nutzer: Anfahrbeschleunigung auf 50 % des Werts) = 0,45 m/s²."
       },
       {
        "key": "fahrt_faktor",
        "typ": "float",
-       "default": 0.5,
-       "hilfe": "In der Fahrt (nach dem Anfahren aus dem Stand) Beschleunigen und Verzögern zusätzlich × fahrt_faktor (Nutzer 2026-12-02: „pendelt, wenn er auch nur ein wenig schneller werden möchte“; aus dem Stand accel_faktor, in der Fahrt 50 % davon = 0,45 m/s², Vollbremsung immer voll); am selben Tag gefahren: „sieht gut aus“"
+       "default": 1.0,
+       "hilfe": "In der Fahrt (nach dem Anfahren aus dem Stand) Beschleunigen und Verzögern zusätzlich × fahrt_faktor (Nutzer 2026-12-02: „pendelt, wenn er auch nur ein wenig schneller werden möchte“; aus dem Stand accel_faktor, in der Fahrt 50 % davon = 0,45 m/s², Vollbremsung immer voll); am selben Tag gefahren: „sieht gut aus“. 1,0 seit 2026-12-25: accel_faktor ist halbiert, in der Fahrt bleiben es 0,45 m/s²."
       },
       {
        "key": "dreh_faktor",

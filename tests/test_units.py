@@ -4821,11 +4821,11 @@ def test_explore_beschleunigung_halb():
     """explore: Beschleunigen/Verzögern im Fahrrahmen × explore.accel_faktor, Vollbremsung voll (Nutzer 2026-11-27)."""
     from xgonav.robot import SimRobot
     cfg = Config.neutral()
-    assert cfg.explore.v == 0.6 and cfg.explore.accel_faktor == 0.5
+    assert cfg.explore.v == 0.6 and cfg.explore.accel_faktor == 0.25
     r = SimRobot(cfg.robot)
     assert r._a_faktor == 1.0
     r.a_modus = cfg.explore.accel_faktor
-    assert r._a_faktor == 0.5
+    assert r._a_faktor == 0.25
 
 
 def test_explore_anfahren_voll_fahrt_halb():
@@ -4834,7 +4834,9 @@ def test_explore_anfahren_voll_fahrt_halb():
     from xgonav.robot import SimRobot
     cfg = Config.neutral()
     c = cfg.robot
-    assert cfg.explore.fahrt_faktor == 0.5
+    # 2026-12-25: Anfahren halbiert (0,25), in der Fahrt unverändert 0,25 = accel_faktor × fahrt_faktor
+    assert cfg.explore.accel_faktor * cfg.explore.fahrt_faktor == 0.25
+    cfg.explore.accel_faktor, cfg.explore.fahrt_faktor = 0.5, 0.5     # Anfahren und Fahrt unterscheidbar
     r = SimRobot(c)
     r.vel = True
     r.state.balancing = True
