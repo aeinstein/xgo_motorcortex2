@@ -1343,6 +1343,48 @@ def test_app_ohne_floornet_ist_blind(caplog):
     assert any("blind" in r.getMessage() for r in caplog.records)
 
 
+def test_floornet_ignoriert_bilder_mit_starkem_nick():
+    """Nick über freespace.nick_max_deg: kein Netzlauf, die letzte Bodengrenze gilt weiter; nach nick_max_s doch wieder."""
+    import math
+    from xgonav.app import App
+    from xgonav.camera import Frame
+    from xgonav.robot import SimRobot
+    from xgonav.sim import SimWorld
+    cfg = Config.neutral()
+    assert cfg.freespace.nick_max_deg == 6.0 and cfg.freespace.nick_max_s == 2.0
+    cfg.output.web_port = 0
+    cfg.odom.source = "command"
+    robot = SimRobot(cfg.robot)
+    netz = _NetzZeilen()
+    app = App(cfg, robot, SimWorld(cfg.camera, robot), floor_net=netz)
+    bgr = np.random.default_rng(1).integers(0, 255, (cfg.camera.height, cfg.camera.width, 3), np.uint8)
+    nr = [0]
+    app._fs_hold_until = 0.0
+    nick = [0.0]
+    app._pitch_dev = lambda f, ego: math.radians(nick[0])
+
+    def bilder(n, grad):
+        nick[0] = grad
+        vorher = netz.n
+        for _ in range(n):
+            nr[0] += 1
+            app._step(Frame(idx=nr[0], t=100.0 + nr[0] / cfg.camera.fps, bgr=bgr))
+        return netz.n - vorher
+
+    assert bilder(6, -5.9) >= 3
+    alt = app._free
+    assert alt is not None
+    for grad in (-6.1, 8.0):
+        assert bilder(6, grad) == 0 and app._free is alt      # nach hinten wie nach vorn
+        assert bilder(6, 0.0) >= 3
+        alt = app._free
+    fps = cfg.camera.fps
+    assert bilder(int(1.8 * fps), 8.0) == 0
+    assert bilder(int(0.6 * fps), 8.0) > 0                      # dauernd genickt: nicht blind weiterfahren
+    cfg.freespace.nick_max_deg = 0.0
+    assert bilder(6, 0.0) >= 3 and bilder(6, 8.0) >= 3           # 0 = aus
+
+
 def test_wheel_odometry_wrap_reset_and_signs():
     import math
     from xgonav.config import OdomCfg

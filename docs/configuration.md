@@ -172,6 +172,8 @@ Floor boundary from FloorNet only (`xgonav/freespace.py`, `docs/floornet.md`). T
 | `net_dir` | `models/floornet` | | folder of selectable FloorNet weights (`*.bin`); web *Bodenmodell* switches by repointing the symlink `net` and reloading the net in-process (`POST /floornet`). `deploy/install.sh` creates folder and symlink (repo net as `p11a.bin`). `""` = not selectable |
 | `net_smooth_n` | 3 | | boundary smoothed over time: the last n outputs are mapped onto the current frame (map pose, pitch) and the median per column counts; never averaged. `3` removes a spike seen in one frame, a new obstacle appears one network frame (83 ms) later. `0`/`1` = off; without a map pose the output passes unchanged |
 | `rand_rechts_px` | 26 (sim: 0) | | full-frame columns at the right edge treated as unknown (neither free nor wall) in both maps, sectors, wall lines and overlay: the camera mounting yaw is rotated out of the image, no real content there. `0` = off |
+| `nick_max_deg` | 6.0 | | frames with a larger pitch (absolute, the value shown top left in the image) are not given to FloorNet: it sees obstacles that do not exist (user 2026-12-25); the last boundary stays valid, both maps get nothing new. `0` = off |
+| `nick_max_s` | 2.0 | | longest skip in one go, then the net runs again despite the pitch (never drive on a stale boundary; longest phase in drive 20261225-143311: 1.6 s) |
 | `native` | true | | edge, smoothing, columns, roll and sectors in the C++ core (`native/freifast.cpp`) if built; bit-identical to Python |
 
 ### `[map]` (short-term local map)

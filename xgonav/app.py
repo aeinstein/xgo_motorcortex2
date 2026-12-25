@@ -293,6 +293,7 @@ class App:
         self.yaw_src = "kamera"
         self._free: FreeSpace | None = None
         self._fs_hold_until = 0.0
+        self._nick_seit: float | None = None    # Bildzeit, seit der der Nick über [freespace] nick_max_deg liegt
         self._was_balancing: bool | None = None
         self._free_ctrl: FreeSpace | None = None
         self._last_ctrl = 0.0
@@ -1430,6 +1431,8 @@ class App:
             # FloorNet nur balancierend (Nutzer 2026-11-21): liegend/abgesetzt fährt er nicht selbst, und so schräg
             # hat das Netz den Boden nie gesehen. Keine Bodengrenze, spart die Netzzeit.
             self._free = None
+        elif self._nick_zu_stark(pitch_dev, f.t):
+            pass                          # FloorNet sähe Hindernisse, die es nicht gibt: letzte Bodengrenze gilt weiter
         elif f.idx % 2 == 0 or self._free is None:
             # FloorNet jedes 2. Bild: im eigenen Thread (neuestes Ergebnis übernehmen) oder im Takt
             roll = self._imu_frame.roll_deg if self._imu_frame is not None else 0.0
@@ -2361,6 +2364,16 @@ class App:
                                             and getattr(brain, "dudeln_ok", True)))
             except Exception as e:                  # Anzeige darf die Regelung nie stören
                 log.warning("Emotion: %s", e)
+
+    def _nick_zu_stark(self, pitch_dev: float, t: float) -> bool:
+        """Bild mit Nick über [freespace] nick_max_deg nicht an FloorNet geben (höchstens nick_max_s am Stück)."""
+        c = self.cfg.freespace
+        if c.nick_max_deg <= 0 or abs(math.degrees(pitch_dev)) <= c.nick_max_deg:
+            self._nick_seit = None
+            return False
+        if self._nick_seit is None:
+            self._nick_seit = t
+        return t - self._nick_seit <= c.nick_max_s
 
     def _pitch_dev(self, f, ego) -> float:
         """Nickabweichung der Kamera: der reine IMU-Nick zur

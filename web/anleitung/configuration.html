@@ -2684,6 +2684,18 @@
 <td>full-frame columns at the right edge treated as unknown (neither free nor wall) in both maps, sectors, wall lines and overlay: the camera mounting yaw is rotated out of the image, no real content there. <code>0</code> = off</td>
 </tr>
 <tr>
+<td><code>nick_max_deg</code></td>
+<td>6.0</td>
+<td></td>
+<td>frames with a larger pitch (absolute, the value shown top left in the image) are not given to FloorNet: it sees obstacles that do not exist (user 2026-12-25); the last boundary stays valid, both maps get nothing new. <code>0</code> = off</td>
+</tr>
+<tr>
+<td><code>nick_max_s</code></td>
+<td>2.0</td>
+<td></td>
+<td>longest skip in one go, then the net runs again despite the pitch (never drive on a stale boundary; longest phase in drive 20261225-143311: 1.6 s)</td>
+</tr>
+<tr>
 <td><code>native</code></td>
 <td>true</td>
 <td></td>
